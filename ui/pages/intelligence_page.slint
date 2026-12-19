@@ -1,0 +1,156 @@
+import { Theme } from "../theme.slint";
+import { MotionSurface } from "../components/motion_surface.slint";
+import { CircularGauge } from "../components/circular_gauge.slint";
+import { SectionHeader } from "../components/section_header.slint";
+import { NexusButton } from "../components/nexus_button.slint";
+import { StatusBadge } from "../components/status_badge.slint";
+
+export component IntelligencePage inherits Flickable {
+    in property <bool> ollama-available: false;
+    in property <string> ollama-status-text: "Ollama офлайн";
+    in property <string> ollama-models-summary: "Нет обнаруженных моделей";
+    callback refresh-ollama();
+
+    property <bool> preview-pulling: false;
+    property <float> preview-progress: 0.0;
+
+    content-width: self.width;
+    content-height: max(self.height, body.preferred-height);
+
+    body := VerticalLayout {
+        width: root.width;
+        height: max(root.height, self.preferred-height);
+        spacing: 16px;
+
+        MotionSurface {
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Локальный сервер Ollama (127.0.0.1:11434)"; color: Theme.text-primary; font-size: 15px; font-weight: 600; }
+                    Text { text: root.ollama-models-summary; color: Theme.text-secondary; font-size: 12px; overflow: elide; }
+                }
+                StatusBadge {
+                    text: root.ollama-status-text;
+                    live: root.ollama-available;
+                    y: (parent.height - self.height) / 2;
+                }
+                NexusButton {
+                    text: "Проверить";
+                    outline: true;
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.refresh-ollama(); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 16px;
+            vertical-stretch: 1;
+
+            // Local Qwen onboarding preview card
+            MotionSurface {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+
+                SectionHeader { title: "Локально · Qwen"; right-text: "Предпросмотр R-02"; }
+
+                HorizontalLayout {
+                    spacing: 18px;
+                    vertical-stretch: 1;
+
+                    CircularGauge {
+                        width: 132px;
+                        height: 132px;
+                        label: "QWEN";
+                        value: root.preview-pulling ? 64.0 : -1.0;
+                        value-text: root.preview-pulling ? "64%" : "7B";
+                        sub-text: root.preview-pulling ? "ПРЕВЬЮ" : "~4.7 ГБ";
+                        gauge-color: Theme.accent;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 10px;
+                        alignment: center;
+
+                        Text {
+                            text: "qwen2.5:7b / qwen2.5-coder:7b";
+                            color: Theme.text-primary;
+                            font-size: 14px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: root.preview-pulling
+                                ? "Демо-состояние интерфейса загрузки (без сетевого трафика). Потоковый /api/pull подключается в R-02."
+                                : "Установка локальной модели Qwen в один клик без терминала. Сейчас активна честная проверка статуса Ollama.";
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            NexusButton {
+                                text: root.preview-pulling ? "Сбросить превью" : "Превью загрузки";
+                                primary: !root.preview-pulling;
+                                outline: root.preview-pulling;
+                                clicked => { root.preview-pulling = !root.preview-pulling; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // BYOK preview shell
+            MotionSurface {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+
+                SectionHeader { title: "Свой ключ · BYOK"; right-text: "Предпросмотр R-02"; }
+
+                VerticalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    Text {
+                        text: "Подключение OpenAI, Gemini, Anthropic, OpenRouter или Custom OpenAI-совместимого URL с хранением секретов через системный keyring (Secret Service / KWallet) без записи в plain-text конфиги.";
+                        color: Theme.text-secondary;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle {
+                        height: 36px;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.bg;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            Text {
+                                text: "Хранилище ключей: системный keyring (запланировано в R-02)";
+                                color: Theme.text-tertiary;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        NexusButton {
+                            text: "Проверить и подключить";
+                            enabled: false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

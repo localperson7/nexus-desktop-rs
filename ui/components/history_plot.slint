@@ -1,0 +1,110 @@
+import { Theme } from "../theme.slint";
+
+export component HistoryPlot inherits VerticalLayout {
+    in property <image> plot-image;
+    in property <string> cpu-text: "—";
+    in property <string> ram-text: "—";
+    in property <string> gpu-text: "—";
+    in property <bool> show-gpu: false;
+
+    spacing: 8px;
+
+    // Legend strip
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: center;
+            Rectangle {
+                width: 12px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: Theme.accent;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: "ЦП " + root.cpu-text;
+                color: Theme.text-secondary;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: center;
+            Rectangle {
+                width: 12px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: Theme.text-secondary;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: "ОЗУ " + root.ram-text;
+                color: Theme.text-secondary;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.show-gpu: HorizontalLayout {
+            spacing: 6px;
+            alignment: center;
+            Rectangle {
+                width: 12px;
+                height: 3px;
+                border-radius: 1.5px;
+                background: Theme.warning;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: "ГП " + root.gpu-text;
+                color: Theme.text-secondary;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    // Plot surface
+    Rectangle {
+        vertical-stretch: 1;
+        min-height: 148px;
+        border-radius: Theme.radius-sm;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: Theme.border;
+        clip: true;
+
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.plot-image;
+            image-fit: fill;
+        }
+    }
+
+    // Time axis
+    HorizontalLayout {
+        Text {
+            text: "−60 с";
+            color: Theme.text-tertiary;
+            font-size: 11px;
+        }
+        Rectangle { horizontal-stretch: 1; background: transparent; }
+        Text {
+            text: "−30 с";
+            color: Theme.text-tertiary;
+            font-size: 11px;
+        }
+        Rectangle { horizontal-stretch: 1; background: transparent; }
+        Text {
+            text: "Сейчас";
+            color: Theme.text-tertiary;
+            font-size: 11px;
+        }
+    }
+}

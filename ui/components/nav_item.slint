@@ -1,0 +1,53 @@
+import { Theme } from "../theme.slint";
+
+export component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon-code;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 38px;
+    border-radius: Theme.radius-sm;
+    background: (!root.active && ta.has-hover) ? #FFFFFF08 : transparent;
+    animate background { duration: Theme.anim-fast; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 12px;
+        spacing: 11px;
+
+        // Crisp geometric glyph badge
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            background: transparent;
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.icon-code;
+                color: root.active ? Theme.accent : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+                font-size: 14px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                animate color { duration: Theme.anim-fast; }
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.active ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            font-size: 13px;
+            font-weight: root.active ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            animate color { duration: Theme.anim-fast; }
+        }
+    }
+}

@@ -1,0 +1,107 @@
+import { Theme } from "../theme.slint";
+import { MotionSurface } from "../components/motion_surface.slint";
+import { SectionHeader } from "../components/section_header.slint";
+import { NexusButton } from "../components/nexus_button.slint";
+
+export component ProfilesPage inherits Flickable {
+    in property <string> active-profile: "Сбалансированный";
+    callback select-profile(string);
+
+    content-width: self.width;
+    content-height: max(self.height, body.preferred-height);
+
+    body := VerticalLayout {
+        width: root.width;
+        height: max(root.height, self.preferred-height);
+        spacing: 16px;
+
+        Text {
+            text: "Выбор профиля обновляет состояние NEXUS и сохраняется в изолированном профиле XDG. Системное переключение питания и PipeWire будет подключено в Milestone R-02.";
+            color: Theme.text-secondary;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 16px;
+            vertical-stretch: 1;
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                active: root.active-profile == "Сбалансированный";
+                SectionHeader { title: "Сбалансированный"; right-text: root.active-profile == "Сбалансированный" ? "Активен" : ""; }
+                Text {
+                    text: "Универсальный профиль для повседневной работы в Hyprland с умеренным опросом телеметрии.";
+                    color: Theme.text-secondary;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+                NexusButton {
+                    text: root.active-profile == "Сбалансированный" ? "Выбран" : "Активировать";
+                    primary: root.active-profile == "Сбалансированный";
+                    clicked => { root.select-profile("Сбалансированный"); }
+                }
+            }
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                active: root.active-profile == "Игровой режим";
+                SectionHeader { title: "Игровой режим"; right-text: root.active-profile == "Игровой режим" ? "Активен" : ""; }
+                Text {
+                    text: "Приоритет максимальной производительности CPU/GPU, минимальные задержки и контроль температур.";
+                    color: Theme.text-secondary;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+                NexusButton {
+                    text: root.active-profile == "Игровой режим" ? "Выбран" : "Активировать";
+                    primary: root.active-profile == "Игровой режим";
+                    clicked => { root.select-profile("Игровой режим"); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 16px;
+            vertical-stretch: 1;
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                active: root.active-profile == "Работа и код";
+                SectionHeader { title: "Работа и код"; right-text: root.active-profile == "Работа и код" ? "Активен" : ""; }
+                Text {
+                    text: "Фокус на стабильности сборок, локальной LLM (Ollama / Qwen) и мониторинге памяти.";
+                    color: Theme.text-secondary;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+                NexusButton {
+                    text: root.active-profile == "Работа и код" ? "Выбран" : "Активировать";
+                    primary: root.active-profile == "Работа и код";
+                    clicked => { root.select-profile("Работа и код"); }
+                }
+            }
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                active: root.active-profile == "Ночной режим";
+                SectionHeader { title: "Ночной режим"; right-text: root.active-profile == "Ночной режим" ? "Активен" : ""; }
+                Text {
+                    text: "Сниженная фоновая активность, приглушённая динамика интерфейса и тихое охлаждение.";
+                    color: Theme.text-secondary;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    vertical-stretch: 1;
+                }
+                NexusButton {
+                    text: root.active-profile == "Ночной режим" ? "Выбран" : "Активировать";
+                    primary: root.active-profile == "Ночной режим";
+                    clicked => { root.select-profile("Ночной режим"); }
+                }
+            }
+        }
+    }
+}

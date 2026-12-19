@@ -1,0 +1,62 @@
+import { Theme } from "../theme.slint";
+
+export component MotionSurface inherits Rectangle {
+    in property <bool> interactive: false;
+    in property <bool> active: false;
+    in property <length> inner-padding: 18px;
+    in property <length> content-spacing: 12px;
+    callback clicked();
+
+    border-radius: Theme.radius-md;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: (root.active || touch.has-hover) ? Theme.border-accent-soft : Theme.border;
+    animate border-color { duration: Theme.anim-fast; }
+
+    // 1px top inner specular highlight + precision accent hairline
+    Rectangle {
+        x: root.border-radius;
+        y: 1px;
+        width: max(0px, root.width - 2 * root.border-radius);
+        height: 1px;
+        background: Theme.border-specular;
+
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: min(28px, parent.width);
+            height: 1px;
+            background: (root.active || touch.has-hover) ? Theme.accent : #FFFFFF26;
+            animate background { duration: Theme.anim-fast; }
+        }
+    }
+
+    // Subtle inner hover micro-glow
+    Rectangle {
+        x: 2px;
+        y: 2px;
+        width: max(0px, root.width - 4px);
+        height: max(0px, root.height - 4px);
+        border-radius: max(0px, root.border-radius - 2px);
+        background: transparent;
+        border-width: 1.5px;
+        border-color: Theme.accent-glow;
+        opacity: (root.active || touch.has-hover) ? 1.0 : 0.0;
+        animate opacity { duration: Theme.anim-fast; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.interactive ? pointer : default;
+        clicked => {
+            if (root.interactive) {
+                root.clicked();
+            }
+        }
+    }
+
+    VerticalLayout {
+        padding: root.inner-padding;
+        spacing: root.content-spacing;
+        @children
+    }
+}

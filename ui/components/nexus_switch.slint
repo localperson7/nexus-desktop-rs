@@ -1,0 +1,33 @@
+import { Theme } from "../theme.slint";
+
+export component NexusSwitch inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked ? Theme.accent : Theme.surface-elevated;
+    border-width: 1px;
+    border-color: root.checked ? Theme.accent : Theme.border;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        x: root.checked ? 21px : 3px;
+        y: 3px;
+        background: root.checked ? #09090B : Theme.text-primary;
+        animate x { duration: Theme.anim-fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}

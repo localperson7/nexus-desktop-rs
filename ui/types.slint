@@ -1,0 +1,21 @@
+export struct CoreReading {
+    label: string,
+    usage: float,        // 0.0..100.0, or -1.0 when unavailable
+    usage-text: string,  // e.g. "34%" or "—"
+}
+
+export struct StorageItem {
+    mount: string,
+    device: string,
+    fs-type: string,
+    usage: float,        // 0.0..100.0
+    usage-text: string,
+    capacity-text: string,
+}
+
+export struct ProcessRow {
+    pid: string,
+    name: string,
+    cpu-text: string,
+    rss-text: string,
+}

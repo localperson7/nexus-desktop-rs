@@ -1,0 +1,319 @@
+import { Theme } from "../theme.slint";
+import { CoreReading, StorageItem, ProcessRow } from "../types.slint";
+import { MotionSurface } from "../components/motion_surface.slint";
+import { HistoryPlot } from "../components/history_plot.slint";
+import { SectionHeader } from "../components/section_header.slint";
+import { NexusButton } from "../components/nexus_button.slint";
+
+component MetricBar inherits Rectangle {
+    in property <float> percent: -1.0;
+    in property <color> bar-color: Theme.accent;
+
+    property <float> ratio: root.percent >= 0.0 ? clamp(root.percent, 0.0, 100.0) / 100.0 : 0.0;
+    animate ratio { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
+    height: 6px;
+    border-radius: 3px;
+    background: Theme.surface-hover;
+    clip: true;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        height: parent.height;
+        width: parent.width * root.ratio;
+        border-radius: 3px;
+        background: root.bar-color;
+    }
+}
+
+export component MonitorPage inherits Flickable {
+    in property <bool> monitoring-active: true;
+    in property <float> cpu-usage: -1.0;
+    in property <string> cpu-usage-text: "—";
+    in property <string> cpu-model: "—";
+    in property <string> cpu-meta-text: "—";
+    in property <string> cpu-temp-text: "—";
+
+    in property <bool> gpu-available: false;
+    in property <float> gpu-usage: -1.0;
+    in property <string> gpu-usage-text: "—";
+    in property <string> gpu-name: "ГП недоступна";
+    in property <string> gpu-vram-text: "—";
+    in property <string> gpu-temp-text: "—";
+    in property <string> gpu-power-text: "—";
+
+    in property <float> ram-usage: -1.0;
+    in property <string> ram-usage-text: "—";
+    in property <string> ram-detail-text: "—";
+    in property <string> swap-detail-text: "—";
+
+    in property <float> disk-usage: -1.0;
+    in property <string> disk-usage-text: "—";
+    in property <string> disk-detail-text: "—";
+
+    in property <image> history-image;
+    in property <[CoreReading]> cpu-cores;
+    in property <[StorageItem]> storage-items;
+    in property <[ProcessRow]> processes;
+
+    callback toggle-monitoring();
+    callback force-refresh();
+
+    content-width: self.width;
+    content-height: max(self.height, body.preferred-height);
+
+    body := VerticalLayout {
+        width: root.width;
+        height: max(root.height, self.preferred-height);
+        spacing: 14px;
+
+        // Controls bar
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                text: "Ресурсы, ядра процессора, видеокарта NVML, накопители и процессы";
+                color: Theme.text-secondary;
+                font-size: 12px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            NexusButton {
+                text: root.monitoring-active ? "Пауза" : "Возобновить";
+                clicked => { root.toggle-monitoring(); }
+            }
+            NexusButton {
+                text: "Обновить";
+                outline: true;
+                clicked => { root.force-refresh(); }
+            }
+        }
+
+        // 4 Summary Cards
+        HorizontalLayout {
+            spacing: 14px;
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                inner-padding: 15px;
+                content-spacing: 8px;
+                HorizontalLayout {
+                    Text { text: "Процессор"; color: Theme.text-primary; font-size: 13px; font-weight: 600; horizontal-stretch: 1; }
+                    Text { text: root.cpu-temp-text; color: Theme.accent; font-size: 12px; font-weight: 600; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: root.cpu-usage-text; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text { text: root.cpu-model; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+                        Text { text: root.cpu-meta-text; color: Theme.text-tertiary; font-size: 10px; overflow: elide; }
+                    }
+                }
+                MetricBar { percent: root.cpu-usage; bar-color: Theme.accent; }
+            }
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                inner-padding: 15px;
+                content-spacing: 8px;
+                HorizontalLayout {
+                    Text { text: "Видеокарта"; color: Theme.text-primary; font-size: 13px; font-weight: 600; horizontal-stretch: 1; }
+                    Text { text: root.gpu-temp-text; color: Theme.warning; font-size: 12px; font-weight: 600; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: root.gpu-usage-text; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text { text: root.gpu-name; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+                        Text { text: "VRAM " + root.gpu-vram-text + " · " + root.gpu-power-text; color: Theme.text-tertiary; font-size: 10px; overflow: elide; }
+                    }
+                }
+                MetricBar { percent: root.gpu-usage; bar-color: Theme.warning; }
+            }
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                inner-padding: 15px;
+                content-spacing: 8px;
+                HorizontalLayout {
+                    Text { text: "Память (ОЗУ)"; color: Theme.text-primary; font-size: 13px; font-weight: 600; horizontal-stretch: 1; }
+                    Text { text: "DDR"; color: Theme.text-tertiary; font-size: 11px; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: root.ram-usage-text; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text { text: root.ram-detail-text; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+                        Text { text: root.swap-detail-text; color: Theme.text-tertiary; font-size: 10px; overflow: elide; }
+                    }
+                }
+                MetricBar { percent: root.ram-usage; bar-color: Theme.text-secondary; }
+            }
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                inner-padding: 15px;
+                content-spacing: 8px;
+                HorizontalLayout {
+                    Text { text: "Накопитель"; color: Theme.text-primary; font-size: 13px; font-weight: 600; horizontal-stretch: 1; }
+                    Text { text: "/"; color: Theme.text-tertiary; font-size: 11px; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: root.disk-usage-text; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text { text: root.disk-detail-text; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+                        Text { text: "Локальный том"; color: Theme.text-tertiary; font-size: 10px; overflow: elide; }
+                    }
+                }
+                MetricBar { percent: root.disk-usage; bar-color: Theme.accent; }
+            }
+        }
+
+        // Live Load Plot
+        MotionSurface {
+            vertical-stretch: 1;
+            min-height: 220px;
+
+            SectionHeader { title: "История нагрузки"; right-text: "1 Гц"; }
+            HistoryPlot {
+                vertical-stretch: 1;
+                plot-image: root.history-image;
+                cpu-text: root.cpu-usage-text;
+                ram-text: root.ram-usage-text;
+                gpu-text: root.gpu-usage-text;
+                show-gpu: root.gpu-available;
+            }
+        }
+
+        // Lower two-column section: Cores + Storage (left) & Top Processes (right)
+        HorizontalLayout {
+            spacing: 14px;
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 14px;
+
+                MotionSurface {
+                    vertical-stretch: 1;
+                    SectionHeader { title: "Логические ядра ЦП"; right-text: root.cpu-cores.length + " потоков"; }
+
+                    Flickable {
+                        vertical-stretch: 1;
+                        min-height: 150px;
+                        content-width: self.width;
+                        content-height: cores-list.preferred-height;
+
+                        cores-list := VerticalLayout {
+                            width: parent.width;
+                            spacing: 6px;
+
+                            for core in root.cpu-cores: HorizontalLayout {
+                                spacing: 10px;
+                                height: 20px;
+
+                                Text {
+                                    width: 34px;
+                                    text: core.label;
+                                    color: Theme.text-secondary;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                                MetricBar {
+                                    horizontal-stretch: 1;
+                                    y: (parent.height - self.height) / 2;
+                                    percent: core.usage;
+                                    bar-color: core.usage > 85.0 ? Theme.warning : Theme.accent;
+                                }
+                                Text {
+                                    width: 40px;
+                                    text: core.usage-text;
+                                    color: Theme.text-primary;
+                                    font-size: 11px;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                MotionSurface {
+                    SectionHeader { title: "Накопители"; right-text: root.storage-items.length + " шт."; }
+
+                    VerticalLayout {
+                        spacing: 8px;
+                        for drive in root.storage-items: VerticalLayout {
+                            spacing: 4px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: drive.mount; color: Theme.text-primary; font-size: 12px; font-weight: 600; }
+                                Text { text: drive.fs-type; color: Theme.text-tertiary; font-size: 11px; vertical-alignment: center; }
+                                Rectangle { horizontal-stretch: 1; background: transparent; }
+                                Text { text: drive.capacity-text + " · " + drive.usage-text; color: Theme.text-secondary; font-size: 11px; }
+                            }
+                            MetricBar { percent: drive.usage; bar-color: Theme.accent; }
+                        }
+                    }
+                }
+            }
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+
+                SectionHeader { title: "Топ процессов"; right-text: "По загрузке ЦП"; }
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    spacing: 10px;
+                    Text { width: 58px; text: "PID"; color: Theme.text-tertiary; font-size: 11px; }
+                    Text { horizontal-stretch: 1; text: "Имя"; color: Theme.text-tertiary; font-size: 11px; }
+                    Text { width: 64px; text: "ЦП"; color: Theme.text-tertiary; font-size: 11px; horizontal-alignment: right; }
+                    Text { width: 84px; text: "ОЗУ"; color: Theme.text-tertiary; font-size: 11px; horizontal-alignment: right; }
+                }
+
+                Rectangle { height: 1px; background: Theme.border; }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    min-height: 220px;
+                    content-width: self.width;
+                    content-height: proc-list.preferred-height;
+
+                    proc-list := VerticalLayout {
+                        width: parent.width;
+                        spacing: 4px;
+
+                        for proc[idx] in root.processes: Rectangle {
+                            height: 26px;
+                            border-radius: 5px;
+                            background: mod(idx, 2) == 0 ? #FFFFFF04 : transparent;
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                spacing: 10px;
+                                Text { width: 58px; text: proc.pid; color: Theme.text-tertiary; font-size: 12px; vertical-alignment: center; }
+                                Text { horizontal-stretch: 1; text: proc.name; color: Theme.text-primary; font-size: 12px; overflow: elide; vertical-alignment: center; }
+                                Text { width: 64px; text: proc.cpu-text; color: Theme.accent; font-size: 12px; font-weight: 500; horizontal-alignment: right; vertical-alignment: center; }
+                                Text { width: 84px; text: proc.rss-text; color: Theme.text-secondary; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

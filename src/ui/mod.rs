@@ -1,0 +1,286 @@
+use crate::config::AppConfig;
+use crate::intelligence::{OllamaStatus, spawn_ollama_poller};
+use crate::telemetry::plot::render_history_plot;
+use crate::telemetry::{
+    TelemetryControls, TelemetrySnapshot, format_gib, format_opt_mib, format_opt_percent,
+    format_opt_temp, format_opt_watts, spawn_telemetry_loop,
+};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use std::rc::Rc;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
+
+slint::include_modules!();
+
+pub fn apply_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
+    app.set_monitoring_active(snap.active);
+
+    // CPU
+    app.set_cpu_usage(snap.cpu.total_usage_percent.unwrap_or(-1.0));
+    app.set_cpu_usage_text(format_opt_percent(snap.cpu.total_usage_percent).into());
+    app.set_cpu_model(snap.cpu.model_name.clone().into());
+    app.set_cpu_temp_text(format_opt_temp(snap.cpu.temperature_celsius).into());
+    let freq_text = snap
+        .cpu
+        .average_frequency_mhz
+        .map(|mhz| format!("{:.2} ГГц", mhz as f64 / 1000.0))
+        .unwrap_or_else(|| "—".to_string());
+    app.set_cpu_freq_text(freq_text.clone().into());
+    app.set_cpu_meta_text(
+        format!(
+            "{} ядер / {} потоков · {}",
+            snap.cpu.physical_cores, snap.cpu.logical_cores, freq_text
+        )
+        .into(),
+    );
+
+    let core_rows: Vec<CoreReading> = snap
+        .cpu
+        .cores
+        .iter()
+        .map(|c| CoreReading {
+            label: format!("C{}", c.index).into(),
+            usage: c.usage_percent.unwrap_or(-1.0),
+            usage_text: format_opt_percent(c.usage_percent).into(),
+        })
+        .collect();
+    app.set_cpu_cores(ModelRc::from(Rc::new(VecModel::from(core_rows))));
+
+    // GPU (NVML with honest "—" fallback)
+    app.set_gpu_available(snap.gpu.available);
+    app.set_gpu_usage(snap.gpu.utilization_percent.unwrap_or(-1.0));
+    app.set_gpu_usage_text(format_opt_percent(snap.gpu.utilization_percent).into());
+    app.set_gpu_name(snap.gpu.name.clone().into());
+    app.set_gpu_temp_text(format_opt_temp(snap.gpu.temperature_celsius).into());
+    app.set_gpu_power_text(
+        format_opt_watts(snap.gpu.power_draw_watts, snap.gpu.power_limit_watts).into(),
+    );
+    let vram_text = match (snap.gpu.vram_used_bytes, snap.gpu.vram_total_bytes) {
+        (Some(u), Some(t)) => format!("{} / {}", format_gib(u), format_gib(t)),
+        _ => "—".to_string(),
+    };
+    app.set_gpu_vram_text(vram_text.into());
+
+    // Memory & NEXUS own RSS (/proc/self/statm)
+    app.set_ram_usage(snap.memory.usage_percent.unwrap_or(-1.0));
+    app.set_ram_usage_text(format_opt_percent(snap.memory.usage_percent).into());
+    app.set_ram_detail_text(
+        format!(
+            "{} / {}",
+            format_gib(snap.memory.used_bytes),
+            format_gib(snap.memory.total_bytes)
+        )
+        .into(),
+    );
+    let swap_text = if snap.memory.swap_total_bytes > 0 {
+        format!(
+            "Swap: {} / {}",
+            format_gib(snap.memory.swap_used_bytes),
+            format_gib(snap.memory.swap_total_bytes)
+        )
+    } else {
+        "Swap: —".to_string()
+    };
+    app.set_swap_detail_text(swap_text.into());
+    app.set_self_rss_text(format_opt_mib(snap.memory.self_rss_mib).into());
+
+    // Storage
+    let primary_disk = snap.primary_disk_usage();
+    app.set_disk_usage(primary_disk.unwrap_or(-1.0));
+    app.set_disk_usage_text(format_opt_percent(primary_disk).into());
+    let disk_detail = snap
+        .storage
+        .first()
+        .map(|d| format!("{} / {}", format_gib(d.used_bytes), format_gib(d.total_bytes)))
+        .unwrap_or_else(|| "—".to_string());
+    app.set_disk_detail_text(disk_detail.into());
+
+    let storage_rows: Vec<StorageItem> = snap
+        .storage
+        .iter()
+        .map(|d| StorageItem {
+            mount: d.mount_point.clone().into(),
+            device: d.device.clone().into(),
+            fs_type: d.fs_type.clone().into(),
+            usage: d.usage_percent.unwrap_or(-1.0),
+            usage_text: format_opt_percent(d.usage_percent).into(),
+            capacity_text: format!("{} / {}", format_gib(d.used_bytes), format_gib(d.total_bytes))
+                .into(),
+        })
+        .collect();
+    app.set_storage_items(ModelRc::from(Rc::new(VecModel::from(storage_rows))));
+
+    // Processes
+    let proc_rows: Vec<ProcessRow> = snap
+        .processes
+        .iter()
+        .map(|p| ProcessRow {
+            pid: p.pid.to_string().into(),
+            name: p.name.clone().into(),
+            cpu_text: format_opt_percent(p.cpu_percent).into(),
+            rss_text: format!("{:.0} MiB", p.rss_mib).into(),
+        })
+        .collect();
+    app.set_processes(ModelRc::from(Rc::new(VecModel::from(proc_rows))));
+
+    // Anti-aliased live load history plot image
+    let buf = render_history_plot(&snap.history, 720, 220, snap.gpu.available);
+    app.set_history_image(Image::from_rgba8(buf));
+}
+
+pub fn apply_ollama_status(app: &AppWindow, status: &OllamaStatus) {
+    app.set_ollama_available(status.available);
+    app.set_ollama_status_text(status.short_label().into());
+
+    let summary = if !status.available {
+        "Сервер не отвечает на 127.0.0.1:11434".to_string()
+    } else if status.models.is_empty() {
+        "Сервер онлайн · локальные модели не установлены".to_string()
+    } else {
+        format!("Установлены модели: {}", status.models.join(", "))
+    };
+    app.set_ollama_models_summary(summary.into());
+}
+
+pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::PlatformError> {
+    let config = Arc::new(Mutex::new(AppConfig::load()));
+    let app = AppWindow::new()?;
+
+    // Initialize UI from persisted config
+    {
+        let cfg = config.lock().expect("config lock");
+        app.global::<Theme>().set_reduced_motion(cfg.reduced_motion);
+        app.set_active_profile(cfg.active_profile.clone().into());
+        app.set_refresh_interval_ms(cfg.refresh_interval_ms as i32);
+    }
+    app.set_app_version(env!("CARGO_PKG_VERSION").into());
+    app.set_config_path(
+        AppConfig::default_path()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "—".to_string())
+            .into(),
+    );
+
+    // Seed initial empty plot image so frame 0 already shows crisp technical gridlines
+    let initial_plot = render_history_plot(
+        &crate::telemetry::plot::HistoryRing::new(60),
+        720,
+        220,
+        false,
+    );
+    app.set_history_image(Image::from_rgba8(initial_plot));
+
+    let initial_interval = config
+        .lock()
+        .expect("config lock")
+        .refresh_interval_ms;
+    let controls = TelemetryControls::new(initial_interval);
+    let ollama_notify = Arc::new(Notify::new());
+
+    // Wire UI callbacks
+    {
+        let controls = Arc::clone(&controls);
+        let weak = app.as_weak();
+        app.on_toggle_monitoring(move || {
+            let prev = controls.active.load(Ordering::Relaxed);
+            let next = !prev;
+            controls.active.store(next, Ordering::Relaxed);
+            controls.force_refresh.notify_one();
+            if let Some(window) = weak.upgrade() {
+                window.set_monitoring_active(next);
+            }
+        });
+    }
+
+    {
+        let controls = Arc::clone(&controls);
+        app.on_force_refresh(move || {
+            controls.force_refresh.notify_one();
+        });
+    }
+
+    {
+        let ollama_notify = Arc::clone(&ollama_notify);
+        app.on_refresh_ollama(move || {
+            ollama_notify.notify_one();
+        });
+    }
+
+    {
+        let config = Arc::clone(&config);
+        let weak = app.as_weak();
+        app.on_select_profile(move |name: SharedString| {
+            if let Ok(mut cfg) = config.lock() {
+                cfg.active_profile = name.to_string();
+                let _ = cfg.save();
+            }
+            if let Some(window) = weak.upgrade() {
+                window.set_active_profile(name);
+            }
+        });
+    }
+
+    {
+        let config = Arc::clone(&config);
+        let weak = app.as_weak();
+        app.on_set_reduced_motion(move |enabled: bool| {
+            if let Ok(mut cfg) = config.lock() {
+                cfg.reduced_motion = enabled;
+                let _ = cfg.save();
+            }
+            if let Some(window) = weak.upgrade() {
+                window.global::<Theme>().set_reduced_motion(enabled);
+            }
+        });
+    }
+
+    {
+        let config = Arc::clone(&config);
+        let controls = Arc::clone(&controls);
+        let weak = app.as_weak();
+        app.on_set_refresh_interval(move |ms: i32| {
+            let clamped = (ms as u64).clamp(500, 5000);
+            controls.interval_ms.store(clamped, Ordering::Relaxed);
+            controls.force_refresh.notify_one();
+            if let Ok(mut cfg) = config.lock() {
+                cfg.refresh_interval_ms = clamped;
+                let _ = cfg.save();
+            }
+            if let Some(window) = weak.upgrade() {
+                window.set_refresh_interval_ms(clamped as i32);
+            }
+        });
+    }
+
+    // Spawn non-blocking Tokio telemetry loop pushing updates via Weak::upgrade_in_event_loop
+    {
+        let weak = app.as_weak();
+        spawn_telemetry_loop(&runtime_handle, Arc::clone(&controls), move |snapshot| {
+            let _ = weak.upgrade_in_event_loop(move |window| {
+                apply_telemetry(&window, &snapshot);
+            });
+        });
+    }
+
+    // Spawn non-blocking Ollama loopback status poller
+    {
+        let weak = app.as_weak();
+        spawn_ollama_poller(&runtime_handle, Arc::clone(&ollama_notify), move |status| {
+            let _ = weak.upgrade_in_event_loop(move |window| {
+                apply_ollama_status(&window, &status);
+            });
+        });
+    }
+
+    // Optional isolated smoke-test exit timer (used only when NEXUS_SMOKE_EXIT_MS is explicitly set)
+    if let Ok(ms_str) = std::env::var("NEXUS_SMOKE_EXIT_MS")
+        && let Ok(ms) = ms_str.parse::<u64>()
+    {
+        slint::Timer::single_shot(std::time::Duration::from_millis(ms), || {
+            let _ = slint::quit_event_loop();
+        });
+    }
+
+    app.run()
+}

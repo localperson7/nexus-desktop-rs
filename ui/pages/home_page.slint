@@ -1,0 +1,256 @@
+import { Theme } from "../theme.slint";
+import { ProcessRow } from "../types.slint";
+import { MotionSurface } from "../components/motion_surface.slint";
+import { CircularGauge } from "../components/circular_gauge.slint";
+import { HistoryPlot } from "../components/history_plot.slint";
+import { SectionHeader } from "../components/section_header.slint";
+import { NexusButton } from "../components/nexus_button.slint";
+
+export component HomePage inherits Flickable {
+    in property <float> cpu-usage: -1.0;
+    in property <string> cpu-usage-text: "—";
+    in property <string> cpu-model: "—";
+    in property <string> cpu-temp-text: "—";
+    in property <string> cpu-freq-text: "—";
+
+    in property <bool> gpu-available: false;
+    in property <float> gpu-usage: -1.0;
+    in property <string> gpu-usage-text: "—";
+    in property <string> gpu-name: "ГП недоступна";
+    in property <string> gpu-vram-text: "—";
+    in property <string> gpu-temp-text: "—";
+    in property <string> gpu-power-text: "—";
+
+    in property <float> ram-usage: -1.0;
+    in property <string> ram-usage-text: "—";
+    in property <string> ram-detail-text: "—";
+
+    in property <float> disk-usage: -1.0;
+    in property <string> disk-usage-text: "—";
+    in property <string> disk-detail-text: "—";
+
+    in property <image> history-image;
+    in property <[ProcessRow]> top-processes;
+    in property <bool> ollama-available: false;
+    in property <string> ollama-status-text: "Ollama офлайн";
+
+    callback navigate-to(int);
+
+    content-width: self.width;
+    content-height: max(self.height, body.preferred-height);
+
+    body := VerticalLayout {
+        width: root.width;
+        height: max(root.height, self.preferred-height);
+        spacing: 16px;
+
+        // Top row: 4 circular gauges + Live Load Plot
+        HorizontalLayout {
+            spacing: 16px;
+            vertical-stretch: 1;
+
+            MotionSurface {
+                preferred-width: min(360px, root.width * 0.36);
+                min-width: 280px;
+                vertical-stretch: 1;
+
+                SectionHeader { title: "Ресурсы"; }
+
+                GridLayout {
+                    spacing: 10px;
+                    vertical-stretch: 1;
+
+                    Row {
+                        CircularGauge {
+                            label: "ЦП";
+                            value: root.cpu-usage;
+                            value-text: root.cpu-usage-text;
+                            sub-text: root.cpu-temp-text;
+                            gauge-color: Theme.accent;
+                        }
+                        CircularGauge {
+                            label: "ГП";
+                            value: root.gpu-usage;
+                            value-text: root.gpu-usage-text;
+                            sub-text: root.gpu-temp-text;
+                            gauge-color: Theme.warning;
+                        }
+                    }
+                    Row {
+                        CircularGauge {
+                            label: "ОЗУ";
+                            value: root.ram-usage;
+                            value-text: root.ram-usage-text;
+                            gauge-color: Theme.text-secondary;
+                        }
+                        CircularGauge {
+                            label: "Диск";
+                            value: root.disk-usage;
+                            value-text: root.disk-usage-text;
+                            gauge-color: Theme.accent;
+                        }
+                    }
+                }
+            }
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+
+                SectionHeader { title: "Нагрузка"; right-text: "За минуту"; }
+
+                HistoryPlot {
+                    vertical-stretch: 1;
+                    plot-image: root.history-image;
+                    cpu-text: root.cpu-usage-text;
+                    ram-text: root.ram-usage-text;
+                    gpu-text: root.gpu-usage-text;
+                    show-gpu: root.gpu-available;
+                }
+            }
+        }
+
+        // Bottom row: Hardware Summary + Live Processes & Intelligence shortcut
+        HorizontalLayout {
+            spacing: 16px;
+            vertical-stretch: 1;
+
+            MotionSurface {
+                preferred-width: min(360px, root.width * 0.36);
+                min-width: 280px;
+                vertical-stretch: 1;
+
+                SectionHeader { title: "Система"; right-text: root.cpu-freq-text; }
+
+                VerticalLayout {
+                    spacing: 10px;
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: "Процессор"; color: Theme.text-tertiary; font-size: 11px; }
+                        Text { text: root.cpu-model; color: Theme.text-primary; font-size: 13px; font-weight: 500; overflow: elide; }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: "Видеокарта"; color: Theme.text-tertiary; font-size: 11px; }
+                        Text { text: root.gpu-name; color: Theme.text-primary; font-size: 13px; font-weight: 500; overflow: elide; }
+                        Text {
+                            text: "VRAM " + root.gpu-vram-text + "  ·  " + root.gpu-power-text;
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: "Память"; color: Theme.text-tertiary; font-size: 11px; }
+                            Text { text: root.ram-detail-text; color: Theme.text-secondary; font-size: 12px; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: "Раздел /"; color: Theme.text-tertiary; font-size: 11px; }
+                            Text { text: root.disk-detail-text; color: Theme.text-secondary; font-size: 12px; overflow: elide; }
+                        }
+                    }
+
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        NexusButton {
+                            horizontal-stretch: 1;
+                            text: "Мониторинг";
+                            outline: true;
+                            clicked => { root.navigate-to(1); }
+                        }
+                        NexusButton {
+                            horizontal-stretch: 1;
+                            text: "Интеллект";
+                            clicked => { root.navigate-to(7); }
+                        }
+                    }
+                }
+            }
+
+            MotionSurface {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    SectionHeader { horizontal-stretch: 1; title: "Активные процессы"; }
+                    NexusButton {
+                        text: "Все процессы";
+                        clicked => { root.navigate-to(1); }
+                    }
+                }
+
+                // Column headers
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    spacing: 10px;
+                    Text { width: 58px; text: "PID"; color: Theme.text-tertiary; font-size: 11px; }
+                    Text { horizontal-stretch: 1; text: "Процесс"; color: Theme.text-tertiary; font-size: 11px; }
+                    Text { width: 64px; text: "ЦП"; color: Theme.text-tertiary; font-size: 11px; horizontal-alignment: right; }
+                    Text { width: 84px; text: "ОЗУ"; color: Theme.text-tertiary; font-size: 11px; horizontal-alignment: right; }
+                }
+
+                Rectangle { height: 1px; background: Theme.border; }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    vertical-stretch: 1;
+
+                    for proc[idx] in root.top-processes: Rectangle {
+                        visible: idx < 6;
+                        height: idx < 6 ? 28px : 0px;
+                        border-radius: 6px;
+                        background: mod(idx, 2) == 0 ? #FFFFFF04 : transparent;
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            spacing: 10px;
+                            Text { width: 58px; text: proc.pid; color: Theme.text-tertiary; font-size: 12px; vertical-alignment: center; }
+                            Text { horizontal-stretch: 1; text: proc.name; color: Theme.text-primary; font-size: 12px; overflow: elide; vertical-alignment: center; }
+                            Text { width: 64px; text: proc.cpu-text; color: Theme.accent; font-size: 12px; font-weight: 500; horizontal-alignment: right; vertical-alignment: center; }
+                            Text { width: 84px; text: proc.rss-text; color: Theme.text-secondary; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+                    }
+
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+                }
+
+                Rectangle { height: 1px; background: Theme.border; }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: "NEXUS Интеллект · " + root.ollama-status-text;
+                        color: root.ollama-available ? Theme.accent : Theme.text-secondary;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    NexusButton {
+                        text: "Открыть";
+                        outline: true;
+                        clicked => { root.navigate-to(7); }
+                    }
+                }
+            }
+        }
+    }
+}

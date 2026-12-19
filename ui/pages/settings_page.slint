@@ -1,0 +1,90 @@
+import { Theme } from "../theme.slint";
+import { MotionSurface } from "../components/motion_surface.slint";
+import { SectionHeader } from "../components/section_header.slint";
+import { NexusSwitch } from "../components/nexus_switch.slint";
+import { NexusButton } from "../components/nexus_button.slint";
+
+export component SettingsPage inherits Flickable {
+    in-out property <bool> reduced-motion: false;
+    in property <int> refresh-interval-ms: 1000;
+    in property <string> config-path: "—";
+    in property <string> app-version: "0.1.0";
+
+    callback reduced-motion-toggled(bool);
+    callback interval-selected(int);
+
+    content-width: self.width;
+    content-height: max(self.height, body.preferred-height);
+
+    body := VerticalLayout {
+        width: root.width;
+        height: max(root.height, self.preferred-height);
+        spacing: 16px;
+
+        MotionSurface {
+            SectionHeader { title: "Интерфейс и движение"; }
+
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    Text { text: "Уменьшить движение (Reduced Motion)"; color: Theme.text-primary; font-size: 14px; font-weight: 500; }
+                    Text { text: "Отключает плавные переходы страниц, пульсацию индикаторов и интерполяцию шкал."; color: Theme.text-secondary; font-size: 12px; wrap: word-wrap; }
+                }
+                NexusSwitch {
+                    checked <=> root.reduced-motion;
+                    y: (parent.height - self.height) / 2;
+                    toggled(val) => { root.reduced-motion-toggled(val); }
+                }
+            }
+        }
+
+        MotionSurface {
+            SectionHeader { title: "Телеметрия системы"; right-text: "Tokio async"; }
+
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 3px;
+                    Text { text: "Частота обновления датчиков"; color: Theme.text-primary; font-size: 14px; font-weight: 500; }
+                    Text { text: "Фоновый сбор CPU, RAM, NVML GPU, дисков и процессов без блокировки UI."; color: Theme.text-secondary; font-size: 12px; wrap: word-wrap; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 34px;
+                    y: (parent.height - self.height) / 2;
+                    NexusButton {
+                        text: "0.5 с";
+                        primary: root.refresh-interval-ms == 500;
+                        clicked => { root.interval-selected(500); }
+                    }
+                    NexusButton {
+                        text: "1 с";
+                        primary: root.refresh-interval-ms == 1000;
+                        clicked => { root.interval-selected(1000); }
+                    }
+                    NexusButton {
+                        text: "2 с";
+                        primary: root.refresh-interval-ms == 2000;
+                        clicked => { root.interval-selected(2000); }
+                    }
+                }
+            }
+        }
+
+        MotionSurface {
+            vertical-stretch: 1;
+            SectionHeader { title: "О приложении"; right-text: "Rust + Slint"; }
+
+            VerticalLayout {
+                spacing: 8px;
+                Text { text: "NEXUS Desktop (nexus-desktop-rs) · v" + root.app-version; color: Theme.text-primary; font-size: 14px; font-weight: 600; }
+                Text { text: "Платформа: Linux · Wayland / Hyprland · FemtoVG GPU"; color: Theme.text-secondary; font-size: 12px; }
+                Text { text: "Файл настроек: " + root.config-path; color: Theme.text-tertiary; font-size: 12px; overflow: elide; }
+                Rectangle { vertical-stretch: 1; background: transparent; }
+            }
+        }
+    }
+}

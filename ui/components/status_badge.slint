@@ -1,0 +1,63 @@
+import { Theme } from "../theme.slint";
+
+export component StatusLed inherits Rectangle {
+    in property <bool> live: false;
+    in property <color> led-color: live ? Theme.success : Theme.slate-led;
+
+    width: 12px;
+    height: 12px;
+    background: transparent;
+
+    Rectangle {
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: root.led-color;
+        opacity: root.live ? 0.16 : 0.08;
+    }
+
+    Rectangle {
+        x: 3px;
+        y: 3px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: root.led-color;
+        opacity: (root.live && !Theme.reduced-motion)
+            ? (0.72 + 0.28 * sin((animation-tick() / 1ms) * 0.16deg))
+            : 1.0;
+    }
+}
+
+export component StatusBadge inherits Rectangle {
+    in property <string> text: "";
+    in property <bool> live: false;
+    in property <color> accent: live ? Theme.success : Theme.slate-led;
+
+    height: 28px;
+    border-radius: 14px;
+    background: root.live ? #67C9A814 : #8796A614;
+    border-width: 1px;
+    border-color: root.live ? #67C9A840 : #8796A638;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 7px;
+        alignment: center;
+
+        StatusLed {
+            live: root.live;
+            led-color: root.accent;
+            y: (parent.height - self.height) / 2;
+        }
+
+        Text {
+            text: root.text;
+            color: Theme.text-primary;
+            font-size: 12px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+}

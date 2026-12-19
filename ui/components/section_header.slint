@@ -1,0 +1,31 @@
+import { Theme } from "../theme.slint";
+
+export component SectionHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> right-text: "";
+
+    spacing: 10px;
+    alignment: stretch;
+
+    Text {
+        text: root.title;
+        color: Theme.text-primary;
+        font-size: 15px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+        height: 1px;
+        y: (parent.height - self.height) / 2;
+        background: Theme.border;
+    }
+
+    if root.right-text != "": Text {
+        text: root.right-text;
+        color: Theme.text-secondary;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+}

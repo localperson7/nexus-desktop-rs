@@ -1,0 +1,37 @@
+export global Theme {
+    in-out property <bool> reduced-motion: false;
+
+    // Obsidian-graphite surfaces & borders
+    out property <color> bg: #09090B;
+    out property <color> sidebar-bg: #111114;
+    out property <color> surface: #18181B;
+    out property <color> surface-elevated: #202025;
+    out property <color> surface-hover: #28282E;
+    out property <color> border: #27272A;
+    out property <color> border-specular: #FFFFFF14;
+    out property <color> border-accent-soft: #67C9A858;
+
+    // Typography palette
+    out property <color> text-primary: #F4F4F5;
+    out property <color> text-secondary: #A1A1AA;
+    out property <color> text-tertiary: #71717A;
+
+    // Accent & status colors
+    out property <color> accent: #67C9A8;
+    out property <color> accent-muted: #67C9A822;
+    out property <color> accent-glow: #67C9A814;
+    out property <color> success: #67C9A8;
+    out property <color> warning: #F59E0B;
+    out property <color> danger: #EF4444;
+    out property <color> slate-led: #8796A6;
+
+    // Radii
+    out property <length> radius-sm: 8px;
+    out property <length> radius-md: 12px;
+    out property <length> radius-lg: 16px;
+
+    // Motion durations (strictly 0ms when Reduced Motion is active)
+    out property <duration> anim-fast: reduced-motion ? 0ms : 120ms;
+    out property <duration> anim-normal: reduced-motion ? 0ms : 220ms;
+    out property <duration> anim-slow: reduced-motion ? 0ms : 360ms;
+}

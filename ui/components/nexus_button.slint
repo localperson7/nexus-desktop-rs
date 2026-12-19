@@ -1,0 +1,41 @@
+import { Theme } from "../theme.slint";
+
+export component NexusButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> outline: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 34px;
+    border-radius: Theme.radius-sm;
+    opacity: root.enabled ? 1.0 : 0.45;
+    background: root.primary
+        ? (ta.pressed ? #56B595 : ta.has-hover ? #78D6B7 : Theme.accent)
+        : root.outline
+            ? (ta.has-hover ? Theme.surface-hover : transparent)
+            : (ta.has-hover ? Theme.surface-hover : Theme.surface-elevated);
+    border-width: 1px;
+    border-color: root.primary ? transparent : (root.outline ? Theme.accent : Theme.border);
+    animate background { duration: Theme.anim-fast; }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+
+        Text {
+            text: root.text;
+            color: root.primary ? #09090B : (root.outline ? Theme.accent : Theme.text-primary);
+            font-size: 12px;
+            font-weight: root.primary ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}

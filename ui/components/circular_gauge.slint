@@ -1,0 +1,155 @@
+import { Theme } from "../theme.slint";
+
+export component CircularGauge inherits Rectangle {
+    in property <string> label: "ЦП";
+    in property <float> value: -1.0;        // 0.0..100.0, negative means unavailable ("—")
+    in property <string> value-text: "—";
+    in property <string> sub-text: "";
+    in property <color> gauge-color: Theme.accent;
+
+    property <bool> available: root.value >= 0.0;
+    property <float> clamped: root.available ? clamp(root.value, 0.0, 100.0) : 0.0;
+    property <float> animated-ratio: root.clamped / 100.0;
+    animate animated-ratio { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
+    property <angle> start-deg: 135deg;
+    property <angle> sweep-deg: 270deg * clamp(root.animated-ratio, 0.002, 0.999);
+    property <angle> end-deg: root.start-deg + root.sweep-deg;
+
+    min-width: 112px;
+    min-height: 116px;
+    preferred-width: 126px;
+    preferred-height: 126px;
+    background: transparent;
+
+    // Centered square dial container
+    dial := Rectangle {
+        property <length> side: min(parent.width, parent.height);
+        width: side;
+        height: side;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: transparent;
+
+        // Subtle recessed inner chamber ring
+        Rectangle {
+            width: parent.width * 0.72;
+            height: parent.height * 0.72;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: Theme.bg;
+            border-width: 1px;
+            border-color: Theme.border;
+        }
+
+        // Background 270° track arc
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: Theme.surface-hover;
+            stroke-width: 5px;
+            stroke-line-cap: round;
+            fill: transparent;
+
+            MoveTo {
+                x: 50 + 40 * cos(135deg);
+                y: 50 + 40 * sin(135deg);
+            }
+            ArcTo {
+                radius-x: 40;
+                radius-y: 40;
+                x: 50 + 40 * cos(405deg);
+                y: 50 + 40 * sin(405deg);
+                large-arc: true;
+                sweep: true;
+            }
+        }
+
+        // Outer hairline calibration bezel
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: #A1A1AA36;
+            stroke-width: 1px;
+            fill: transparent;
+
+            MoveTo { x: 50 + 46 * cos(135deg); y: 50 + 46 * sin(135deg); }
+            LineTo { x: 50 + 49 * cos(135deg); y: 50 + 49 * sin(135deg); }
+            MoveTo { x: 50 + 46 * cos(202.5deg); y: 50 + 46 * sin(202.5deg); }
+            LineTo { x: 50 + 49 * cos(202.5deg); y: 50 + 49 * sin(202.5deg); }
+            MoveTo { x: 50 + 46 * cos(270deg); y: 50 + 46 * sin(270deg); }
+            LineTo { x: 50 + 49 * cos(270deg); y: 50 + 49 * sin(270deg); }
+            MoveTo { x: 50 + 46 * cos(337.5deg); y: 50 + 46 * sin(337.5deg); }
+            LineTo { x: 50 + 49 * cos(337.5deg); y: 50 + 49 * sin(337.5deg); }
+            MoveTo { x: 50 + 46 * cos(405deg); y: 50 + 46 * sin(405deg); }
+            LineTo { x: 50 + 49 * cos(405deg); y: 50 + 49 * sin(405deg); }
+        }
+
+        // Animated live value arc (hidden when unavailable)
+        if root.available: Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            stroke: root.gauge-color;
+            stroke-width: 5px;
+            stroke-line-cap: round;
+            fill: transparent;
+
+            MoveTo {
+                x: 50 + 40 * cos(root.start-deg);
+                y: 50 + 40 * sin(root.start-deg);
+            }
+            ArcTo {
+                radius-x: 40;
+                radius-y: 40;
+                x: 50 + 40 * cos(root.end-deg);
+                y: 50 + 40 * sin(root.end-deg);
+                large-arc: root.sweep-deg > 180deg;
+                sweep: true;
+            }
+        }
+
+        // Center readout
+        VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: root.label;
+                color: Theme.text-secondary;
+                font-size: 11px;
+                font-weight: 500;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: root.value-text;
+                color: Theme.text-primary;
+                font-size: 18px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+
+            if root.sub-text != "": Text {
+                text: root.sub-text;
+                color: Theme.text-tertiary;
+                font-size: 10px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
