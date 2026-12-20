@@ -183,7 +183,7 @@ export component NexusCoreOrb inherits Rectangle {
             horizontal-alignment: center;
         }
 
-        Text {
+        if root.active || root.completed || root.sub-label != "": Text {
             text: root.active
                 ? (root.preview ? "ПРЕВЬЮ" : "PULL")
                 : (root.completed ? (root.preview ? "ПРЕВЬЮ" : "ГОТОВО") : root.sub-label);

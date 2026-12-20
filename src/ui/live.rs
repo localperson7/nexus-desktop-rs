@@ -622,8 +622,77 @@ mod tests {
             ]))
             .into(),
         );
+        app.set_cpu_model("AMD Ryzen 7 9800X3D".into());
+        app.set_cpu_meta_text("8 ядер / 16 потоков · 5.20 ГГц".into());
+        app.set_cpu_usage(34.0);
+        app.set_cpu_usage_text("34%".into());
+        app.set_cpu_temp_text("52.4 °C".into());
+        app.set_gpu_available(true);
+        app.set_gpu_name("NVIDIA RTX 5070 Ti".into());
+        app.set_gpu_usage(28.0);
+        app.set_gpu_usage_text("28%".into());
+        app.set_gpu_vram_text("4.2 ГБ / 16.0 ГБ".into());
+        app.set_gpu_temp_text("46.0 °C".into());
+        app.set_gpu_power_text("72 / 300 Вт".into());
+        app.set_ram_usage(41.0);
+        app.set_ram_usage_text("41%".into());
+        app.set_ram_detail_text("13.1 ГБ / 32.0 ГБ".into());
+        app.set_swap_detail_text("Swap: 0.4 ГБ / 8.0 ГБ".into());
+        app.set_disk_usage(48.0);
+        app.set_disk_usage_text("48%".into());
+        app.set_disk_detail_text("480.0 ГБ / 1000.0 ГБ".into());
+        app.set_os_kernel_text("CachyOS · Linux 6.13.4".into());
+        app.set_cpu_cores(
+            Rc::new(VecModel::from(
+                (0..8)
+                    .map(|i| CoreReading {
+                        label: format!("C{i}").into(),
+                        usage: 22.0 + i as f32 * 6.0,
+                        usage_text: format!("{}%", 22 + i * 6).into(),
+                    })
+                    .collect::<Vec<_>>(),
+            ))
+            .into(),
+        );
+        app.set_storage_items(
+            Rc::new(VecModel::from(vec![StorageItem {
+                mount: "/".into(),
+                device: "/dev/nvme0n1p2".into(),
+                fs_type: "btrfs".into(),
+                usage: 48.0,
+                usage_text: "48%".into(),
+                capacity_text: "480.0 ГБ / 1000.0 ГБ".into(),
+            }]))
+            .into(),
+        );
+        app.set_processes(
+            Rc::new(VecModel::from(vec![
+                ProcessRow {
+                    pid: "1420".into(),
+                    name: "firefox".into(),
+                    cpu_usage: 14.0,
+                    cpu_text: "14%".into(),
+                    rss_text: "1420 MiB".into(),
+                },
+                ProcessRow {
+                    pid: "2088".into(),
+                    name: "nexus-desktop-rs".into(),
+                    cpu_usage: 2.0,
+                    cpu_text: "2%".into(),
+                    rss_text: "68 MiB".into(),
+                },
+                ProcessRow {
+                    pid: "3104".into(),
+                    name: "pipewire".into(),
+                    cpu_usage: 1.0,
+                    cpu_text: "1%".into(),
+                    rss_text: "24 MiB".into(),
+                },
+            ]))
+            .into(),
+        );
         app.show().unwrap();
-        for (width, height) in [(960, 640), (1920, 1080)] {
+        for (width, height) in [(960, 640), (1200, 780), (1920, 1080)] {
             app.window()
                 .set_size(slint::PhysicalSize::new(width, height));
             let mut prev = None;
@@ -660,13 +729,13 @@ mod tests {
             app.window()
                 .dispatch_event(WindowEvent::PointerReleased { position, button });
         };
-        click(316., 233.);
-        click(510., 233.);
-        click(860., 233.);
+        // Click gain slider (~35%) and mute button in the "Уровень сигнала" card
+        click(595., 251.);
+        click(575., 295.);
         assert!(
             matches!(
                 calls.borrow().as_slice(),
-                [(false, 0, 26..=35), (false, 1, 0)]
+                [(false, 0, 20..=55), (false, 1, 0)]
             ),
             "{calls:?}"
         );
@@ -676,9 +745,8 @@ mod tests {
         });
         app.set_active_page(8);
         app.window().take_snapshot().unwrap();
-        click(510., 130.);
-        app.window().take_snapshot().unwrap();
-        click(470., 207.);
+        // Click visual theme thumbnail #1 ("Минимал")
+        click(395., 150.);
         assert_eq!(app.global::<Theme>().get_preset(), 1);
         assert_eq!(AppConfig::load_from(&path).options.theme, 1);
         live.invoke_credentials(

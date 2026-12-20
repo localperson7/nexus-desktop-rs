@@ -2,121 +2,368 @@ import { NexusInput } from "../components/nexus_input.slint";
 import { NexusCoreOrb } from "../components/nexus_core_orb.slint";
 import { ProviderPanel } from "../components/provider_panel.slint";
 import { Live } from "../live.slint";
-import { StatusBadge } from "../components/status_badge.slint";
+import { StatusBadge, StatusLed } from "../components/status_badge.slint";
+import { SectionHeader } from "../components/section_header.slint";
 import { Theme } from "../theme.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { NexusButton } from "../components/nexus_button.slint";
 
+component SystemStateRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <float> metric: -1.0;
+
+    height: 28px;
+    spacing: 8px;
+
+    StatusLed {
+        live: root.metric >= 0.0;
+        led-color: root.metric < 0.0 ? Theme.slate-led : (root.metric > 85.0 ? Theme.warning : Theme.success);
+        y: (parent.height - self.height) / 2;
+    }
+
+    Text {
+        horizontal-stretch: 1;
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+
+    Text {
+        text: root.value;
+        color: Theme.text-primary;
+        font-size: 12px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+component RecommendationCard inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    border-radius: Theme.radius-sm;
+    background: ta.has-hover && root.enabled ? Theme.surface-hover : Theme.surface-elevated;
+    border-width: 1px;
+    border-color: ta.has-hover && root.enabled ? Theme.border-accent-soft : Theme.border;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        padding: 11px;
+        spacing: 3px;
+        Text {
+            text: root.title;
+            color: Theme.text-primary;
+            font-size: 12px;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Text {
+            text: root.detail;
+            color: Theme.text-tertiary;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}
 
 export component IntelligencePage inherits Rectangle {
     in property <bool> ollama-available;
     in property <string> ollama-status-text;
     in property <string> ollama-models-summary;
+
+    in property <float> cpu-usage: -1.0;
+    in property <string> cpu-usage-text: "—";
+    in property <float> gpu-usage: -1.0;
+    in property <string> gpu-usage-text: "—";
+    in property <string> gpu-temp-text: "—";
+    in property <float> ram-usage: -1.0;
+    in property <string> ram-usage-text: "—";
+    in property <float> disk-usage: -1.0;
+    in property <string> disk-usage-text: "—";
+
     callback refresh-ollama();
     property <bool> ready: (Live.cloud ? Live.cloud-ready : (root.ollama-available && Live.model-name != "")) && !Live.busy;
+
     function submit() {
         if (root.ready && edit.text != "") {
             Live.send(edit.text);
             edit.text = "";
         }
     }
-    MotionSurface {
-        width: min(root.width, 1024px); height: parent.height;
-        inner-padding: 16px; content-spacing: 10px;
-        HorizontalLayout {
-            height: 68px; spacing: 10px;
-            NexusCoreOrb {
-                width: 68px; height: 68px; center-label: "N"; sub-label: "";
-                progress: Live.pulling ? Live.progress : root.ready || Live.busy ? 1 : 0;
-                active: Live.pulling;
-            }
-            StatusBadge {
-                y: 20px; horizontal-stretch: 1; max-width: 300px;
-                text: Live.cloud ? (Live.cloud-ready ? Live.remote-model : "Нужен ключ")
-                     : Live.model-name != "" ? Live.model-name : "Локальная модель";
-                live: !Live.cloud && root.ollama-available;
-            }
-            Rectangle { horizontal-stretch: 1; }
-            NexusButton {
-                y: 17px; width: 106px; text: "Локально"; primary: !Live.cloud; enabled: !Live.busy;
-                clicked => { if (Live.cloud) { Live.cloud = false; Live.save(); } Live.setup = false; edit.text = ""; }
-            }
-            NexusButton {
-                y: 17px; width: 80px; text: "BYOK"; primary: Live.cloud; enabled: !Live.busy;
-                clicked => { if (!Live.cloud) { Live.cloud = true; Live.save(); edit.text = ""; } }
-            }
-            NexusButton {
-                y: 17px; width: 110px; enabled: !Live.busy;
-                text: Live.cloud ? (Live.setup ? "Закрыть" : "API-ключ") : "Обновить";
-                clicked => { if (Live.cloud) { Live.setup = !Live.setup; Live.feedback = ""; } else { root.refresh-ollama(); } }
-            }
-        }
-        Rectangle { height: 1px; background: Theme.border; }
-        if Live.setup && Live.cloud: ProviderPanel {}
-        if Live.no-models && !Live.cloud && !Live.pulling: HorizontalLayout {
-            Text { text: "Локальных моделей нет  ·  qwen3:4b"; color: Theme.text-secondary; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
-            NexusButton { text: "Скачать Qwen"; primary: true; enabled: !Live.busy; clicked => { Live.pull(); } }
-        }
-        if Live.pulling: Rectangle {
-            height: 5px; border-radius: 3px; background: Theme.surface-hover;
-            Rectangle {
-                x: 0px; width: max(5px,parent.width * Live.progress); height: 5px; border-radius: 3px; background: Theme.accent;
-                opacity: Theme.reduced-motion ? 1 : 0.85 + 0.15 * cos(animation-tick()/1ms * 0.25deg);
-                animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.33,1,0.68,1); }
-            }
-        }
-        Rectangle {
-            vertical-stretch: 1;
 
-            Flickable {
-                width: 100%; height: 100%;
-                content-width: self.width;
-                content-height: max(self.height, thread.preferred-height);
-                content-y: self.height - self.content-height;
-                thread := VerticalLayout {
-                    y: 0px;
-                    width: parent.width;
-                    height: self.preferred-height;
-                    spacing: 8px;
-                    for msg in Live.messages: HorizontalLayout {
-                        Rectangle { width: msg.user ? 68px : 0px; }
-                        Rectangle {
-                            border-radius: Theme.radius-md;
-                            background: msg.user ? Theme.accent-muted : Theme.surface-elevated;
-                            VerticalLayout {
-                                padding: 12px;
-                                Text { text: msg.body == "" ? "…" : msg.body; color: Theme.text-primary; wrap: word-wrap; font-size: 15px; }
-                            }
+    background: transparent;
+
+    HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        spacing: 14px;
+
+        // MAIN CHAT COLUMN
+        MotionSurface {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            inner-padding: 16px;
+            content-spacing: 10px;
+
+            HorizontalLayout {
+                height: 64px;
+                spacing: 10px;
+
+                NexusCoreOrb {
+                    width: 64px;
+                    height: 64px;
+                    center-label: "N";
+                    sub-label: "";
+                    progress: Live.pulling ? Live.progress : (root.ready || Live.busy ? 1.0 : 0.0);
+                    active: Live.pulling || Live.busy;
+                }
+
+                StatusBadge {
+                    y: 18px;
+                    max-width: 240px;
+                    symbol: Live.cloud ? "key" : "chat";
+                    text: Live.cloud
+                        ? (Live.cloud-ready ? Live.remote-model : "Нужен ключ")
+                        : (Live.model-name != "" ? Live.model-name : "Локальная модель");
+                    live: Live.cloud ? Live.cloud-ready : root.ollama-available;
+                }
+
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+
+                NexusButton {
+                    y: 15px;
+                    width: 96px;
+                    text: "Локально";
+                    primary: !Live.cloud;
+                    enabled: !Live.busy;
+                    clicked => {
+                        if (Live.cloud) {
+                            Live.cloud = false;
+                            Live.save();
                         }
-                        Rectangle { width: msg.user ? 0px : 68px; }
+                        Live.setup = false;
+                        edit.text = "";
+                    }
+                }
+                NexusButton {
+                    y: 15px;
+                    width: 76px;
+                    text: "BYOK";
+                    primary: Live.cloud;
+                    enabled: !Live.busy;
+                    clicked => {
+                        if (!Live.cloud) {
+                            Live.cloud = true;
+                            Live.save();
+                            edit.text = "";
+                        }
+                    }
+                }
+                NexusButton {
+                    y: 15px;
+                    width: 102px;
+                    outline: true;
+                    enabled: !Live.busy;
+                    text: Live.cloud ? (Live.setup ? "Закрыть" : "API-ключ") : "Обновить";
+                    clicked => {
+                        if (Live.cloud) {
+                            Live.setup = !Live.setup;
+                            Live.feedback = "";
+                        } else {
+                            root.refresh-ollama();
+                        }
                     }
                 }
             }
-            if Live.messages.length == 0 && !Live.setup: Text {
-                width: parent.width; height: parent.height;
-                horizontal-alignment: center; vertical-alignment: center;
-                color: Theme.text-secondary; wrap: word-wrap;
-                text: Live.cloud ? (Live.cloud-ready ? "Сообщения будут отправлены на " + Live.endpoint : "Настройте API-ключ")
-                     : root.ready ? "Задайте вопрос локальной модели" : root.ollama-models-summary;
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            if Live.setup && Live.cloud: ProviderPanel {}
+
+            if Live.no-models && !Live.cloud && !Live.pulling: HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: "Локальных моделей нет  ·  qwen3:4b";
+                    color: Theme.text-secondary;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                NexusButton {
+                    text: "Скачать Qwen";
+                    primary: true;
+                    enabled: !Live.busy;
+                    clicked => { Live.pull(); }
+                }
+            }
+
+            if Live.pulling: Rectangle {
+                height: 5px;
+                border-radius: 3px;
+                background: Theme.surface-hover;
+                Rectangle {
+                    x: 0px;
+                    width: max(5px, parent.width * Live.progress);
+                    height: 5px;
+                    border-radius: 3px;
+                    background: Theme.accent;
+                    opacity: Theme.reduced-motion ? 1.0 : 0.85 + 0.15 * cos(animation-tick() / 1ms * 0.25deg);
+                    animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
+                }
+            }
+
+            // Chat Message Stream
+            Rectangle {
+                vertical-stretch: 1;
+                background: transparent;
+
+                Flickable {
+                    width: 100%;
+                    height: 100%;
+                    content-width: self.width;
+                    content-height: max(self.height, thread.preferred-height);
+                    content-y: self.height - self.content-height;
+
+                    thread := VerticalLayout {
+                        y: 0px;
+                        width: parent.width;
+                        height: self.preferred-height;
+                        spacing: 8px;
+
+                        for msg in Live.messages: HorizontalLayout {
+                            Rectangle { width: msg.user ? 56px : 0px; background: transparent; }
+                            Rectangle {
+                                border-radius: Theme.radius-md;
+                                background: msg.user ? Theme.accent-muted : Theme.surface-elevated;
+                                border-width: 1px;
+                                border-color: msg.user ? Theme.border-accent-soft : Theme.border;
+                                VerticalLayout {
+                                    padding: 12px;
+                                    Text {
+                                        text: msg.body == "" ? "…" : msg.body;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                        font-size: 14px;
+                                    }
+                                }
+                            }
+                            Rectangle { width: msg.user ? 0px : 56px; background: transparent; }
+                        }
+                    }
+                }
+
+                if Live.messages.length == 0 && !Live.setup: Text {
+                    width: parent.width;
+                    height: parent.height;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                    text: Live.cloud
+                        ? (Live.cloud-ready ? "Сообщения будут отправлены на " + Live.endpoint : "Настройте API-ключ")
+                        : (root.ready ? "Задайте вопрос локальной модели или выберите диагностику" : root.ollama-models-summary);
+                }
+            }
+
+            Text {
+                text: Live.chat-state != ""
+                    ? Live.chat-state
+                    : (Live.cloud ? "BYOK · Диагностика ниже остаётся локальной" : "Локальная диагностика");
+                color: Live.busy ? Theme.accent : Theme.text-secondary;
+                font-size: 12px;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                height: 32px;
+                spacing: 6px;
+                for title[i] in ["Нагрузка ПК", "Температура ГП", "Перед игрой", "Сводка системы"]: NexusButton {
+                    text: title;
+                    height: 30px;
+                    enabled: !Live.busy;
+                    clicked => { Live.diagnose(i); }
+                }
+            }
+
+            HorizontalLayout {
+                height: 36px;
+                spacing: 10px;
+                edit := NexusInput {
+                    horizontal-stretch: 1;
+                    placeholder-text: Live.cloud ? "Сообщение внешней модели…" : "Спросить NEXUS…";
+                    accepted => { root.submit(); }
+                }
+                NexusButton {
+                    text: "Отправить";
+                    primary: true;
+                    enabled: root.ready && edit.text != "";
+                    clicked => { root.submit(); }
+                }
             }
         }
 
-        Text {
-            text: Live.chat-state != "" ? Live.chat-state : Live.cloud ? "BYOK · Диагностика ниже остаётся на компьютере" : "Локальная диагностика";
-            color: Live.busy ? Theme.accent : Theme.text-secondary;
-            font-size: 12px; overflow: elide;
-        }
-        HorizontalLayout {
-            height: 34px; spacing: 6px;
-            for title[i] in ["Нагрузка ПК", "Температура ГП", "Перед игрой", "Сводка системы"]: NexusButton {
-                text: title; enabled: !Live.busy;
-                clicked => { Live.diagnose(i); }
+        // RIGHT SIDEBAR: Live System State + Actionable Recommendations
+        if root.width >= 820px: VerticalLayout {
+            width: 264px;
+            spacing: 14px;
+
+            MotionSurface {
+                inner-padding: 15px;
+                content-spacing: 6px;
+
+                SectionHeader { title: "Состояние системы"; symbol: "monitor"; }
+
+                SystemStateRow { label: "Процессор (ЦП)"; value: root.cpu-usage-text; metric: root.cpu-usage; }
+                SystemStateRow {
+                    label: "Видеокарта (ГП)";
+                    value: root.gpu-usage-text + (root.gpu-temp-text != "—" ? (" · " + root.gpu-temp-text) : "");
+                    metric: root.gpu-usage;
+                }
+                SystemStateRow { label: "Память (ОЗУ)"; value: root.ram-usage-text; metric: root.ram-usage; }
+                SystemStateRow { label: "Накопитель /"; value: root.disk-usage-text; metric: root.disk-usage; }
             }
-        }
-        HorizontalLayout {
-            height: 36px; spacing: 10px;
-            edit := NexusInput { horizontal-stretch: 1; placeholder-text: Live.cloud ? "Сообщение внешней модели" : "Спросить NEXUS"; accepted => { root.submit(); } }
-            NexusButton { text: "Отправить"; primary: true; enabled: root.ready && edit.text != ""; clicked => { root.submit(); } }
+
+            MotionSurface {
+                vertical-stretch: 1;
+                inner-padding: 15px;
+                content-spacing: 10px;
+
+                SectionHeader { title: "Рекомендации"; symbol: "bolt"; }
+
+                RecommendationCard {
+                    title: "Анализ нагрузки ПК";
+                    detail: "Проверить топ процессов и свободные ресурсы";
+                    enabled: !Live.busy;
+                    clicked => { Live.diagnose(0); }
+                }
+
+                RecommendationCard {
+                    title: "Термоконтроль ГП";
+                    detail: "Оценить температуру и нагрузку видеокарты";
+                    enabled: !Live.busy;
+                    clicked => { Live.diagnose(1); }
+                }
+
+                RecommendationCard {
+                    title: "Подготовка перед игрой";
+                    detail: "Сводка ресурсов перед запуском Steam / Vulkan";
+                    enabled: !Live.busy;
+                    clicked => { Live.diagnose(2); }
+                }
+
+                Rectangle { vertical-stretch: 1; background: transparent; }
+            }
         }
     }
 }

@@ -12,7 +12,10 @@ export global Live {
     in-out property <bool> stream-mic;
     in-out property <string> effect: "Системные действия — при выборе";
     in-out property <string> clip-status;
+    in-out property <string> hotkey-bind: "bind = SUPER SHIFT, R, exec, nexus-desktop-rs --fix-layout";
+    in-out property <string> hotkey-status;
     callback clip(bool);
+    callback bind-hotkey(bool);
     callback run-profile(bool);
     callback apply-profile(string);
     in-out property <bool> quiet;
@@ -21,9 +24,17 @@ export global Live {
     in-out property <string> job;
     in-out property <bool> working;
     in-out property <float> fraction;
+    in-out property <string> media-dir: "~/Downloads/NEXUS Media";
+    in-out property <string> media-preview-title;
+    in-out property <string> media-preview-meta;
+    in-out property <string> media-speed: "—";
+    in-out property <string> media-eta: "—";
+    in-out property <bool> media-probing;
     in-out property <[string]> downloads;
     in-out property <[string]> conversions;
     callback start(bool,string,int,int);
+    callback probe-media(string);
+    callback pick-media-dir();
     callback pick();
     callback preview(string,int);
     in-out property <string> destination;

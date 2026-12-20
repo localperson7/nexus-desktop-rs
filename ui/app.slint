@@ -32,6 +32,7 @@ export component AppWindow inherits Window {
     in-out property <int> refresh-interval-ms: 1000;
     in property <string> config-path: "—";
     in property <string> app-version: "0.1.0";
+    in property <string> os-kernel-text: "Linux";
     in property <string> self-rss-text: "—";
 
     // Live Telemetry properties
@@ -322,6 +323,7 @@ export component AppWindow inherits Window {
                             cpu-cores: root.cpu-cores;
                             storage-items: root.storage-items;
                             processes: root.processes;
+                            os-kernel-text: root.os-kernel-text;
                             toggle-monitoring => { root.toggle-monitoring(); }
                             force-refresh => { root.force-refresh(); }
                         }
@@ -365,6 +367,15 @@ export component AppWindow inherits Window {
                             ollama-available: root.ollama-available;
                             ollama-status-text: root.ollama-status-text;
                             ollama-models-summary: root.ollama-models-summary;
+                            cpu-usage: root.cpu-usage;
+                            cpu-usage-text: root.cpu-usage-text;
+                            gpu-usage: root.gpu-usage;
+                            gpu-usage-text: root.gpu-usage-text;
+                            gpu-temp-text: root.gpu-temp-text;
+                            ram-usage: root.ram-usage;
+                            ram-usage-text: root.ram-usage-text;
+                            disk-usage: root.disk-usage;
+                            disk-usage-text: root.disk-usage-text;
                             refresh-ollama => { root.refresh-ollama(); }
                         }
                     }

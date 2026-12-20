@@ -85,24 +85,116 @@ mod tests {
     }
 }
 
-pub(crate) fn percent(line: &str) -> Option<f32> {
-    let n = line
-        .strip_prefix("P:")?
-        .trim()
-        .strip_suffix('%')?
-        .parse::<f32>()
-        .ok()?;
-    n.is_finite().then_some((n / 100.).clamp(0., 0.99))
+pub(crate) struct ProgressInfo {
+    pub fraction: f32,
+    pub speed: Option<String>,
+    pub eta: Option<String>,
 }
-pub(crate) fn download_args(url: &str, f: usize, q: usize, dir: &str) -> Result<Vec<String>> {
+
+pub(crate) fn progress_info(line: &str) -> Option<ProgressInfo> {
+    let rest = line.strip_prefix("P:")?;
+    let mut parts = rest.split('|');
+    let pct_str = parts.next()?.trim().strip_suffix('%')?;
+    let n = pct_str.parse::<f32>().ok()?;
+    if !n.is_finite() {
+        return None;
+    }
+    let clean = |s: Option<&str>| {
+        s.map(str::trim)
+            .filter(|v| {
+                !v.is_empty()
+                    && !v.eq_ignore_ascii_case("na")
+                    && !v.eq_ignore_ascii_case("n/a")
+                    && !v.eq_ignore_ascii_case("unknown")
+            })
+            .map(ToString::to_string)
+    };
+    Some(ProgressInfo {
+        fraction: (n / 100.).clamp(0., 0.99),
+        speed: clean(parts.next()),
+        eta: clean(parts.next()),
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn percent(line: &str) -> Option<f32> {
+    progress_info(line).map(|p| p.fraction)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProbeMetadata {
+    pub title: String,
+    pub meta: String,
+}
+
+pub(crate) fn validate_web_url(url: &str) -> Result<()> {
     let u = reqwest::Url::parse(url).map_err(|_| "Проверьте ссылку")?;
     if !matches!(u.scheme(), "https" | "http")
         || u.host().is_none()
         || !u.username().is_empty()
         || u.password().is_some()
     {
-        return Err("Нужна веб-ссылка".into());
+        return Err("Нужна веб-ссылка (http/https)".into());
     }
+    Ok(())
+}
+
+pub async fn probe_url(url: &str) -> Result<ProbeMetadata> {
+    let trimmed = url.trim();
+    validate_web_url(trimmed)?;
+    let out = tokio::time::timeout(
+        std::time::Duration::from_secs(12),
+        tokio::process::Command::new("yt-dlp")
+            .args([
+                "--ignore-config",
+                "--no-playlist",
+                "--no-download",
+                "--dump-single-json",
+                "--",
+                trimmed,
+            ])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "Таймаут проверки ссылки")?
+    .map_err(|_| "Установите yt-dlp для проверки и загрузки видео")?;
+
+    if !out.status.success() {
+        return Err("Не удалось получить метаданные видео".into());
+    }
+    let v: serde_json::Value =
+        serde_json::from_slice(&out.stdout).map_err(|_| "Некорректный ответ yt-dlp")?;
+    let title = v["title"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Без названия")
+        .to_string();
+    let mut parts = Vec::new();
+    if let Some(h) = v["height"].as_u64() {
+        parts.push(format!("{h}p"));
+    }
+    if let Some(dur) = v["duration_string"].as_str().filter(|s| !s.is_empty()) {
+        parts.push(dur.to_string());
+    }
+    if let Some(ext) = v["ext"].as_str().filter(|s| !s.is_empty()) {
+        parts.push(ext.to_uppercase());
+    }
+    if let Some(ch) = v["uploader"].as_str().filter(|s| !s.is_empty()) {
+        parts.push(ch.to_string());
+    }
+    let meta = if parts.is_empty() {
+        "Источник подтверждён".to_string()
+    } else {
+        parts.join(" · ")
+    };
+    Ok(ProbeMetadata { title, meta })
+}
+
+pub(crate) fn download_args(url: &str, f: usize, q: usize, dir: &str) -> Result<Vec<String>> {
+    validate_web_url(url)?;
     let mut a = vec![
         "--ignore-config",
         "--no-playlist",
@@ -110,7 +202,7 @@ pub(crate) fn download_args(url: &str, f: usize, q: usize, dir: &str) -> Result<
         "--newline",
         "--progress",
         "--progress-template",
-        "download:P:%(progress._percent_str)s",
+        "download:P:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
         "--print",
         "after_move:FILE:%(filepath)s",
         "-P",
@@ -147,5 +239,12 @@ fn downloader() {
     let a = download_args("https://example.invalid", 0, 2, "/tmp").unwrap();
     assert!(a.iter().any(|v| v.contains("height<=720")));
     assert_eq!(percent("P: 47%"), Some(0.47));
+    let info = progress_info("P: 62.5%|12.4MiB/s|00:14").unwrap();
+    assert!((info.fraction - 0.625).abs() < 0.001);
+    assert_eq!(info.speed.as_deref(), Some("12.4MiB/s"));
+    assert_eq!(info.eta.as_deref(), Some("00:14"));
+    let na = progress_info("P: 10%|N/A|Unknown").unwrap();
+    assert_eq!(na.speed, None);
+    assert_eq!(na.eta, None);
     assert!(download_args("file:///tmp/a", 0, 0, "/tmp").is_err());
 }

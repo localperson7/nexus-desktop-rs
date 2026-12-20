@@ -5,71 +5,325 @@ import { NexusSwitch } from "../components/nexus_switch.slint";
 import { NexusButton } from "../components/nexus_button.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { SectionHeader } from "../components/section_header.slint";
+import { StatusBadge } from "../components/status_badge.slint";
 
-component Label inherits Text { color: Theme.text-secondary; horizontal-stretch: 1; font-size: 14px; vertical-alignment: center; wrap: word-wrap; }
+component Desc inherits Text {
+    color: Theme.text-secondary;
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
 export component AutomationsPage inherits Flickable {
-    content-width: self.width; content-height: body.preferred-height;
+    property <string> hint: "Автоочистка через 30 с";
+
+    content-width: self.width;
+    content-height: max(self.height, body.preferred-height);
+
+    clear := Timer {
+        interval: 30s;
+        running: false;
+        triggered => {
+            message.text = "";
+            result.text = "";
+            root.hint = "Автоочистка через 30 с";
+            self.running = false;
+        }
+    }
+
     body := VerticalLayout {
-    width: root.width; height: self.preferred-height; y: 0px;
-    spacing: 12px;
-    SectionHeader { title: "Буфер обмена"; symbol: "key"; right-text: Live.clip-status; }
-    HorizontalLayout {
-        spacing: 16px;
-        MotionSurface {
-            horizontal-stretch: 1;
-            SectionHeader { title: "EN ↔ RU"; symbol: "convert"; }
-            Label { text: "Скопируйте текст · ghbdtn → привет"; }
-            NexusButton { text: "Исправить в буфере"; primary: true; clicked => { Live.clip(false); } }
-        }
-        MotionSurface {
-            horizontal-stretch: 1;
-            HorizontalLayout {
-                Label { text: "Чистые ссылки"; }
-                NexusSwitch { checked <=> Live.clean; toggled(_) => { Live.automate(); } }
-            }
-            Label { text: "Авто · читать буфер каждые 3 с, убирать метки"; }
-            NexusButton { text: "Очистить ссылку сейчас"; clicked => { Live.clip(true); } }
-        }
-    }
-    MotionSurface {
+        width: root.width;
+        height: max(root.height, self.preferred-height);
+        spacing: 14px;
+
+        // ROW 1: Hotkey EN <-> RU Layout Fixer + Tracker URL Cleaner
         HorizontalLayout {
-            SectionHeader { title: "Раскладка по приложению"; symbol: "key"; horizontal-stretch: 1; }
-            NexusSwitch { checked <=> Live.layout; toggled(_) => { Live.automate(); } }
-        }
-        Label { text: "kitty=0 → первая раскладка, telegram=1 → вторая. Для всех клавиатур."; }
-        HorizontalLayout {
-            spacing: 10px;
-            NexusInput { text <=> Live.rules; horizontal-stretch: 1; accepted => { Live.automate(); } }
-            NexusButton { text: "Применить"; primary: true; clicked => { Live.automate(); } }
-        }
-    }
-    MotionSurface {
-        SectionHeader { title: "Сценарии"; symbol: "flow"; right-text: Live.auto-state; }
-        HorizontalLayout { Label { text: "Фокус на игре Steam → Игровой + тишина NEXUS"; } NexusButton { text: "Включить игровой"; clicked => { Live.run-profile(true); } } NexusSwitch { checked <=> Live.game; toggled(_) => { Live.automate(); } } }
-        HorizontalLayout { Label { text: "23:00–07:00 → Ночной при входе в интервал"; } NexusButton { text: "Включить ночной"; clicked => { Live.run-profile(false); } } NexusSwitch { checked <=> Live.night; toggled(_) => { Live.automate(); } } }
-        HorizontalLayout { Label { text: "ГП ≥ 95% → предупреждение в заголовке"; } NexusSwitch { checked <=> Live.gpu; toggled(_) => { Live.alert = false; Live.automate(); } } }
-    }
-    MotionSurface {
-        inner-padding: 14px; content-spacing: 8px;
-        SectionHeader { title: "Разовый код"; symbol: "key"; right-text: root.hint; }
-        HorizontalLayout {
-            spacing: 10px;
-            message := NexusInput { horizontal-stretch: 1; masked: true; placeholder-text: "Вставьте своё сообщение с одним кодом"; }
-            NexusButton {
-                text: "Выделить код"; enabled: message.text != "";
-                clicked => {
-                    result.text = Live.extract(message.text);
-                    message.text = "";
-                    root.hint = result.text == "" ? "Нужен один код из 4–8 цифр" : "Очистка через 30 с";
-                    clear.restart();
+            spacing: 14px;
+            vertical-stretch: 1;
+
+            // Card 1: Real Hotkey EN <-> RU Layout Fixer (Hyprland --fix-layout)
+            MotionSurface {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                inner-padding: 16px;
+                content-spacing: 10px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    SectionHeader { horizontal-stretch: 1; title: "Раскладка EN ↔ RU"; symbol: "convert"; }
+                    StatusBadge { text: "Super+Shift+R"; live: true; }
+                }
+
+                Desc {
+                    text: "Выделите текст в любом окне Hyprland и нажмите Super+Shift+R — CLI-режим --fix-layout переведёт ghbdtn → привет и вставит обратно.";
+                }
+
+                // Hyprland bind snippet box
+                Rectangle {
+                    height: 32px;
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: Live.hotkey-bind;
+                            color: Theme.accent;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                Rectangle { vertical-stretch: 1; background: transparent; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    NexusButton {
+                        text: "Привязать в Hyprland";
+                        primary: true;
+                        horizontal-stretch: 1;
+                        clicked => { Live.bind-hotkey(true); }
+                    }
+                    NexusButton {
+                        text: "Копировать bind";
+                        clicked => { Live.bind-hotkey(false); }
+                    }
+                    NexusButton {
+                        text: "Тест буфера";
+                        outline: true;
+                        clicked => { Live.clip(false); }
+                    }
+                }
+
+                if Live.hotkey-status != "" || Live.clip-status != "": Text {
+                    text: Live.hotkey-status != "" ? Live.hotkey-status : Live.clip-status;
+                    color: Theme.accent;
+                    font-size: 11px;
+                    overflow: elide;
                 }
             }
-            result := NexusInput { width: 105px; masked: true; placeholder-text: "Код"; }
-            NexusButton { text: "Копировать"; enabled: result.text != ""; clicked => { result.copy-value(); root.hint = "Буфер может сохранять историю"; } }
+
+            // Card 2: Tracker Link Cleaner
+            MotionSurface {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                inner-padding: 16px;
+                content-spacing: 10px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    SectionHeader { horizontal-stretch: 1; title: "Очистка ссылок от трекеров"; symbol: "shield"; }
+                    NexusSwitch { checked <=> Live.clean; toggled(_) => { Live.automate(); } }
+                }
+
+                Desc {
+                    text: "Автоматически удаляет рекламные параметры отслеживания (utm_*, fbclid, si, gclid, igsh, mc_eid) при копировании ссылок в буфер обмена каждые 3 секунды.";
+                }
+
+                Rectangle {
+                    height: 32px;
+                    border-radius: Theme.radius-sm;
+                    background: Theme.bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: "https://site.tld/post?utm_source=x&si=y  →  https://site.tld/post";
+                            color: Theme.text-tertiary;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                Rectangle { vertical-stretch: 1; background: transparent; }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    NexusButton {
+                        text: "Очистить ссылку сейчас";
+                        outline: true;
+                        clicked => { Live.clip(true); }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: Live.clean ? "Авто-очистка включена" : (Live.clip-status != "" ? Live.clip-status : "Только по кнопке");
+                        color: Live.clean ? Theme.accent : Theme.text-tertiary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        horizontal-alignment: right;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
+        // ROW 2: Smart 2FA Extractor + Per-Window Auto-Layout
+        HorizontalLayout {
+            spacing: 14px;
+            vertical-stretch: 1;
+
+            // Card 3: Smart 2FA Code Extractor
+            MotionSurface {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                inner-padding: 16px;
+                content-spacing: 10px;
+
+                SectionHeader { title: "Умный перехват 2FA"; symbol: "key"; right-text: root.hint; }
+
+                Desc {
+                    text: "Выделяет одноразовый код (4–8 цифр) из вставленного сообщения без фонового чтения истории буфера. Поле очищается автоматически.";
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    message := NexusInput {
+                        horizontal-stretch: 1;
+                        masked: true;
+                        placeholder-text: "Вставьте сообщение с кодом 2FA…";
+                    }
+                    NexusButton {
+                        text: "Извлечь";
+                        primary: true;
+                        enabled: message.text != "";
+                        clicked => {
+                            result.text = Live.extract(message.text);
+                            message.text = "";
+                            root.hint = result.text == "" ? "Нужен один код из 4–8 цифр" : "Очистится через 30 с";
+                            clear.restart();
+                        }
+                    }
+                }
+
+                Rectangle { vertical-stretch: 1; background: transparent; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    result := NexusInput {
+                        horizontal-stretch: 1;
+                        masked: true;
+                        placeholder-text: "Извлечённый код";
+                    }
+                    NexusButton {
+                        text: "Копировать код";
+                        outline: true;
+                        enabled: result.text != "";
+                        clicked => {
+                            result.copy-value();
+                            root.hint = "Код скопирован в буфер";
+                        }
+                    }
+                }
+            }
+
+            // Card 4: Per-Window Auto-Layout (Hyprland)
+            MotionSurface {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                inner-padding: 16px;
+                content-spacing: 10px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    SectionHeader { horizontal-stretch: 1; title: "Авто-раскладка по окнам"; symbol: "layers"; }
+                    NexusSwitch { checked <=> Live.layout; toggled(_) => { Live.automate(); } }
+                }
+
+                Desc {
+                    text: "Переключает раскладку всех клавиатур Hyprland при фокусе окна. Формат правил: class=индекс (0 — первая, 1 — вторая).";
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    NexusInput {
+                        horizontal-stretch: 1;
+                        text <=> Live.rules;
+                        placeholder-text: "kitty=0,code=0,org.telegram.desktop=1";
+                        accepted => { Live.automate(); }
+                    }
+                    NexusButton {
+                        text: "Применить";
+                        primary: true;
+                        clicked => { Live.automate(); }
+                    }
+                }
+
+                Rectangle { vertical-stretch: 1; background: transparent; }
+
+                Text {
+                    text: Live.layout ? "Активно · отслеживание окон через hyprctl activewindow" : "Отключено · включите тумблер для автопереключения";
+                    color: Live.layout ? Theme.accent : Theme.text-tertiary;
+                    font-size: 11px;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // BOTTOM STRIP: Profile & Sensor Scenarios
+        MotionSurface {
+            inner-padding: 15px;
+            content-spacing: 10px;
+
+            SectionHeader {
+                title: "Автоматические сценарии профилей и датчиков";
+                symbol: "flow";
+                right-text: Live.auto-state;
+            }
+
+            HorizontalLayout {
+                spacing: 14px;
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 44px;
+                    border-radius: Theme.radius-sm;
+                    background: #FFFFFF04;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        Text { horizontal-stretch: 1; text: "Игра Steam → Игровой"; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                        NexusButton { text: "Тест"; height: 26px; y: 9px; clicked => { Live.run-profile(true); } }
+                        NexusSwitch { y: 11px; checked <=> Live.game; toggled(_) => { Live.automate(); } }
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 44px;
+                    border-radius: Theme.radius-sm;
+                    background: #FFFFFF04;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        Text { horizontal-stretch: 1; text: "23:00–07:00 → Ночной"; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                        NexusButton { text: "Тест"; height: 26px; y: 9px; clicked => { Live.run-profile(false); } }
+                        NexusSwitch { y: 11px; checked <=> Live.night; toggled(_) => { Live.automate(); } }
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 44px;
+                    border-radius: Theme.radius-sm;
+                    background: #FFFFFF04;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        Text { horizontal-stretch: 1; text: "ГП ≥ 95% → Оповещение"; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                        NexusSwitch { y: 11px; checked <=> Live.gpu; toggled(_) => { Live.alert = false; Live.automate(); } }
+                    }
+                }
+            }
         }
     }
-    }
-    property <string> hint: "Только вручную · без истории";
-    clear := Timer { interval: 30s; running: false; triggered => { message.text = ""; result.text = ""; root.hint = "Только вручную · без истории"; self.running = false; } }
-    Rectangle { vertical-stretch: 1; }
 }

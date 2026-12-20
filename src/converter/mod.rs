@@ -71,25 +71,65 @@ pub async fn picker() -> Result<String> {
     }
     Err(last)
 }
+pub async fn dir_picker() -> Result<String> {
+    let mut last = String::new();
+    for (bin, args) in [
+        ("zenity", &["--file-selection", "--directory"][..]),
+        ("kdialog", &["--getexistingdirectory"][..]),
+    ] {
+        match Command::new(bin).args(args).output().await {
+            Ok(o) if o.status.success() => {
+                return Ok(String::from_utf8_lossy(&o.stdout).trim_end().into());
+            }
+            Ok(_) => return Err("Выбор папки отменён".into()),
+            Err(_) => last = "Укажите папку вручную или установите zenity / kdialog".into(),
+        }
+    }
+    Err(last)
+}
+
+pub async fn default_media_dir() -> String {
+    Linux
+        .run("xdg-user-dir", &["DOWNLOAD"])
+        .await
+        .ok()
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
+        .map(|p| p.join("NEXUS Media").display().to_string())
+        .unwrap_or_else(|| "~/Downloads/NEXUS Media".to_string())
+}
+
 pub async fn run(
     download: bool,
     input: String,
     f: usize,
     q: usize,
-    progress: impl Fn(f32),
+    custom_dir: Option<String>,
+    progress: impl Fn(f32, Option<String>, Option<String>),
 ) -> Result<String> {
     let mut duration = 0.;
     let mut path = String::new();
     let (bin, args) = if download {
-        let home = Linux
-            .run("xdg-user-dir", &["DOWNLOAD"])
-            .await
-            .ok()
+        let dir = custom_dir
+            .map(|d| d.trim().to_string())
+            .filter(|d| !d.is_empty() && !d.starts_with('~'))
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
-            .ok_or("Не найдены Загрузки")?;
-        let dir = home.join("NEXUS Media");
+            .unwrap_or_else(|| PathBuf::from(futures_fallback_dir()));
+        let dir = if dir.as_os_str().is_empty() {
+            let home = Linux
+                .run("xdg-user-dir", &["DOWNLOAD"])
+                .await
+                .ok()
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
+                .ok_or("Не найдены Загрузки")?;
+            home.join("NEXUS Media")
+        } else {
+            dir
+        };
         let args = crate::media::download_args(&input, f, q, dir.to_str().ok_or("Путь")?)?;
         Linux.run("ffmpeg", &["-version"]).await?;
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -138,15 +178,15 @@ pub async fn run(
         if download && let Some(file) = line.strip_prefix("FILE:") {
             path = file.into()
         }
-        if let Some(p) = crate::media::percent(&line) {
-            progress(p)
+        if let Some(p) = crate::media::progress_info(&line) {
+            progress(p.fraction, p.speed, p.eta)
         }
         if duration > 0.
             && let Some(t) = line
                 .strip_prefix("out_time_us=")
                 .and_then(|v| v.parse::<f32>().ok())
         {
-            progress((t / 1e6 / duration).clamp(0., 0.99))
+            progress((t / 1e6 / duration).clamp(0., 0.99), None, None)
         }
     }
     if !child.wait().await.map_err(|e| e.to_string())?.success() || !Path::new(&path).is_file() {
@@ -155,6 +195,10 @@ pub async fn run(
         ));
     }
     Ok(path)
+}
+
+fn futures_fallback_dir() -> String {
+    String::new()
 }
 #[test]
 fn safe_conversion() {

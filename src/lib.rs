@@ -6,6 +6,6 @@ pub mod media;
 pub mod telemetry;
 pub mod ui;
 
-mod automations;
+pub mod automations;
 mod converter;
 mod profiles;

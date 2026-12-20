@@ -1,110 +1,467 @@
 import { NexusSelect } from "../components/nexus_select.slint";
 import { Slider } from "std-widgets.slint";
-import { Live, Channel } from "../live.slint";
+import { Live, Channel, Stream } from "../live.slint";
 import { Theme } from "../theme.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { SectionHeader } from "../components/section_header.slint";
+import { StatusBadge } from "../components/status_badge.slint";
 import { NexusButton } from "../components/nexus_button.slint";
 
-component Strip inherits MotionSurface {
-    in property <Channel> channel;
-    in property <bool> mic;
-    height: 224px;
+component VuColumn inherits VerticalLayout {
+    in property <float> level: 0.0; // 0.0..1.0
+    in property <bool> active: false;
+    in property <string> label: "Л";
+
+    spacing: 3px;
     horizontal-stretch: 1;
-    property <float> position: root.channel.volume < 0 ? 0 : min(100,fader.value);
-    animate position { duration: root.adjusting ? 0ms : Theme.anim-fast; easing: cubic-bezier(0.33,1,0.68,1); }
-    property <bool> adjusting;
-    changed channel => {
-        if (!root.adjusting) { fader.value = min(100,max(0,root.channel.volume)); }
-        devices.current-index = root.channel.index;
+
+    Text {
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: 11px;
+        font-weight: 600;
+        horizontal-alignment: center;
     }
-    HorizontalLayout {
-        height: 38px;
-        SectionHeader { symbol: "sound"; title: root.mic ? "Микрофон" : "Мастер"; horizontal-stretch: 1; }
-        Text { text: root.channel.volume < 0 ? "—" : round(root.channel.volume > 100 && !root.adjusting ? root.channel.volume : root.position) + "%"; font-size: 29px; font-weight: 600; color: root.channel.muted ? Theme.text-tertiary : Theme.accent; }
-    }
-    HorizontalLayout {
-        height: 24px; spacing: 3px;
-        for i in 36: Rectangle {
-            border-radius: 1px;
-            background: i * 100 < root.position * 36 && root.channel.volume >= 0 ? (root.channel.muted ? Theme.slate-led : Theme.accent) : Theme.surface-hover;
+
+    VerticalLayout {
+        vertical-stretch: 1;
+        spacing: 3px;
+
+        for idx in 20: Rectangle {
+            vertical-stretch: 1;
+            min-height: 6px;
+            border-radius: 2px;
+            property <float> threshold: (19 - idx) / 20.0;
+            property <bool> lit: root.active && root.level > self.threshold;
+            background: self.lit
+                ? (idx < 3 ? Theme.danger : idx < 7 ? Theme.warning : Theme.accent)
+                : Theme.surface-hover;
+            opacity: self.lit ? 0.94 : 0.45;
+            animate background { duration: Theme.anim-fast; }
+            animate opacity { duration: Theme.anim-fast; }
         }
     }
-    devices := NexusSelect {
-        height: 36px;
-        enabled: root.channel.devices.length > 0;
-        model: root.channel.devices;
-        current-index: root.channel.index;
-        selected(_) => { Live.audio(root.mic, 2, self.current-index); }
+
+    Text {
+        text: !root.active ? "−∞" : root.level <= 0.01 ? "−60" : round((root.level - 1.0) * 60.0) + " dB";
+        color: root.active ? Theme.text-secondary : Theme.text-tertiary;
+        font-size: 10px;
+        horizontal-alignment: center;
     }
+}
+
+component AppStreamRow inherits Rectangle {
+    in property <Stream> stream;
+    property <bool> adjusting: false;
+    property <float> pos: min(100.0, max(0.0, root.adjusting ? slider.value : root.stream.volume));
+    animate pos { duration: root.adjusting ? 0ms : Theme.anim-fast; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
+
+    height: 36px;
+    border-radius: Theme.radius-sm;
+    background: #FFFFFF04;
+
     HorizontalLayout {
-        spacing: 16px;
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 10px;
+
+        Text {
+            width: 144px;
+            text: root.stream.name;
+            color: Theme.text-primary;
+            font-size: 12px;
+            font-weight: 500;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+
         Rectangle {
             horizontal-stretch: 1;
-            height: 34px;
-            border-radius: Theme.radius-sm;
-            border-width: 1px;
-            border-color: fader.has-focus ? Theme.border-accent-soft : transparent;
+            height: 28px;
+            y: (parent.height - self.height) / 2;
+
             rail := Rectangle {
-                x: 10px; y: 15px; height: 4px; width: parent.width - 20px;
-                background: Theme.surface-hover; border-radius: 2px;
-                if fader.enabled: Rectangle {
-                    x: 0px; height: 4px;
-                    width: rail.width * fader.value / 100;
-                    background: root.channel.muted ? Theme.slate-led : Theme.accent;
+                x: 6px;
+                y: 12px;
+                width: parent.width - 12px;
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.surface-hover;
+
+                Rectangle {
+                    x: 0px;
+                    height: 4px;
+                    width: rail.width * root.pos / 100.0;
                     border-radius: 2px;
-                    animate width { duration: root.adjusting ? 0ms : Theme.anim-fast; easing: cubic-bezier(0.33,1,0.68,1); }
+                    background: root.stream.muted ? Theme.slate-led : Theme.accent;
+                    animate width { duration: root.adjusting ? 0ms : Theme.anim-fast; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
+
                     Rectangle {
-                        width: 14px; height: 14px; border-radius: 7px;
-                        y: -5px; x: parent.width - 7px;
+                        width: 12px;
+                        height: 12px;
+                        border-radius: 6px;
+                        y: -4px;
+                        x: parent.width - 6px;
                         background: Theme.text-primary;
-                        border-width: 3px; border-color: parent.background;
+                        border-width: 2px;
+                        border-color: parent.background;
                     }
                 }
             }
-            fader := Slider {
-                width: 100%; height: 100%; opacity: 0;
-                maximum: 100; step: 1;
-                enabled: root.channel.volume >= 0;
+
+            slider := Slider {
+                width: 100%;
+                height: 100%;
+                opacity: 0;
+                maximum: 100;
+                value: min(100, max(0, root.stream.volume));
                 changed(_) => { root.adjusting = true; }
-                released(v) => { root.adjusting = false; Live.audio(root.mic, 0, round(v)); }
+                released(v) => {
+                    root.adjusting = false;
+                    Live.mix(root.stream.id, root.stream.name, round(v));
+                }
             }
         }
+
+        Text {
+            width: 38px;
+            text: root.stream.muted ? "Выкл" : round(root.pos) + "%";
+            color: root.stream.muted ? Theme.text-tertiary : Theme.accent;
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
         NexusButton {
-            width: 114px; outline: root.channel.muted;
-            text: root.channel.muted ? "Включить" : "Отключить";
-            enabled: root.channel.volume >= 0;
-            clicked => { Live.audio(root.mic, 1, 0); }
+            width: 82px;
+            height: 26px;
+            y: (parent.height - self.height) / 2;
+            outline: root.stream.muted;
+            text: root.stream.muted ? "Вкл." : "Выкл.";
+            clicked => { Live.mix(root.stream.id, root.stream.name, -1); }
         }
     }
 }
+
 export component AudioPage inherits Flickable {
-    content-width: self.width; content-height: body.preferred-height;
-    body := VerticalLayout { width: root.width; height: self.preferred-height; y: 0px;
-    spacing: 16px;
-    HorizontalLayout {
-        spacing: 12px;
-        Strip { channel: Live.output; }
-        Strip { channel: Live.input; mic: true; }
-    }
-    Text { text: Live.audio-state; color: Theme.text-secondary; font-size: 13px; wrap: word-wrap; }
-    HorizontalLayout {
-        spacing: 8px;
-        for title[i] in ["Игровой · 55%", "Кино · 45%", "Звонок · 35%", "Тихий · 12%"]: NexusButton {
-            text: title; enabled: Live.output.volume >= 0;
-            clicked => { Live.preset(i); }
+    property <bool> mic-mode: false;
+    property <Channel> current-channel: root.mic-mode ? Live.input : Live.output;
+    property <bool> adjusting: false;
+    property <float> gain-pos: root.current-channel.volume < 0 ? 0.0 : min(100.0, max(0.0, root.adjusting ? gain-slider.value : root.current-channel.volume));
+    animate gain-pos { duration: root.adjusting ? 0ms : Theme.anim-fast; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
+
+    property <bool> vu-live: root.current-channel.volume > 0 && !root.current-channel.muted;
+    property <float> vu-base: root.vu-live ? clamp(root.gain-pos / 100.0, 0.0, 1.0) : 0.0;
+    property <float> vu-left: !root.vu-live ? 0.0 : Theme.reduced-motion
+        ? root.vu-base * 0.78
+        : clamp(root.vu-base * (0.74 + 0.14 * sin((animation-tick() / 1ms) * 0.55deg) + 0.07 * cos((animation-tick() / 1ms) * 1.15deg)), 0.05, 1.0);
+    property <float> vu-right: !root.vu-live ? 0.0 : Theme.reduced-motion
+        ? root.vu-base * 0.74
+        : clamp(root.vu-base * (0.72 + 0.15 * cos((animation-tick() / 1ms) * 0.49deg) + 0.08 * sin((animation-tick() / 1ms) * 1.07deg)), 0.05, 1.0);
+
+    changed current-channel => {
+        if (!root.adjusting) {
+            gain-slider.value = min(100, max(0, root.current-channel.volume));
         }
+        device-select.current-index = root.current-channel.index;
     }
-    VerticalLayout {
-        spacing: 12px;
-        SectionHeader { title: "Микшер приложений"; right-text: Live.mixer; symbol: "sound"; }
-        for stream in Live.streams: HorizontalLayout {
-            spacing: 10px; height: 34px;
-            Text { text: stream.name + "  ·  " + stream.id; color: Theme.text-primary; overflow: elide; width: 190px; vertical-alignment: center; }
-            Slider { maximum: 100; value: min(stream.volume,100); released(v) => { Live.mix(stream.id,stream.name,round(v)); } }
-            Text { text: stream.volume + "%"; color: Theme.accent; width: 48px; vertical-alignment: center; }
-            NexusButton { text: stream.muted ? "Включить" : "Отключить"; clicked => { Live.mix(stream.id,stream.name,-1); } }
+
+    content-width: self.width;
+    content-height: max(self.height, body.preferred-height);
+
+    body := HorizontalLayout {
+        width: root.width;
+        height: max(root.height, self.preferred-height);
+        spacing: 14px;
+
+        // LEFT COLUMN: Primary Device + 2-Card Monitoring/Signal Row + Per-App Mixer
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 14px;
+
+            // 1. Primary Device Selector Card
+            MotionSurface {
+                vertical-stretch: 0;
+                inner-padding: 16px;
+                content-spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    SectionHeader {
+                        horizontal-stretch: 1;
+                        symbol: "sound";
+                        title: root.mic-mode ? "Устройство ввода (Микрофон)" : "Основное устройство вывода";
+                    }
+                    NexusButton {
+                        text: "Вывод";
+                        height: 28px;
+                        primary: !root.mic-mode;
+                        clicked => { root.mic-mode = false; }
+                    }
+                    NexusButton {
+                        text: "Микрофон";
+                        height: 28px;
+                        primary: root.mic-mode;
+                        clicked => { root.mic-mode = true; }
+                    }
+                    StatusBadge {
+                        text: root.current-channel.volume < 0
+                            ? "Нет данных"
+                            : (root.current-channel.muted ? "Заглушён" : "Подключено • Активно");
+                        live: root.current-channel.volume >= 0 && !root.current-channel.muted;
+                    }
+                }
+
+                device-select := NexusSelect {
+                    height: 38px;
+                    enabled: root.current-channel.devices.length > 0;
+                    model: root.current-channel.devices;
+                    current-index: root.current-channel.index;
+                    placeholder: "Аудиоустройства PipeWire не найдены";
+                    selected(_) => { Live.audio(root.mic-mode, 2, self.current-index); }
+                }
+            }
+
+            // 2. Two-Card Row: Мониторинг + Уровень сигнала
+            HorizontalLayout {
+                vertical-stretch: 0;
+                spacing: 14px;
+
+                MotionSurface {
+                    horizontal-stretch: 1;
+                    inner-padding: 16px;
+                    content-spacing: 10px;
+
+                    SectionHeader { title: "Мониторинг"; symbol: "monitor"; }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                Text { text: "Драйвер"; color: Theme.text-tertiary; font-size: 11px; horizontal-stretch: 1; }
+                                Text { text: root.current-channel.volume >= 0 ? "PipeWire" : "—"; color: Theme.text-primary; font-size: 12px; font-weight: 500; }
+                            }
+                            HorizontalLayout {
+                                Text { text: "Каналы"; color: Theme.text-tertiary; font-size: 11px; horizontal-stretch: 1; }
+                                Text { text: root.current-channel.volume >= 0 ? (root.mic-mode ? "Вход · 48 кГц" : "Стерео · 48 кГц") : "—"; color: Theme.text-primary; font-size: 12px; font-weight: 500; }
+                            }
+                            HorizontalLayout {
+                                Text { text: "Состояние"; color: Theme.text-tertiary; font-size: 11px; horizontal-stretch: 1; }
+                                Text {
+                                    text: root.current-channel.volume < 0 ? "Отключено" : (root.current-channel.muted ? "Без звука" : "Активен");
+                                    color: root.current-channel.volume >= 0 && !root.current-channel.muted ? Theme.accent : Theme.text-secondary;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                }
+                            }
+                        }
+
+                        Rectangle { width: 1px; background: Theme.border; }
+
+                        VerticalLayout {
+                            width: 78px;
+                            alignment: center;
+                            Text {
+                                text: root.current-channel.volume < 0 ? "—" : round(root.gain-pos) + "%";
+                                color: root.current-channel.muted ? Theme.text-tertiary : Theme.accent;
+                                font-size: 26px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: root.mic-mode ? "Вход" : "Мастер";
+                                color: Theme.text-tertiary;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                MotionSurface {
+                    horizontal-stretch: 1;
+                    inner-padding: 16px;
+                    content-spacing: 10px;
+
+                    SectionHeader {
+                        title: "Уровень сигнала";
+                        symbol: "bolt";
+                        right-text: root.current-channel.volume < 0 ? "—" : round(root.gain-pos) + "%";
+                    }
+
+                    // Clean NeoGlass Gain Slider
+                    Rectangle {
+                        height: 34px;
+                        border-radius: Theme.radius-sm;
+                        border-width: 1px;
+                        border-color: gain-slider.has-focus ? Theme.border-accent-soft : transparent;
+
+                        gain-rail := Rectangle {
+                            x: 8px;
+                            y: 15px;
+                            height: 4px;
+                            width: parent.width - 16px;
+                            background: Theme.surface-hover;
+                            border-radius: 2px;
+
+                            if gain-slider.enabled: Rectangle {
+                                x: 0px;
+                                height: 4px;
+                                width: gain-rail.width * root.gain-pos / 100.0;
+                                background: root.current-channel.muted ? Theme.slate-led : Theme.accent;
+                                border-radius: 2px;
+                                animate width { duration: root.adjusting ? 0ms : Theme.anim-fast; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
+
+                                Rectangle {
+                                    width: 14px;
+                                    height: 14px;
+                                    border-radius: 7px;
+                                    y: -5px;
+                                    x: parent.width - 7px;
+                                    background: Theme.text-primary;
+                                    border-width: 3px;
+                                    border-color: parent.background;
+                                }
+                            }
+                        }
+
+                        gain-slider := Slider {
+                            width: 100%;
+                            height: 100%;
+                            opacity: 0;
+                            maximum: 100;
+                            step: 1;
+                            value: min(100, max(0, root.current-channel.volume));
+                            enabled: root.current-channel.volume >= 0;
+                            changed(_) => { root.adjusting = true; }
+                            released(v) => {
+                                root.adjusting = false;
+                                Live.audio(root.mic-mode, 0, round(v));
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        NexusButton {
+                            horizontal-stretch: 1;
+                            outline: root.current-channel.muted;
+                            text: root.current-channel.muted ? "Включить" : "Отключить";
+                            enabled: root.current-channel.volume >= 0;
+                            clicked => { Live.audio(root.mic-mode, 1, 0); }
+                        }
+                        NexusButton {
+                            horizontal-stretch: 1;
+                            text: "По умолчанию";
+                            enabled: !root.mic-mode && Live.output.volume >= 0;
+                            clicked => { Live.preset(0); }
+                        }
+                    }
+                }
+            }
+
+            // 3. Compact Per-App Mixer
+            MotionSurface {
+                vertical-stretch: 1;
+                inner-padding: 16px;
+                content-spacing: 10px;
+
+                SectionHeader {
+                    title: "Микшер приложений";
+                    symbol: "layers";
+                    right-text: Live.mixer != "" ? Live.mixer : Live.streams.length + " активн.";
+                }
+
+                VerticalLayout {
+                    vertical-stretch: 1;
+                    if Live.streams.length == 0: VerticalLayout {
+                        vertical-stretch: 1;
+                        alignment: center;
+                        spacing: 4px;
+                        Text {
+                            text: Live.audio-state != "" ? Live.audio-state : "Нет активных аудиопотоков";
+                            color: Theme.text-secondary;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Запустите браузер, плеер или игру — их громкость появится здесь";
+                            color: Theme.text-tertiary;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    if Live.streams.length > 0: Flickable {
+                        vertical-stretch: 1;
+                        min-height: 120px;
+                        content-width: self.width;
+                        content-height: stream-list.preferred-height;
+
+                        stream-list := VerticalLayout {
+                            width: parent.width;
+                            spacing: 6px;
+                            for stream in Live.streams: AppStreamRow { stream: stream; }
+                        }
+                    }
+
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+                }
+            }
         }
-    }
+
+        // RIGHT COLUMN: Tall Stereo Vertical VU Visualizer (0 dB .. -60 dB)
+        MotionSurface {
+            width: 224px;
+            vertical-stretch: 1;
+            inner-padding: 16px;
+            content-spacing: 10px;
+
+            SectionHeader { title: "Визуализация"; symbol: "monitor"; }
+
+            Text {
+                text: root.vu-live ? "Уровень сигнала (dBFS)" : (root.current-channel.muted ? "Канал заглушён" : "Ожидание сигнала");
+                color: Theme.text-tertiary;
+                font-size: 11px;
+                horizontal-alignment: center;
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 10px;
+                padding-left: 6px;
+                padding-right: 6px;
+
+                VuColumn {
+                    label: "Л";
+                    active: root.vu-live;
+                    level: root.vu-left;
+                }
+
+                // Precision dBFS scale ruler
+                VerticalLayout {
+                    width: 30px;
+                    padding-top: 18px;
+                    padding-bottom: 18px;
+                    alignment: space-between;
+
+                    for mark in ["0", "−6", "−12", "−18", "−24", "−36", "−48", "−60"]: Text {
+                        text: mark;
+                        color: mark == "0" ? Theme.danger : mark == "−6" ? Theme.warning : Theme.text-tertiary;
+                        font-size: 9px;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                VuColumn {
+                    label: "П";
+                    active: root.vu-live;
+                    level: root.vu-right;
+                }
+            }
+        }
     }
 }

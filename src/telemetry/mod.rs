@@ -67,6 +67,17 @@ pub fn format_opt_mib(value: Option<f64>) -> String {
     }
 }
 
+pub fn os_kernel_label() -> String {
+    let os = System::long_os_version()
+        .ok()
+        .or_else(|| System::name().ok())
+        .unwrap_or_else(|| "Linux".to_string());
+    match System::kernel_version().ok() {
+        Some(k) if !k.trim().is_empty() => format!("{os} · Linux {k}"),
+        _ => os,
+    }
+}
+
 pub struct TelemetryControls {
     pub active: AtomicBool,
     pub interval_ms: AtomicU64,

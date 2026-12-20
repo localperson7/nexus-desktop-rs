@@ -69,6 +69,137 @@ fn manual_message() {
     }
 }
 
+pub fn convert_layout(text: &str) -> String {
+    layout(text)
+}
+
+pub fn hyprland_bind_line(exe_path: &str) -> String {
+    let escaped = exe_path.replace('"', "\\\"");
+    format!("bind = SUPER SHIFT, R, exec, \"{escaped}\" --fix-layout")
+}
+
+pub async fn copy_text(text: &str, primary: bool) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
+    let mut cmd = tokio::process::Command::new("wl-copy");
+    if primary {
+        cmd.arg("--primary");
+    }
+    let mut child = cmd
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|_| "Нужен wl-copy")?;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(text.as_bytes())
+        .await
+        .map_err(|_| "Ошибка записи")?;
+    child
+        .wait()
+        .await
+        .is_ok_and(|s| s.success())
+        .then_some(())
+        .ok_or("Ошибка wl-copy".into())
+}
+
+async fn read_selection(primary: bool) -> Result<String, String> {
+    use tokio::io::AsyncReadExt;
+    let mut cmd = tokio::process::Command::new("wl-paste");
+    if primary {
+        cmd.arg("--primary");
+    }
+    let mut child = cmd
+        .args(["--no-newline", "--type", "text"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|_| "Нужен wl-clipboard")?;
+    let mut s = String::new();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .take(65537)
+        .read_to_string(&mut s)
+        .await
+        .map_err(|_| "Нужен текст")?;
+    if s.len() > 65536 || s.is_empty() || !child.wait().await.is_ok_and(|st| st.success()) {
+        return Err("Нужен текст до 64 КиБ".into());
+    }
+    Ok(s)
+}
+
+async fn send_ctrl_key(key: &str) -> bool {
+    // Prefer wtype on Wayland/Hyprland, fallback to ydotool if available
+    if let Ok(st) = tokio::process::Command::new("wtype")
+        .args(["-M", "ctrl", "-k", key, "-m", "ctrl"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .await
+        && st.success()
+    {
+        return true;
+    }
+    // ydotool key codes: LCtrl=29, C=46, V=47
+    let code = match key {
+        "c" => "29:1 46:1 46:0 29:0",
+        "v" => "29:1 47:1 47:0 29:0",
+        _ => return false,
+    };
+    let args: Vec<&str> = std::iter::once("key").chain(code.split_whitespace()).collect();
+    tokio::process::Command::new("ydotool")
+        .args(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .await
+        .is_ok_and(|st| st.success())
+}
+
+/// Lightweight CLI handler invoked by Hyprland hotkey (`nexus-desktop-rs --fix-layout`).
+/// Grabs Wayland primary selection (or falls back to Ctrl+C / clipboard), converts EN ↔ RU,
+/// copies the converted text, and pastes it back if `wtype`/`ydotool` is available.
+pub async fn fix_layout_cli() -> Result<String, String> {
+    let source = match read_selection(true).await {
+        Ok(s) => s,
+        Err(_) => {
+            if send_ctrl_key("c").await {
+                tokio::time::sleep(std::time::Duration::from_millis(65)).await;
+            }
+            read_selection(false).await?
+        }
+    };
+
+    let converted = convert_layout(&source);
+    if converted == source {
+        return Ok("Текст без изменений".into());
+    }
+
+    copy_text(&converted, false).await?;
+    let _ = copy_text(&converted, true).await;
+
+    if send_ctrl_key("v").await {
+        Ok("Раскладка исправлена и вставлена".into())
+    } else {
+        Ok("Раскладка исправлена в буфере (установите wtype для автовставки)".into())
+    }
+}
+
+/// Binds `Super+Shift+R` in the active Hyprland session via `hyprctl keyword bind`.
+pub async fn register_hyprland_bind(exe_path: &str) -> Result<String, String> {
+    let escaped = exe_path.replace('"', "\\\"");
+    let spec = format!("SUPER SHIFT, R, exec, \"{escaped}\" --fix-layout");
+    Linux.run("hyprctl", &["keyword", "bind", &spec]).await?;
+    Ok("Super+Shift+R привязана в текущей сессии Hyprland".into())
+}
+
 fn layout(text: &str) -> String {
     let en = "\u{60}qwertyuiop[]asdfghjkl;'zxcvbnm,./~QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>?";
     let ru = "ёйцукенгшщзхъфывапролджэячсмитьбю.ЁЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ,";
@@ -178,6 +309,12 @@ pub async fn clipboard(url: bool) -> Result<(), String> {
 fn layouts() {
     assert_eq!(layout("Ghbdtn\n123"), "Привет\n123");
     assert_eq!(layout("руддщ"), "hello");
+    assert_eq!(convert_layout("ghbdtn"), "привет");
+    let bind = hyprland_bind_line("/usr/bin/nexus-desktop-rs");
+    assert_eq!(
+        bind,
+        "bind = SUPER SHIFT, R, exec, \"/usr/bin/nexus-desktop-rs\" --fix-layout"
+    );
 }
 #[test]
 fn trackers() {

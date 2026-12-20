@@ -16,6 +16,7 @@ export struct StorageItem {
 export struct ProcessRow {
     pid: string,
     name: string,
+    cpu-usage: float,    // 0.0..100.0, or -1.0 when unavailable
     cpu-text: string,
     rss-text: string,
 }

@@ -26,6 +26,89 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             app.global::<Live>().set_destination(dst.into());
         }
     });
+    let exe_path = std::env::current_exe()
+        .ok()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|| "nexus-desktop-rs".to_string());
+    l.set_hotkey_bind(automations::hyprland_bind_line(&exe_path).into());
+
+    let weak_dir = app.as_weak();
+    rt.spawn(async move {
+        let dir = converter::default_media_dir().await;
+        let _ = weak_dir.upgrade_in_event_loop(move |a| a.global::<Live>().set_media_dir(dir.into()));
+    });
+
+    let weak_hk = app.as_weak();
+    let rt_hk = rt.clone();
+    let exe_for_bind = exe_path.clone();
+    l.on_bind_hotkey(move |live_register| {
+        let w = weak_hk.clone();
+        let exe = exe_for_bind.clone();
+        rt_hk.spawn(async move {
+            let msg = if live_register {
+                automations::register_hyprland_bind(&exe)
+                    .await
+                    .unwrap_or_else(|e| e)
+            } else {
+                let line = automations::hyprland_bind_line(&exe);
+                match automations::copy_text(&line, false).await {
+                    Ok(()) => "Строка bind скопирована в буфер".to_string(),
+                    Err(e) => e,
+                }
+            };
+            let _ = w.upgrade_in_event_loop(move |a| {
+                a.global::<Live>().set_hotkey_status(msg.into());
+            });
+        });
+    });
+
+    let weak_probe = app.as_weak();
+    let rt_probe = rt.clone();
+    l.on_probe_media(move |url| {
+        let Some(app) = weak_probe.upgrade() else {
+            return;
+        };
+        let l = app.global::<Live>();
+        if l.get_media_probing() {
+            return;
+        }
+        l.set_media_probing(true);
+        l.set_media_preview_title("Проверка ссылки…".into());
+        l.set_media_preview_meta("Запрос метаданных через yt-dlp".into());
+        let w = weak_probe.clone();
+        let url_str = url.to_string();
+        rt_probe.spawn(async move {
+            let res = crate::media::probe_url(&url_str).await;
+            let _ = w.upgrade_in_event_loop(move |a| {
+                let l = a.global::<Live>();
+                l.set_media_probing(false);
+                match res {
+                    Ok(info) => {
+                        l.set_media_preview_title(info.title.into());
+                        l.set_media_preview_meta(info.meta.into());
+                    }
+                    Err(err) => {
+                        l.set_media_preview_title("Не удалось проверить ссылку".into());
+                        l.set_media_preview_meta(err.into());
+                    }
+                }
+            });
+        });
+    });
+
+    let weak_mdir = app.as_weak();
+    let rt_mdir = rt.clone();
+    l.on_pick_media_dir(move || {
+        let w = weak_mdir.clone();
+        rt_mdir.spawn(async move {
+            let res = converter::dir_picker().await;
+            let _ = w.upgrade_in_event_loop(move |a| match res {
+                Ok(dir) => a.global::<Live>().set_media_dir(dir.into()),
+                Err(e) => a.global::<Live>().set_job(e.into()),
+            });
+        });
+    });
+
     let weak = app.as_weak();
     let runtime = rt.clone();
     l.on_start(move |download, input, f, q| {
@@ -36,17 +119,38 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         }
         l.set_working(true);
         l.set_fraction(0.);
+        l.set_media_speed("—".into());
+        l.set_media_eta("—".into());
         l.set_job("Обработка…".into());
+        let custom_dir = download.then(|| l.get_media_dir().to_string());
         let w = weak.clone();
         let input = input.to_string();
         runtime.spawn(async move {
-            let result = converter::run(download, input, f as usize, q as usize, |n| {
-                let _ = w.upgrade_in_event_loop(move |a| a.global::<Live>().set_fraction(n));
-            })
+            let result = converter::run(
+                download,
+                input,
+                f as usize,
+                q as usize,
+                custom_dir,
+                |n, spd, eta| {
+                    let _ = w.upgrade_in_event_loop(move |a| {
+                        let l = a.global::<Live>();
+                        l.set_fraction(n);
+                        if let Some(s) = spd {
+                            l.set_media_speed(s.into());
+                        }
+                        if let Some(e) = eta {
+                            l.set_media_eta(e.into());
+                        }
+                    });
+                },
+            )
             .await;
             let _ = w.upgrade_in_event_loop(move |a| {
                 let l = a.global::<Live>();
                 l.set_working(false);
+                l.set_media_speed("—".into());
+                l.set_media_eta("—".into());
                 match result {
                     Ok(path) => {
                         l.set_fraction(1.);

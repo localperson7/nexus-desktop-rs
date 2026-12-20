@@ -6,20 +6,22 @@ import { SectionHeader } from "../components/section_header.slint";
 import { NexusButton } from "../components/nexus_button.slint";
 
 component Reading inherits Text {
-    in property <float> target;
-    property <float> value: max(0,root.target);
-    animate value { duration: Theme.anim-normal; easing: cubic-bezier(0.33,1,0.68,1); }
-    text: root.target < 0 ? "—" : round(root.value) + "%";
+    in property <float> target: -1.0;
+    property <float> value: max(0.0, root.target);
+    animate value { duration: Theme.anim-normal; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
+    text: root.target < 0.0 ? "—" : round(root.value) + "%";
 }
+
 component MetricBar inherits Rectangle {
     in property <float> percent: -1.0;
     in property <color> bar-color: Theme.accent;
+    in property <length> bar-height: 6px;
 
     property <float> ratio: root.percent >= 0.0 ? clamp(root.percent, 0.0, 100.0) / 100.0 : 0.0;
     animate ratio { duration: Theme.anim-normal; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
 
-    height: 6px;
-    border-radius: 3px;
+    height: root.bar-height;
+    border-radius: root.bar-height / 2;
     background: Theme.surface-hover;
     clip: true;
 
@@ -28,14 +30,47 @@ component MetricBar inherits Rectangle {
         y: 0px;
         height: parent.height;
         width: parent.width * root.ratio;
-        border-radius: 3px;
-        visible: root.percent >= 0;
+        border-radius: parent.border-radius;
+        opacity: root.percent >= 0.0 ? 1.0 : 0.0;
         background: root.bar-color;
-        if root.percent > 0: Rectangle {
-            x: max(0px,parent.width - 5px); width: 5px; border-radius: 3px;
+        animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
+        animate background { duration: Theme.anim-fast; }
+        animate opacity { duration: Theme.anim-fast; }
+
+        if root.percent > 1.0: Rectangle {
+            x: max(0px, parent.width - 5px);
+            width: 5px;
+            height: parent.height;
+            border-radius: parent.border-radius;
             background: Theme.text-primary;
-            opacity: Theme.reduced-motion ? 0.5 : 0.5 + 0.22 * cos(animation-tick()/1ms * 0.24deg);
+            opacity: Theme.reduced-motion ? 0.45 : 0.48 + 0.22 * cos(animation-tick() / 1ms * 0.24deg);
         }
+    }
+}
+
+component SpecRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value-color: Theme.text-primary;
+
+    spacing: 10px;
+    height: 22px;
+
+    Text {
+        width: 96px;
+        text: root.label;
+        color: Theme.text-tertiary;
+        font-size: 11px;
+        vertical-alignment: center;
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.value;
+        color: root.value-color;
+        font-size: 12px;
+        font-weight: 500;
+        overflow: elide;
+        vertical-alignment: center;
     }
 }
 
@@ -64,6 +99,7 @@ export component MonitorPage inherits Flickable {
     in property <string> disk-usage-text: "—";
     in property <string> disk-detail-text: "—";
 
+    in property <string> os-kernel-text: "Linux";
     in property <image> history-image;
     in property <[CoreReading]> cpu-cores;
     in property <[StorageItem]> storage-items;
@@ -78,13 +114,13 @@ export component MonitorPage inherits Flickable {
     body := VerticalLayout {
         width: root.width;
         height: max(root.height, self.preferred-height);
-        spacing: 14px;
+        spacing: 12px;
 
         // Controls bar
         HorizontalLayout {
             spacing: 10px;
             Text {
-                text: "Ресурсы, ядра процессора, видеокарта NVML, накопители и процессы";
+                text: "Ресурсы, ядра процессора, видеокарта NVML, накопители и активные процессы";
                 color: Theme.text-secondary;
                 font-size: 12px;
                 vertical-alignment: center;
@@ -104,11 +140,11 @@ export component MonitorPage inherits Flickable {
 
         // 4 Summary Cards
         HorizontalLayout {
-            spacing: 14px;
+            spacing: 12px;
 
             MotionSurface {
                 horizontal-stretch: 1;
-                inner-padding: 15px;
+                inner-padding: 14px;
                 content-spacing: 8px;
                 HorizontalLayout {
                     Text { text: "Процессор"; color: Theme.text-primary; font-size: 13px; font-weight: 600; horizontal-stretch: 1; }
@@ -129,7 +165,7 @@ export component MonitorPage inherits Flickable {
 
             MotionSurface {
                 horizontal-stretch: 1;
-                inner-padding: 15px;
+                inner-padding: 14px;
                 content-spacing: 8px;
                 HorizontalLayout {
                     Text { text: "Видеокарта"; color: Theme.text-primary; font-size: 13px; font-weight: 600; horizontal-stretch: 1; }
@@ -150,7 +186,7 @@ export component MonitorPage inherits Flickable {
 
             MotionSurface {
                 horizontal-stretch: 1;
-                inner-padding: 15px;
+                inner-padding: 14px;
                 content-spacing: 8px;
                 HorizontalLayout {
                     Text { text: "Память (ОЗУ)"; color: Theme.text-primary; font-size: 13px; font-weight: 600; horizontal-stretch: 1; }
@@ -171,7 +207,7 @@ export component MonitorPage inherits Flickable {
 
             MotionSurface {
                 horizontal-stretch: 1;
-                inner-padding: 15px;
+                inner-padding: 14px;
                 content-spacing: 8px;
                 HorizontalLayout {
                     Text { text: "Накопитель"; color: Theme.text-primary; font-size: 13px; font-weight: 600; horizontal-stretch: 1; }
@@ -194,7 +230,9 @@ export component MonitorPage inherits Flickable {
         // Live Load Plot
         MotionSurface {
             vertical-stretch: 1;
-            min-height: 220px;
+            min-height: 158px;
+            inner-padding: 14px;
+            content-spacing: 8px;
 
             SectionHeader { title: "История нагрузки"; symbol: "monitor"; right-text: "1 Гц"; }
             HistoryPlot {
@@ -207,22 +245,26 @@ export component MonitorPage inherits Flickable {
             }
         }
 
-        // Lower two-column section: Cores + Storage (left) & Top Processes (right)
+        // Lower balanced 2-column split:
+        // Left: Animated Logical CPU Cores + Animated Storage
+        // Right: Tight Animated Active Processes + System Info (zero dead space)
         HorizontalLayout {
-            spacing: 14px;
+            spacing: 12px;
             vertical-stretch: 1;
 
             VerticalLayout {
                 horizontal-stretch: 1;
-                spacing: 14px;
+                spacing: 12px;
 
                 MotionSurface {
                     vertical-stretch: 1;
+                    inner-padding: 15px;
+                    content-spacing: 10px;
                     SectionHeader { title: "Логические ядра ЦП"; symbol: "memory"; right-text: root.cpu-cores.length + " потоков"; }
 
                     Flickable {
                         vertical-stretch: 1;
-                        min-height: 150px;
+                        min-height: 112px;
                         content-width: self.width;
                         content-height: cores-list.preferred-height;
 
@@ -235,7 +277,7 @@ export component MonitorPage inherits Flickable {
                                 height: 20px;
 
                                 Text {
-                                    width: 34px;
+                                    width: 30px;
                                     text: core.label;
                                     color: Theme.text-secondary;
                                     font-size: 11px;
@@ -243,15 +285,17 @@ export component MonitorPage inherits Flickable {
                                 }
                                 MetricBar {
                                     horizontal-stretch: 1;
+                                    bar-height: 6px;
                                     y: (parent.height - self.height) / 2;
                                     percent: core.usage;
                                     bar-color: core.usage > 85.0 ? Theme.warning : Theme.accent;
                                 }
                                 Reading {
-                                    width: 40px;
+                                    width: 38px;
                                     target: core.usage;
                                     color: Theme.text-primary;
                                     font-size: 11px;
+                                    font-weight: 500;
                                     horizontal-alignment: right;
                                     vertical-alignment: center;
                                 }
@@ -261,10 +305,12 @@ export component MonitorPage inherits Flickable {
                 }
 
                 MotionSurface {
+                    inner-padding: 15px;
+                    content-spacing: 10px;
                     SectionHeader { title: "Накопители"; symbol: "disk"; right-text: root.storage-items.length + " шт."; }
 
                     VerticalLayout {
-                        spacing: 8px;
+                        spacing: 9px;
                         for drive in root.storage-items: VerticalLayout {
                             spacing: 4px;
                             HorizontalLayout {
@@ -272,58 +318,106 @@ export component MonitorPage inherits Flickable {
                                 Text { text: drive.mount; color: Theme.text-primary; font-size: 12px; font-weight: 600; }
                                 Text { text: drive.fs-type; color: Theme.text-tertiary; font-size: 11px; vertical-alignment: center; }
                                 Rectangle { horizontal-stretch: 1; background: transparent; }
-                                Text { text: drive.capacity-text + " · " + drive.usage-text; color: Theme.text-secondary; font-size: 11px; }
+                                Text { text: drive.capacity-text; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                                Reading {
+                                    width: 36px;
+                                    target: drive.usage;
+                                    color: drive.usage > 85.0 ? Theme.warning : Theme.accent;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
                             }
-                            MetricBar { percent: drive.usage; bar-color: Theme.accent; }
+                            MetricBar {
+                                percent: drive.usage;
+                                bar-height: 6px;
+                                bar-color: drive.usage > 85.0 ? Theme.warning : Theme.accent;
+                            }
                         }
                     }
                 }
             }
 
-            MotionSurface {
+            VerticalLayout {
                 horizontal-stretch: 1;
-                vertical-stretch: 1;
+                spacing: 12px;
 
-                SectionHeader { title: "Топ процессов"; symbol: "bolt"; right-text: "По загрузке ЦП"; }
-
-                HorizontalLayout {
-                    padding-left: 6px;
-                    padding-right: 6px;
-                    spacing: 10px;
-                    Text { width: 58px; text: "PID"; color: Theme.text-tertiary; font-size: 11px; }
-                    Text { horizontal-stretch: 1; text: "Имя"; color: Theme.text-tertiary; font-size: 11px; }
-                    Text { width: 64px; text: "ЦП"; color: Theme.text-tertiary; font-size: 11px; horizontal-alignment: right; }
-                    Text { width: 84px; text: "ОЗУ"; color: Theme.text-tertiary; font-size: 11px; horizontal-alignment: right; }
-                }
-
-                Rectangle { height: 1px; background: Theme.border; }
-
-                Flickable {
+                MotionSurface {
                     vertical-stretch: 1;
-                    min-height: 220px;
-                    content-width: self.width;
-                    content-height: proc-list.preferred-height;
+                    inner-padding: 15px;
+                    content-spacing: 8px;
 
-                    proc-list := VerticalLayout {
-                        width: parent.width;
-                        spacing: 4px;
+                    SectionHeader { title: "Активные процессы"; symbol: "bolt"; right-text: "По ЦП"; }
 
-                        for proc[idx] in root.processes: Rectangle {
-                            height: 26px;
-                            border-radius: 5px;
-                            background: mod(idx, 2) == 0 ? #FFFFFF04 : transparent;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        spacing: 8px;
+                        Text { width: 48px; text: "PID"; color: Theme.text-tertiary; font-size: 11px; }
+                        Text { horizontal-stretch: 1; text: "Процесс"; color: Theme.text-tertiary; font-size: 11px; }
+                        Text { width: 54px; text: "Нагрузка"; color: Theme.text-tertiary; font-size: 11px; horizontal-alignment: center; }
+                        Text { width: 42px; text: "ЦП"; color: Theme.text-tertiary; font-size: 11px; horizontal-alignment: right; }
+                        Text { width: 68px; text: "ОЗУ"; color: Theme.text-tertiary; font-size: 11px; horizontal-alignment: right; }
+                    }
 
-                            HorizontalLayout {
-                                padding-left: 6px;
-                                padding-right: 6px;
-                                spacing: 10px;
-                                Text { width: 58px; text: proc.pid; color: Theme.text-tertiary; font-size: 12px; vertical-alignment: center; }
-                                Text { horizontal-stretch: 1; text: proc.name; color: Theme.text-primary; font-size: 12px; overflow: elide; vertical-alignment: center; }
-                                Text { width: 64px; text: proc.cpu-text; color: Theme.accent; font-size: 12px; font-weight: 500; horizontal-alignment: right; vertical-alignment: center; }
-                                Text { width: 84px; text: proc.rss-text; color: Theme.text-secondary; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    Flickable {
+                        vertical-stretch: 1;
+                        min-height: 92px;
+                        content-width: self.width;
+                        content-height: proc-list.preferred-height;
+
+                        proc-list := VerticalLayout {
+                            width: parent.width;
+                            spacing: 4px;
+
+                            for proc[idx] in root.processes: Rectangle {
+                                height: 26px;
+                                border-radius: 5px;
+                                background: mod(idx, 2) == 0 ? #FFFFFF05 : transparent;
+
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    spacing: 8px;
+                                    Text { width: 48px; text: proc.pid; color: Theme.text-tertiary; font-size: 11px; vertical-alignment: center; }
+                                    Text { horizontal-stretch: 1; text: proc.name; color: Theme.text-primary; font-size: 12px; overflow: elide; vertical-alignment: center; }
+                                    MetricBar {
+                                        width: 54px;
+                                        bar-height: 5px;
+                                        y: (parent.height - self.height) / 2;
+                                        percent: proc.cpu-usage;
+                                        bar-color: proc.cpu-usage > 50.0 ? Theme.warning : Theme.accent;
+                                    }
+                                    Reading {
+                                        width: 42px;
+                                        target: proc.cpu-usage;
+                                        color: Theme.accent;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        horizontal-alignment: right;
+                                        vertical-alignment: center;
+                                    }
+                                    Text { width: 68px; text: proc.rss-text; color: Theme.text-secondary; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+                                }
                             }
                         }
                     }
+                }
+
+                // Compact System Info card stacked neatly under Active Processes (zero dead space)
+                MotionSurface {
+                    inner-padding: 15px;
+                    content-spacing: 6px;
+
+                    SectionHeader { title: "Информация о системе"; symbol: "layers"; right-text: "Linux"; }
+
+                    SpecRow { label: "Процессор"; value: root.cpu-model; }
+                    SpecRow { label: "Видеокарта"; value: root.gpu-name + (root.gpu-available ? ("  ·  " + root.gpu-vram-text) : ""); }
+                    SpecRow { label: "Память"; value: root.ram-detail-text + "  ·  " + root.swap-detail-text; }
+                    SpecRow { label: "ОС / Ядро"; value: root.os-kernel-text; value-color: Theme.accent; }
                 }
             }
         }

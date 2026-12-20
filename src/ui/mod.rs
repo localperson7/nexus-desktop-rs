@@ -218,6 +218,7 @@ pub fn apply_telemetry_metrics(app: &AppWindow, snap: &TelemetrySnapshot) {
         .map(|p| ProcessRow {
             pid: p.pid.to_string().into(),
             name: p.name.clone().into(),
+            cpu_usage: p.cpu_percent.unwrap_or(-1.0),
             cpu_text: format_opt_percent(p.cpu_percent).into(),
             rss_text: format!("{:.0} MiB", p.rss_mib).into(),
         })
@@ -260,6 +261,7 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
         app.set_refresh_interval_ms(cfg.refresh_interval_ms as i32);
     }
     app.set_app_version(env!("CARGO_PKG_VERSION").into());
+    app.set_os_kernel_text(crate::telemetry::os_kernel_label().into());
     app.set_config_path(
         AppConfig::default_path()
             .map(|p| p.display().to_string())
