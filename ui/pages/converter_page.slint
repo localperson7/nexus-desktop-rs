@@ -26,14 +26,14 @@ component ToolCategoryCard inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: 14px;
+        padding: round(14.0 * Theme.ui-scale) * 1px;
         spacing: 8px;
         alignment: center;
 
         Text {
             text: root.title;
             color: Theme.text-primary;
-            font-size: 15px;
+            font-size: Theme.fs-md;
             font-weight: 600;
         }
 
@@ -42,8 +42,8 @@ component ToolCategoryCard inherits Rectangle {
 
             LineIcon {
                 symbol: root.symbol;
-                icon-size: 26px;
-                ink: root.selected ? Theme.cta-end : Theme.text-secondary;
+                icon-size: round(24.0 * Theme.ui-scale) * 1px;
+                ink: root.selected ? Theme.accent-text : Theme.text-secondary;
                 y: (parent.height - self.height) / 2;
             }
 
@@ -51,7 +51,7 @@ component ToolCategoryCard inherits Rectangle {
                 horizontal-stretch: 1;
                 text: root.items-text;
                 color: Theme.text-secondary;
-                font-size: 12px;
+                font-size: Theme.fs-xs;
                 wrap: word-wrap;
                 vertical-alignment: center;
             }
@@ -59,7 +59,6 @@ component ToolCategoryCard inherits Rectangle {
     }
 }
 
-// One 56° annular wedge segment inside the 320x320 NEXUS Radial Wheel
 component RadialWedge inherits Rectangle {
     in property <angle> start-deg;
     in property <angle> end-deg;
@@ -76,7 +75,6 @@ component RadialWedge inherits Rectangle {
     property <float> r-out: 47.0;
     property <float> r-in: 21.0;
 
-    // Wedge slice path (0..100 viewbox)
     Path {
         width: parent.width;
         height: parent.height;
@@ -103,10 +101,9 @@ component RadialWedge inherits Rectangle {
         Close {}
     }
 
-    // Positioned clickable cluster at sector midpoint (radius 34%)
     Rectangle {
-        width: 82px;
-        height: 46px;
+        width: round(84.0 * Theme.ui-scale) * 1px;
+        height: round(48.0 * Theme.ui-scale) * 1px;
         x: parent.width * (0.5 + 0.345 * cos(root.mid-deg)) - self.width / 2;
         y: parent.height * (0.5 + 0.345 * sin(root.mid-deg)) - self.height / 2;
         background: transparent;
@@ -119,16 +116,18 @@ component RadialWedge inherits Rectangle {
         VerticalLayout {
             alignment: center;
             spacing: 3px;
-            LineIcon {
-                symbol: root.symbol;
-                icon-size: 16px;
-                ink: root.selected ? #FFFFFF : Theme.text-secondary;
-                x: (parent.width - self.width) / 2;
+            HorizontalLayout {
+                alignment: center;
+                LineIcon {
+                    symbol: root.symbol;
+                    icon-size: round(16.0 * Theme.ui-scale) * 1px;
+                    ink: root.selected ? #FFFFFF : Theme.text-secondary;
+                }
             }
             Text {
                 text: root.label;
                 color: root.selected ? #FFFFFF : Theme.text-primary;
-                font-size: 10px;
+                font-size: Theme.fs-xs;
                 font-weight: root.selected ? 600 : 500;
                 horizontal-alignment: center;
                 overflow: elide;
@@ -145,7 +144,7 @@ component RecentFileCard inherits Rectangle {
     in property <bool> clickable: false;
     callback clicked();
 
-    height: 68px;
+    height: round(68.0 * Theme.ui-scale) * 1px;
     border-radius: Theme.radius-sm;
     background: ta.has-hover && root.clickable ? Theme.surface-hover : Theme.input-bg;
     border-width: 1px;
@@ -162,8 +161,8 @@ component RecentFileCard inherits Rectangle {
         spacing: 10px;
 
         Rectangle {
-            width: 34px;
-            height: 40px;
+            width: round(36.0 * Theme.ui-scale) * 1px;
+            height: round(42.0 * Theme.ui-scale) * 1px;
             y: (parent.height - self.height) / 2;
             border-radius: 6px;
             background: Theme.surface-elevated;
@@ -173,7 +172,7 @@ component RecentFileCard inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 text: root.badge;
-                color: Theme.cta-end;
+                color: Theme.accent-text;
                 font-size: 9px;
                 font-weight: 700;
                 horizontal-alignment: center;
@@ -185,17 +184,17 @@ component RecentFileCard inherits Rectangle {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
-            Text { text: root.name; color: Theme.text-primary; font-size: 12px; font-weight: 600; overflow: elide; }
-            Text { text: root.meta; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
-            Text { text: root.time-text; color: Theme.text-tertiary; font-size: 10px; overflow: elide; }
+            Text { text: root.name; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 600; overflow: elide; }
+            Text { text: root.meta; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
+            Text { text: root.time-text; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
         }
     }
 }
 
-// Concept Screenshot 6: Файлы и инструменты (3-column split ~30% / 40% / 30%)
+// Файлы и инструменты (30/40/30 responsive hub with smooth NeoGlass FFmpeg progress)
 export component ConverterPage inherits Flickable {
-    property <int> category: 0;       // 0=Изображения, 1=Видео/Аудио, 2=Файлы
-    property <int> wheel-idx: 0;      // 0..5 radial actions
+    property <int> category: 0;       // 0=Изображения, 1=Видео, 2=Аудио
+    property <int> wheel-idx: 3;      // default: Конвертация
     property <int> format-idx: 0;
     property <int> quality-idx: 0;
     property <int> backend-cat: root.category == 0 ? 2 : (root.category == 1 ? 0 : 1);
@@ -211,24 +210,22 @@ export component ConverterPage inherits Flickable {
     body := HorizontalLayout {
         width: root.width;
         height: max(root.height, self.preferred-height);
-        spacing: 14px;
+        spacing: Theme.gap;
 
-        // ====================================================================
         // LEFT COLUMN (~30%): Категории инструментов
-        // ====================================================================
         MotionSurface {
             horizontal-stretch: 30;
             preferred-width: 0px;
             min-width: 220px;
             vertical-stretch: 1;
-            inner-padding: 16px;
+            inner-padding: Theme.pad-card;
             content-spacing: 10px;
 
-            Text { text: "Категории инструментов"; color: Theme.text-primary; font-size: 15px; font-weight: 600; }
+            Text { text: "Категории инструментов"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
 
             ToolCategoryCard {
                 title: "Изображения";
-                items-text: "Изменение размера • Обрезка • Сжатие • Поворот • Конвертация форматов";
+                items-text: "PNG • JPG • WebP • Сжатие и смена формата без потери исходника";
                 symbol: "preview";
                 selected: root.category == 0;
                 clicked => { root.category = 0; root.format-idx = 0; root.quality-idx = 0; }
@@ -236,49 +233,48 @@ export component ConverterPage inherits Flickable {
 
             ToolCategoryCard {
                 title: "Видео и Медиа";
-                items-text: "MP4 • WebM • GIF • Сжатие битрейта • Преобразование кадров FFmpeg";
+                items-text: "MP4 • WebM • GIF • Перекодировка и компактный битрейт FFmpeg";
                 symbol: "media";
                 selected: root.category == 1;
                 clicked => { root.category = 1; root.format-idx = 0; root.quality-idx = 0; }
             }
 
             ToolCategoryCard {
-                title: "Аудио и Файлы";
-                items-text: "Извлечение дорожки • MP3 • WAV • FLAC • Конвертация поддерживаемых форматов";
-                symbol: "folder";
+                title: "Аудиодорожки";
+                items-text: "MP3 • WAV • FLAC • Извлечение звука из видео и конвертация";
+                symbol: "sound";
                 selected: root.category == 2;
                 clicked => { root.category = 2; root.format-idx = 0; root.quality-idx = 0; }
             }
         }
 
-        // ====================================================================
-        // CENTER COLUMN (~40%): Радиальное меню NEXUS (6-segment wheel + dropzone)
-        // ====================================================================
+        // CENTER COLUMN (~40%): Радиальное меню NEXUS
         MotionSurface {
             horizontal-stretch: 40;
             preferred-width: 0px;
             min-width: 300px;
             vertical-stretch: 1;
-            inner-padding: 16px;
+            inner-padding: Theme.pad-card;
             content-spacing: 10px;
 
-            Text { text: "Радиальное меню NEXUS"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+            HorizontalLayout {
+                Text { text: "Радиальное меню NEXUS"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; horizontal-stretch: 1; }
+                Text { text: Live.tools-status; color: Theme.text-tertiary; font-size: Theme.fs-xs; vertical-alignment: center; }
+            }
 
-            // Interactive 6-Segment Circular Radial Wheel
             Rectangle {
                 vertical-stretch: 1;
-                min-height: 296px;
+                min-height: round(290.0 * Theme.ui-scale) * 1px;
                 background: transparent;
 
                 wheel := Rectangle {
                     property <length> side: min(parent.width, parent.height);
-                    width: clamp(side, 260px, 326px);
+                    width: clamp(side, 260px, round(340.0 * Theme.ui-scale) * 1px);
                     height: self.width;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                     background: transparent;
 
-                    // Soft radial aura behind wheel
                     Rectangle {
                         width: parent.width * 1.1;
                         height: parent.height * 1.1;
@@ -288,18 +284,17 @@ export component ConverterPage inherits Flickable {
                         background: @radial-gradient(circle, Theme.glow-primary 0%, transparent 66%);
                     }
 
-                    // 6 Annular Wedge Sectors (each 56° with 4° gap)
                     RadialWedge {
                         start-deg: -148deg; end-deg: -92deg; mid-deg: -120deg;
-                        label: "Размер"; symbol: "resize";
+                        label: "Качество"; symbol: "resize";
                         selected: root.wheel-idx == 0;
-                        clicked => { root.wheel-idx = 0; root.quality-idx = 1; }
+                        clicked => { root.wheel-idx = 0; root.quality-idx = 0; }
                     }
                     RadialWedge {
                         start-deg: -88deg; end-deg: -32deg; mid-deg: -60deg;
-                        label: "Обрезать"; symbol: "crop";
+                        label: "Баланс"; symbol: "crop";
                         selected: root.wheel-idx == 1;
-                        clicked => { root.wheel-idx = 1; root.quality-idx = 0; }
+                        clicked => { root.wheel-idx = 1; root.quality-idx = 1; }
                     }
                     RadialWedge {
                         start-deg: -28deg; end-deg: 28deg; mid-deg: 0deg;
@@ -311,35 +306,32 @@ export component ConverterPage inherits Flickable {
                         start-deg: 32deg; end-deg: 88deg; mid-deg: 60deg;
                         label: "Конверт."; symbol: "convert";
                         selected: root.wheel-idx == 3;
-                        clicked => { root.wheel-idx = 3; root.quality-idx = 0; }
+                        clicked => { root.wheel-idx = 3; }
                     }
                     RadialWedge {
                         start-deg: 92deg; end-deg: 148deg; mid-deg: 120deg;
-                        label: "Повернуть"; symbol: "rotate";
+                        label: "Аудио"; symbol: "sound";
                         selected: root.wheel-idx == 4;
-                        clicked => { root.wheel-idx = 4; root.quality-idx = 0; }
+                        clicked => { root.wheel-idx = 4; root.category = 2; root.format-idx = 0; }
                     }
                     RadialWedge {
                         start-deg: 152deg; end-deg: 208deg; mid-deg: 180deg;
-                        label: "Ещё"; symbol: "dots";
+                        label: "Кадр"; symbol: "preview";
                         selected: root.wheel-idx == 5;
-                        clicked => { root.wheel-idx = 5; }
+                        clicked => { root.wheel-idx = 5; root.category = 0; root.format-idx = 0; }
                     }
 
-                    // Central Glowing File Dropzone Hub (click to pick file!)
                     Rectangle {
                         width: parent.width * 0.36;
                         height: self.width;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                         border-radius: self.width / 2;
-                        background: drop-ta.has-hover
-                            ? @radial-gradient(circle, #334155 0%, #1E293B 100%)
-                            : @radial-gradient(circle, #283345 0%, #151C26 100%);
+                        background: drop-ta.has-hover ? Theme.surface-hover : Theme.surface-elevated;
                         border-width: 1.5px;
-                        border-color: Live.source != "" ? Theme.cta-end : #FFFFFF38;
+                        border-color: Live.source != "" ? Theme.cta-end : Theme.border-strong;
                         drop-shadow-blur: 14px;
-                        drop-shadow-color: Live.source != "" ? Theme.cta-start.with-alpha(0.45) : #00000066;
+                        drop-shadow-color: Live.source != "" ? Theme.cta-start.with-alpha(0.45) : #00000044;
 
                         drop-ta := TouchArea {
                             mouse-cursor: pointer;
@@ -349,16 +341,18 @@ export component ConverterPage inherits Flickable {
                         VerticalLayout {
                             alignment: center;
                             spacing: 4px;
-                            LineIcon {
-                                symbol: "file";
-                                icon-size: 28px;
-                                ink: Live.source != "" ? Theme.cta-end : Theme.text-primary;
-                                x: (parent.width - self.width) / 2;
+                            HorizontalLayout {
+                                alignment: center;
+                                LineIcon {
+                                    symbol: "file";
+                                    icon-size: round(28.0 * Theme.ui-scale) * 1px;
+                                    ink: Live.source != "" ? Theme.accent-text : Theme.text-primary;
+                                }
                             }
                             Text {
                                 text: Live.working ? (round(Live.fraction * 100) + "%") : (Live.source != "" ? format-box.current-value : "Файл");
-                                color: Live.source != "" ? Theme.cta-end : Theme.text-secondary;
-                                font-size: 11px;
+                                color: Live.source != "" ? Theme.accent-text : Theme.text-secondary;
+                                font-size: Theme.fs-xs;
                                 font-weight: 600;
                                 horizontal-alignment: center;
                             }
@@ -367,12 +361,29 @@ export component ConverterPage inherits Flickable {
                 }
             }
 
-            // Compact Format + Convert Action Bar
+            // Smooth NeoGlass Progress Track
+            Rectangle {
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.input-bg;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+
+                Rectangle {
+                    x: 0px;
+                    height: parent.height;
+                    width: parent.width * clamp(Live.fraction, 0.0, 1.0);
+                    border-radius: 3px;
+                    background: @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%);
+                    animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                }
+            }
+
             HorizontalLayout {
                 spacing: 8px;
                 format-box := NexusSelect {
-                    width: 96px;
-                    height: 34px;
+                    width: round(102.0 * Theme.ui-scale) * 1px;
                     current-index <=> root.format-idx;
                     model: root.backend-cat == 0
                         ? ["MP4", "WebM", "GIF"]
@@ -382,7 +393,6 @@ export component ConverterPage inherits Flickable {
                 }
                 NexusButton {
                     horizontal-stretch: 1;
-                    height: 34px;
                     text: Live.working ? "Обработка…" : (Live.source != "" ? "Конвертировать" : "Выбрать файл…");
                     primary: Live.source != "";
                     enabled: !Live.working;
@@ -396,33 +406,30 @@ export component ConverterPage inherits Flickable {
                 }
             }
 
-            // Bottom Cyan Hint (matching Screenshot 6 footer)
             Text {
                 text: Live.source != ""
                     ? (Live.destination != "" ? Live.destination : Live.source)
-                    : "Выберите файл в центре или нажмите на сектор меню";
-                color: Theme.cta-end;
-                font-size: 12px;
+                    : "Нажмите на центр круга для выбора файла и укажите нужный режим";
+                color: Theme.accent-text;
+                font-size: Theme.fs-xs;
                 horizontal-alignment: center;
                 overflow: elide;
             }
         }
 
-        // ====================================================================
         // RIGHT COLUMN (~30%): Недавние файлы + Info Summary
-        // ====================================================================
         VerticalLayout {
             horizontal-stretch: 30;
             preferred-width: 0px;
             min-width: 220px;
-            spacing: 14px;
+            spacing: Theme.gap;
 
             MotionSurface {
                 vertical-stretch: 1;
-                inner-padding: 16px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 10px;
 
-                Text { text: "Недавние файлы"; color: Theme.text-primary; font-size: 15px; font-weight: 600; }
+                Text { text: "Недавние файлы"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
 
                 VerticalLayout {
                     vertical-stretch: 1;
@@ -457,13 +464,12 @@ export component ConverterPage inherits Flickable {
                 }
             }
 
-            // Bottom Info Summary Card (with left cyan accent bar like Screenshot 6)
             MotionSurface {
                 vertical-stretch: 0;
-                inner-padding: 14px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 6px;
 
-                Text { text: "Обработка файлов FFmpeg"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                Text { text: "Обработка файлов FFmpeg"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 600; }
 
                 HorizontalLayout {
                     spacing: 10px;
@@ -471,9 +477,9 @@ export component ConverterPage inherits Flickable {
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 3px;
-                        Text { text: "• Исходный файл не перезаписывается"; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
-                        Text { text: "• Суффикс результата: -nexus." + format-box.current-value; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
-                        Text { text: Live.job != "" ? ("• " + Live.job) : "• Поддержка видео, аудио и графики"; color: Theme.text-tertiary; font-size: 11px; overflow: elide; }
+                        Text { text: "• Исходный файл не перезаписывается"; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
+                        Text { text: "• Суффикс результата: -nexus." + format-box.current-value; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
+                        Text { text: Live.job != "" ? ("• " + Live.job) : ("• " + Live.tools-status); color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
                     }
                 }
             }

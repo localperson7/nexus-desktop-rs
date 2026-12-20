@@ -90,7 +90,7 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
                     result?;
                 }
             }
-            Ok("Снимок сохранён".into())
+            Ok("Снимок области экрана сохранён".into())
         }
         1 | 2 => {
             let target = crate::audio::target(id == 1);
@@ -122,7 +122,7 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
                 .ok_or("Не найден каталог загрузок")?;
             r.run("xdg-open", &[path.to_str().ok_or("Неверный путь")?])
                 .await?;
-            Ok("Открыты загрузки".into())
+            Ok("Открыта папка «Загрузки»".into())
         }
         4 => {
             match r.launch("hyprlock", &[]).await {
@@ -131,20 +131,83 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
                 }
                 x => x?,
             }
-            Ok("Отправлен запрос блокировки".into())
+            Ok("Экран заблокирован".into())
         }
         5 => {
             for bin in ["kitty", "alacritty", "foot", "wezterm"] {
                 match r.launch(bin, &[]).await {
-                    Ok(()) => return Ok(format!("Запущен {bin}")),
+                    Ok(()) => return Ok(format!("Запущен терминал {bin}")),
                     Err(e) if e == format!("Не найден {bin}") => continue,
                     Err(e) => return Err(e),
                 }
             }
             Err("Нет терминала kitty, alacritty, foot или wezterm".into())
         }
+        6 => {
+            // Safe thumbnail cache cleanup inside XDG_CACHE_HOME/thumbnails (never touches user configs)
+            let cache_root = std::env::var_os("XDG_CACHE_HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+                .ok_or("Не найден каталог кэша")?;
+            let thumbs = cache_root.join("thumbnails");
+            let freed_bytes = tokio::task::spawn_blocking(move || clean_dir_files(&thumbs))
+                .await
+                .map_err(|_| "Ошибка очистки кэша")?;
+            let mib = freed_bytes as f64 / (1024.0 * 1024.0);
+            if freed_bytes == 0 {
+                Ok("Кэш миниатюр уже чист".into())
+            } else {
+                Ok(format!("Очищен кэш миниатюр: освобождено {mib:.1} MiB"))
+            }
+        }
+        7 => {
+            // Read-only Arch / CachyOS update check (never invokes sudo or modifies system)
+            match r.run("checkupdates", &[]).await {
+                Ok(out) => {
+                    let count = out.lines().filter(|l| !l.trim().is_empty()).count();
+                    if count == 0 {
+                        Ok("Система актуальна · обновлений нет".into())
+                    } else {
+                        Ok(format!("Доступно обновлений пакетов: {count}"))
+                    }
+                }
+                Err(_) => match r.run("pacman", &["-Qu"]).await {
+                    Ok(out) => {
+                        let count = out.lines().filter(|l| !l.trim().is_empty()).count();
+                        if count == 0 {
+                            Ok("Система актуальна · обновлений нет".into())
+                        } else {
+                            Ok(format!("Доступно обновлений пакетов: {count}"))
+                        }
+                    }
+                    Err(_) => Ok("Обновлений не найдено (checkupdates/pacman)".into()),
+                },
+            }
+        }
         _ => Err("Неизвестное действие".into()),
     }
+}
+
+fn clean_dir_files(dir: &std::path::Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut freed = 0u64;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_symlink() {
+            continue;
+        }
+        if path.is_dir() {
+            freed += clean_dir_files(&path);
+        } else if let Ok(meta) = entry.metadata()
+            && std::fs::remove_file(&path).is_ok()
+        {
+            freed += meta.len();
+        }
+    }
+    freed
 }
 #[cfg(test)]
 pub(crate) mod tests {

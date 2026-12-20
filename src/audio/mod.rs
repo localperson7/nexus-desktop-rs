@@ -214,6 +214,137 @@ pub(crate) async fn preset(r: &impl Runner, id: i32) -> Result<()> {
         .ok_or("Недоступный режим")?;
     change(r, false, Change::Volume(vol)).await
 }
+
+/// Computes real stereo RMS levels (normalized 0.0..=1.0 across -60..0 dBFS) and formatted dBFS labels
+/// from interleaved 16-bit signed little-endian stereo PCM bytes. Returns (0.0, 0.0) on silence.
+pub(crate) fn compute_stereo_levels(pcm_s16le: &[u8]) -> (f32, f32, String, String) {
+    let frames = pcm_s16le.len() / 4;
+    if frames == 0 {
+        return (0.0, 0.0, "−∞ dB".into(), "−∞ dB".into());
+    }
+    let mut sum_l = 0.0f64;
+    let mut sum_r = 0.0f64;
+    for chunk in pcm_s16le.as_chunks::<4>().0 {
+        let l = i16::from_le_bytes([chunk[0], chunk[1]]) as f64 / 32768.0;
+        let r = i16::from_le_bytes([chunk[2], chunk[3]]) as f64 / 32768.0;
+        sum_l += l * l;
+        sum_r += r * r;
+    }
+    let rms_l = (sum_l / frames as f64).sqrt();
+    let rms_r = (sum_r / frames as f64).sqrt();
+
+    let to_meter = |rms: f64| -> (f32, String) {
+        if rms <= 1e-3 {
+            // Below -60 dBFS -> genuine silence resting at 0
+            (0.0, "−∞ dB".into())
+        } else {
+            let db = (20.0 * rms.log10()).clamp(-60.0, 0.0);
+            let norm = ((db + 60.0) / 60.0).clamp(0.0, 1.0) as f32;
+            (norm, format!("{db:.0} dB"))
+        }
+    };
+
+    let (nl, dl) = to_meter(rms_l);
+    let (nr, dr) = to_meter(rms_r);
+    (nl, nr, dl, dr)
+}
+
+/// Captures live stereo PCM audio levels from PipeWire/PulseAudio (`parec`) while active.
+/// Automatically terminates the child process when `stop` signals or when dropped.
+pub(crate) async fn stream_levels(
+    mic: bool,
+    mut on_level: impl FnMut(f32, f32, String, String, bool),
+    mut stop: tokio::sync::watch::Receiver<bool>,
+) {
+    use std::process::Stdio;
+    use tokio::io::AsyncReadExt;
+    use tokio::process::Command;
+
+    let device = if mic {
+        "@DEFAULT_SOURCE@"
+    } else {
+        "@DEFAULT_MONITOR@"
+    };
+    let mut child = match Command::new("parec")
+        .args([
+            "--raw",
+            "--format=s16le",
+            "--channels=2",
+            "--rate=16000",
+            "--latency-msec=40",
+            "-d",
+            device,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(_) => {
+            on_level(0.0, 0.0, "−∞ dB".into(), "−∞ dB".into(), false);
+            return;
+        }
+    };
+
+    let Some(mut stdout) = child.stdout.take() else {
+        on_level(0.0, 0.0, "−∞ dB".into(), "−∞ dB".into(), false);
+        return;
+    };
+
+    // 40 ms @ 16000 Hz stereo s16le = 2560 bytes
+    let mut buf = [0u8; 2560];
+    on_level(0.0, 0.0, "−∞ dB".into(), "−∞ dB".into(), true);
+
+    loop {
+        if *stop.borrow() {
+            break;
+        }
+        tokio::select! {
+            _ = stop.changed() => {
+                if *stop.borrow() { break; }
+            }
+            res = tokio::time::timeout(std::time::Duration::from_millis(250), stdout.read_exact(&mut buf)) => {
+                match res {
+                    Ok(Ok(_)) => {
+                        let (l, r, dl, dr) = compute_stereo_levels(&buf);
+                        on_level(l, r, dl, dr, true);
+                    }
+                    Ok(Err(_)) => break,
+                    Err(_) => {
+                        // Stream idle / paused -> honest resting zero
+                        on_level(0.0, 0.0, "−∞ dB".into(), "−∞ dB".into(), true);
+                    }
+                }
+            }
+        }
+    }
+
+    let _ = child.kill().await;
+    on_level(0.0, 0.0, "−∞ dB".into(), "−∞ dB".into(), false);
+}
+
+#[test]
+fn stereo_rms_levels_silence_and_signal() {
+    let silence = vec![0u8; 2560];
+    let (l, r, dl, dr) = compute_stereo_levels(&silence);
+    assert_eq!(l, 0.0);
+    assert_eq!(r, 0.0);
+    assert_eq!(dl, "−∞ dB");
+    assert_eq!(dr, "−∞ dB");
+
+    // Left = full scale (+32767 -> ~0 dBFS -> ~1.0), Right = ~10% amplitude (~-20 dBFS -> ~0.67)
+    let mut pcm = Vec::with_capacity(2560);
+    for _ in 0..640 {
+        pcm.extend_from_slice(&32767i16.to_le_bytes());
+        pcm.extend_from_slice(&3276i16.to_le_bytes());
+    }
+    let (l, r, _, _) = compute_stereo_levels(&pcm);
+    assert!(l > 0.98, "expected full scale left, got {l}");
+    assert!(r > 0.60 && r < 0.72, "expected ~-20dB right, got {r}");
+}
+
 #[tokio::test]
 async fn mock_mixer() {
     let raw = r#"[{"index":45,"properties":{"application.name":"VLC"},"volume":{"mono":{"value_percent":"52%"}},"mute":false}]"#;

@@ -7,7 +7,7 @@ export component NexusInput inherits Rectangle {
     callback accepted();
     forward-focus: field;
     public function copy-value() { field.select-all(); field.copy(); field.text = ""; }
-    height: 36px;
+    height: round(36.0 * Theme.ui-scale) * 1px;
     min-width: 68px;
     clip: true;
     background: Theme.input-bg;
@@ -21,12 +21,12 @@ export component NexusInput inherits Rectangle {
     }
     if field.text == "": Text {
         x: 12px; width: parent.width - 24px; height: parent.height;
-        text: root.placeholder-text; color: Theme.text-tertiary; font-size: 13px;
+        text: root.placeholder-text; color: Theme.text-tertiary; font-size: Theme.fs-sm;
         vertical-alignment: center; overflow: elide;
     }
     field := TextInput {
         x: 12px; width: parent.width - 24px; height: parent.height;
-        font-size: 14px; vertical-alignment: center; single-line: true;
+        font-size: Theme.fs-md; vertical-alignment: center; single-line: true;
         input-type: root.masked ? InputType.password : InputType.text;
         color: Theme.text-primary; selection-background-color: Theme.accent;
         selection-foreground-color: Theme.bg;

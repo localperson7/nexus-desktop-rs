@@ -35,7 +35,19 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
     let weak_dir = app.as_weak();
     rt.spawn(async move {
         let dir = converter::default_media_dir().await;
-        let _ = weak_dir.upgrade_in_event_loop(move |a| a.global::<Live>().set_media_dir(dir.into()));
+        let has_ytdlp = Linux.run("yt-dlp", &["--version"]).await.is_ok();
+        let has_ffmpeg = Linux.run("ffmpeg", &["-version"]).await.is_ok();
+        let status = match (has_ytdlp, has_ffmpeg) {
+            (true, true) => "yt-dlp · FFmpeg готовы".to_string(),
+            (true, false) => "yt-dlp готов · установите ffmpeg".to_string(),
+            (false, true) => "FFmpeg готов · установите yt-dlp".to_string(),
+            (false, false) => "Установите yt-dlp и ffmpeg".to_string(),
+        };
+        let _ = weak_dir.upgrade_in_event_loop(move |a| {
+            let g = a.global::<Live>();
+            g.set_media_dir(dir.into());
+            g.set_tools_status(status.into());
+        });
     });
 
     let weak_hk = app.as_weak();

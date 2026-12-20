@@ -1,14 +1,13 @@
 import { Theme } from "../theme.slint";
 import { LineIcon } from "line_icon.slint";
 
-// 1:1 port of qml/components/NavItem.qml with vector LineIcon and hover/press transitions.
 export component NavItem inherits Rectangle {
     in property <string> label;
     in property <string> symbol;
     in property <bool> active: false;
     callback clicked();
 
-    height: 40px;
+    height: round(40.0 * Theme.ui-scale) * 1px;
     border-radius: Theme.radius-sm;
     background: (!root.active && ta.has-hover) ? Theme.surface-hover : transparent;
     animate background { duration: Theme.anim-fast; }
@@ -29,15 +28,15 @@ export component NavItem inherits Rectangle {
 
         LineIcon {
             symbol: root.symbol;
-            icon-size: 17px;
-            ink: root.active ? Theme.cta-end : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            icon-size: round(17.0 * Theme.ui-scale) * 1px;
+            ink: root.active ? Theme.accent-text : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
             y: (parent.height - self.height) / 2;
         }
 
         Text {
             text: root.label;
             color: root.active ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
-            font-size: 12.5px;
+            font-size: Theme.fs-sm;
             font-weight: root.active ? 600 : 400;
             vertical-alignment: center;
             overflow: elide;

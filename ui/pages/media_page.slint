@@ -13,7 +13,7 @@ component RecentVideoRow inherits Rectangle {
     in property <bool> clickable: false;
     callback clicked();
 
-    height: 58px;
+    height: round(60.0 * Theme.ui-scale) * 1px;
     border-radius: Theme.radius-sm;
     background: ta.has-hover && root.clickable ? Theme.surface-hover : Theme.input-bg;
     border-width: 1px;
@@ -29,19 +29,18 @@ component RecentVideoRow inherits Rectangle {
         padding: 8px;
         spacing: 10px;
 
-        // Mini 16:9 thumbnail box
         Rectangle {
-            width: 68px;
-            height: 42px;
+            width: round(68.0 * Theme.ui-scale) * 1px;
+            height: round(42.0 * Theme.ui-scale) * 1px;
             y: (parent.height - self.height) / 2;
             border-radius: 6px;
-            background: @linear-gradient(135deg, #1E293B 0%, #0F172A 60%, #0EA5E933 100%);
+            background: @linear-gradient(135deg, Theme.surface-elevated 0%, Theme.input-bg 65%, Theme.accent.with-alpha(0.24) 100%);
             border-width: 1px;
             border-color: Theme.border;
             LineIcon {
                 symbol: "media";
                 icon-size: 16px;
-                ink: Theme.cta-end;
+                ink: Theme.accent-text;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
             }
@@ -51,8 +50,8 @@ component RecentVideoRow inherits Rectangle {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
-            Text { text: root.title; color: Theme.text-primary; font-size: 12px; font-weight: 600; overflow: elide; }
-            Text { text: root.meta; color: Theme.text-tertiary; font-size: 11px; overflow: elide; }
+            Text { text: root.title; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 600; overflow: elide; }
+            Text { text: root.meta; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
         }
 
         Rectangle {
@@ -71,7 +70,7 @@ component RecentVideoRow inherits Rectangle {
     }
 }
 
-// Concept Screenshot 7: Видеоинструменты (2-column split ~64% / 36%)
+// Видеоинструменты: smooth high-craft download progress bar, clean yt-dlp/FFmpeg feedback
 export component MediaPage inherits Flickable {
     property <string> url: "";
     property <int> format-idx: 0;
@@ -83,30 +82,30 @@ export component MediaPage inherits Flickable {
     body := HorizontalLayout {
         width: root.width;
         height: max(root.height, self.preferred-height);
-        spacing: 14px;
+        spacing: Theme.gap;
 
-        // ====================================================================
         // LEFT COLUMN (~64%): Добавить видео + Предпросмотр + Текущие загрузки
-        // ====================================================================
         VerticalLayout {
             horizontal-stretch: 64;
-            spacing: 14px;
+            preferred-width: 0px;
+            spacing: Theme.gap;
 
-            // Card 1: Добавить видео
             MotionSurface {
                 vertical-stretch: 0;
-                inner-padding: 16px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 10px;
 
-                Text { text: "Добавить видео"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+                HorizontalLayout {
+                    Text { text: "Добавить видео"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; horizontal-stretch: 1; }
+                    Text { text: Live.tools-status; color: Theme.text-tertiary; font-size: Theme.fs-xs; vertical-alignment: center; }
+                }
 
                 HorizontalLayout {
                     spacing: 10px;
                     NexusInput {
                         horizontal-stretch: 1;
-                        height: 38px;
                         text <=> root.url;
-                        placeholder-text: "Вставьте ссылку на видео...";
+                        placeholder-text: "Вставьте ссылку на видео…";
                         accepted => {
                             if (root.url != "" && !Live.media-probing) {
                                 Live.probe-media(root.url);
@@ -116,27 +115,25 @@ export component MediaPage inherits Flickable {
                     NexusButton {
                         text: Live.media-probing ? "Проверка…" : "Проверить";
                         primary: true;
-                        width: 120px;
-                        height: 38px;
+                        width: round(124.0 * Theme.ui-scale) * 1px;
                         enabled: root.url != "" && !Live.media-probing && !Live.working;
                         clicked => { Live.probe-media(root.url); }
                     }
                 }
 
                 Text {
-                    text: "Поддерживаются популярные видеохостинги и прямые ссылки (yt-dlp · FFmpeg)";
+                    text: "Поддерживаются популярные видеохостинги и прямые ссылки http/https";
                     color: Theme.text-tertiary;
-                    font-size: 11px;
+                    font-size: Theme.fs-xs;
                 }
             }
 
-            // Card 2: Предварительный просмотр
             MotionSurface {
                 vertical-stretch: 1;
-                inner-padding: 16px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 10px;
 
-                Text { text: "Предварительный просмотр"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+                Text { vertical-stretch: 0; text: "Предварительный просмотр"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
                 Rectangle {
                     vertical-stretch: 1;
@@ -146,26 +143,27 @@ export component MediaPage inherits Flickable {
                     border-color: Theme.border;
 
                     VerticalLayout {
-                        padding: 12px;
-                        spacing: 10px;
+                        padding: round(16.0 * Theme.ui-scale) * 1px;
+                        spacing: 12px;
+                        alignment: center;
 
                         HorizontalLayout {
-                            spacing: 14px;
-                            vertical-stretch: 1;
+                            spacing: round(18.0 * Theme.ui-scale) * 1px;
+                            alignment: stretch;
 
-                            // 16:9 Thumbnail Frame with duration pill
                             Rectangle {
-                                width: 196px;
-                                min-height: 108px;
+                                width: round(280.0 * Theme.ui-scale) * 1px;
+                                height: self.width * 9 / 16;
+                                y: (parent.height - self.height) / 2;
                                 border-radius: 8px;
-                                background: @linear-gradient(135deg, #1E3A5F 0%, #0F172A 55%, #164E63 100%);
+                                background: @linear-gradient(135deg, Theme.surface-elevated 0%, Theme.input-bg 58%, Theme.accent.with-alpha(0.28) 100%);
                                 border-width: 1px;
                                 border-color: Live.media-preview-title != "" ? Theme.cta-start : Theme.border;
 
                                 LineIcon {
                                     symbol: "media";
-                                    icon-size: 32px;
-                                    ink: Theme.cta-end;
+                                    icon-size: round(32.0 * Theme.ui-scale) * 1px;
+                                    ink: Theme.accent-text;
                                     x: (parent.width - self.width) / 2;
                                     y: (parent.height - self.height) / 2;
                                 }
@@ -190,7 +188,6 @@ export component MediaPage inherits Flickable {
                                 }
                             }
 
-                            // Compact MPRIS Now-Playing widget on right side of preview box
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 alignment: space-between;
@@ -201,14 +198,14 @@ export component MediaPage inherits Flickable {
                                     Text {
                                         text: Live.media-preview-title != "" ? Live.media-preview-title : "Вставьте ссылку и нажмите «Проверить»";
                                         color: Theme.text-primary;
-                                        font-size: 14px;
+                                        font-size: Theme.fs-md;
                                         font-weight: 600;
                                         wrap: word-wrap;
                                     }
                                     Text {
-                                        text: Live.media-preview-meta != "" ? Live.media-preview-meta : "Разрешение, длительность и кодек появятся автоматически";
+                                        text: Live.media-preview-meta != "" ? Live.media-preview-meta : "Разрешение, длительность и кодек загрузятся автоматически";
                                         color: Theme.text-secondary;
-                                        font-size: 12px;
+                                        font-size: Theme.fs-sm;
                                         wrap: word-wrap;
                                     }
                                 }
@@ -217,15 +214,15 @@ export component MediaPage inherits Flickable {
                                     spacing: 6px;
                                     Text {
                                         horizontal-stretch: 1;
-                                        text: Live.player != "" ? ("MPRIS: " + (Live.title != "" ? Live.title : Live.player)) : "MPRIS: нет плеера";
+                                        text: Live.player != "" ? ("MPRIS: " + (Live.title != "" ? Live.title : Live.player)) : "MPRIS: нет активного плеера";
                                         color: Theme.text-tertiary;
-                                        font-size: 11px;
+                                        font-size: Theme.fs-xs;
                                         vertical-alignment: center;
                                         overflow: elide;
                                     }
-                                    NexusButton { text: "«"; width: 30px; height: 26px; enabled: Live.player != ""; clicked => { Live.media(0); } }
-                                    NexusButton { text: Live.playback == "Playing" ? "Пауза" : "Играть"; width: 68px; height: 26px; enabled: Live.player != ""; clicked => { Live.media(1); } }
-                                    NexusButton { text: "»"; width: 30px; height: 26px; enabled: Live.player != ""; clicked => { Live.media(2); } }
+                                    NexusButton { text: "«"; width: round(34.0 * Theme.ui-scale) * 1px; height: round(28.0 * Theme.ui-scale) * 1px; enabled: Live.player != ""; clicked => { Live.media(0); } }
+                                    NexusButton { text: Live.playback == "Playing" ? "Пауза" : "Играть"; width: round(88.0 * Theme.ui-scale) * 1px; height: round(28.0 * Theme.ui-scale) * 1px; enabled: Live.player != ""; clicked => { Live.media(1); } }
+                                    NexusButton { text: "»"; width: round(34.0 * Theme.ui-scale) * 1px; height: round(28.0 * Theme.ui-scale) * 1px; enabled: Live.player != ""; clicked => { Live.media(2); } }
                                 }
                             }
                         }
@@ -233,100 +230,98 @@ export component MediaPage inherits Flickable {
                 }
             }
 
-            // Card 3: Текущие загрузки и обработка
+            // Card 3: Текущие загрузки — smooth high-craft progress bar (no jerky pulse)
             MotionSurface {
                 vertical-stretch: 0;
-                inner-padding: 16px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 10px;
 
-                Text { text: "Текущие загрузки и обработка"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+                Text { text: "Текущие загрузки и обработка"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
                 Rectangle {
-                    height: 76px;
+                    height: round(78.0 * Theme.ui-scale) * 1px;
                     border-radius: Theme.radius-sm;
                     background: Theme.input-bg;
                     border-width: 1px;
-                    border-color: Theme.border;
+                    border-color: Live.working ? Theme.border-accent-soft : Theme.border;
+                    animate border-color { duration: Theme.anim-fast; }
 
-                    HorizontalLayout {
+                    VerticalLayout {
                         padding: 12px;
-                        spacing: 12px;
+                        alignment: center;
+                        spacing: 8px;
 
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: 7px;
-
-                            HorizontalLayout {
-                                Text {
-                                    horizontal-stretch: 1;
-                                    text: Live.job != "" ? Live.job : "Ожидание задачи загрузки";
-                                    color: Theme.text-primary;
-                                    font-size: 13px;
-                                    font-weight: 500;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: Live.working ? (round(Live.fraction * 100) + "%") : (Live.fraction >= 0.99 ? "100%" : "0%");
-                                    color: Theme.cta-end;
-                                    font-size: 13px;
-                                    font-weight: 600;
-                                }
-                            }
-
-                            Rectangle {
-                                height: 6px;
-                                border-radius: 3px;
-                                background: Theme.surface-hover;
-                                clip: true;
-                                Rectangle {
-                                    x: 0px;
-                                    height: parent.height;
-                                    width: parent.width * clamp(Live.fraction, 0.0, 1.0);
-                                    border-radius: 3px;
-                                    background: @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%);
-                                    animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
-                                }
-                            }
-
+                        HorizontalLayout {
                             Text {
-                                text: "Скорость: " + Live.media-speed + "  •  Осталось: " + Live.media-eta;
-                                color: Theme.text-tertiary;
-                                font-size: 11px;
+                                horizontal-stretch: 1;
+                                text: Live.job != "" ? Live.job : "Ожидание задачи загрузки";
+                                color: Theme.text-primary;
+                                font-size: Theme.fs-sm;
+                                font-weight: 500;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: Live.working ? (round(Live.fraction * 100) + "%") : (Live.fraction >= 0.99 ? "100%" : "0%");
+                                color: Theme.accent-text;
+                                font-size: Theme.fs-sm;
+                                font-weight: 600;
                             }
                         }
 
-                        LineIcon {
-                            symbol: "pause";
-                            icon-size: 18px;
-                            ink: Live.working ? Theme.text-primary : Theme.text-tertiary;
-                            y: (parent.height - self.height) / 2;
+                        // Smooth NeoGlass progress bar with delicate 1px specular sheen
+                        Rectangle {
+                            height: 7px;
+                            border-radius: 3.5px;
+                            background: Theme.surface-hover;
+                            clip: true;
+
+                            Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                height: parent.height;
+                                width: parent.width * clamp(Live.fraction, 0.0, 1.0);
+                                border-radius: 3.5px;
+                                background: @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%);
+                                animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
+                                Rectangle {
+                                    x: 2px;
+                                    y: 1px;
+                                    width: max(0px, parent.width - 4px);
+                                    height: 1px;
+                                    background: #FFFFFF55;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: "Скорость: " + Live.media-speed + "  •  Осталось: " + Live.media-eta;
+                            color: Theme.text-tertiary;
+                            font-size: Theme.fs-xs;
                         }
                     }
                 }
             }
         }
 
-        // ====================================================================
         // RIGHT COLUMN (~36%): Параметры сохранения + Недавние видео
-        // ====================================================================
         VerticalLayout {
             horizontal-stretch: 36;
+            preferred-width: 0px;
             min-width: 280px;
-            spacing: 14px;
+            spacing: Theme.gap;
 
-            // Card 1: Параметры сохранения
             MotionSurface {
                 vertical-stretch: 0;
-                inner-padding: 16px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 10px;
 
-                Text { text: "Параметры сохранения"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+                Text { text: "Параметры сохранения"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
                 VerticalLayout {
                     vertical-stretch: 0;
                     spacing: 4px;
-                    Text { text: "Формат"; color: Theme.text-secondary; font-size: 12px; }
+                    Text { text: "Формат"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
                     NexusSelect {
                         model: ["MP4 (.mp4)", "MP3 (.mp3)", "JPEG (.jpg)", "PNG (.png)"];
                         current-index <=> root.format-idx;
@@ -337,7 +332,7 @@ export component MediaPage inherits Flickable {
                 VerticalLayout {
                     vertical-stretch: 0;
                     spacing: 4px;
-                    Text { text: "Качество / Разрешение"; color: Theme.text-secondary; font-size: 12px; }
+                    Text { text: "Качество / Разрешение"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
                     NexusSelect {
                         model: root.format-idx == 0
                             ? ["Лучшее", "1080p Full HD", "720p HD", "480p SD"]
@@ -351,7 +346,7 @@ export component MediaPage inherits Flickable {
                 VerticalLayout {
                     vertical-stretch: 0;
                     spacing: 4px;
-                    Text { text: "Сохранить в"; color: Theme.text-secondary; font-size: 12px; }
+                    Text { text: "Сохранить в"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
                     HorizontalLayout {
                         spacing: 8px;
                         NexusInput {
@@ -361,21 +356,15 @@ export component MediaPage inherits Flickable {
                         }
                         NexusButton {
                             text: "Обзор";
-                            width: 72px;
+                            width: round(78.0 * Theme.ui-scale) * 1px;
                             enabled: !Live.working;
                             clicked => { Live.pick-media-dir(); }
                         }
                     }
                 }
 
-                Text {
-                    text: "Движок: yt-dlp • Локальное сохранение без потерь";
-                    color: Theme.text-tertiary;
-                    font-size: 11px;
-                }
-
                 NexusButton {
-                    height: 40px;
+                    height: round(42.0 * Theme.ui-scale) * 1px;
                     text: Live.working ? "Скачивание…" : "Скачать видео";
                     primary: true;
                     enabled: !Live.working && root.url != "";
@@ -390,13 +379,12 @@ export component MediaPage inherits Flickable {
                 }
             }
 
-            // Card 2: Недавние видео
             MotionSurface {
                 vertical-stretch: 1;
-                inner-padding: 16px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 10px;
 
-                Text { text: "Недавние видео"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+                Text { text: "Недавние видео"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
                 VerticalLayout {
                     vertical-stretch: 1;
@@ -406,8 +394,8 @@ export component MediaPage inherits Flickable {
                         vertical-stretch: 1;
                         alignment: center;
                         spacing: 4px;
-                        Text { text: "Загруженных видео пока нет"; color: Theme.text-secondary; font-size: 13px; horizontal-alignment: center; }
-                        Text { text: "Готовые файлы появятся здесь с быстрым переходом в папку"; color: Theme.text-tertiary; font-size: 11px; wrap: word-wrap; horizontal-alignment: center; }
+                        Text { text: "Загруженных видео пока нет"; color: Theme.text-secondary; font-size: Theme.fs-sm; horizontal-alignment: center; }
+                        Text { text: "Готовые файлы появятся здесь с быстрым переходом в папку"; color: Theme.text-tertiary; font-size: Theme.fs-xs; wrap: word-wrap; horizontal-alignment: center; }
                     }
 
                     if Live.downloads.length > 0: Flickable {

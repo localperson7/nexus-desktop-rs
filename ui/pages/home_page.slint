@@ -3,12 +3,11 @@ import { Live } from "../live.slint";
 import { CircularGauge } from "../components/circular_gauge.slint";
 import { LineIcon } from "../components/line_icon.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
-import { NexusButton } from "../components/nexus_button.slint";
-import { NexusLogo } from "../components/nexus_logo.slint";
 import { StatusLed } from "../components/status_badge.slint";
 
 component QuickTile inherits Rectangle {
     in property <string> label;
+    in property <string> sub-label;
     in property <string> symbol;
     callback clicked();
 
@@ -26,36 +25,81 @@ component QuickTile inherits Rectangle {
 
     VerticalLayout {
         alignment: center;
-        spacing: 6px;
-        padding: 8px;
+        spacing: 5px;
+        padding: 10px;
 
         HorizontalLayout {
             alignment: center;
             LineIcon {
                 symbol: root.symbol;
-                icon-size: 18px;
-                ink: ta.has-hover ? Theme.cta-end : Theme.text-secondary;
+                icon-size: round(20.0 * Theme.ui-scale) * 1px;
+                ink: ta.has-hover ? Theme.accent-text : Theme.text-secondary;
             }
         }
         Text {
             text: root.label;
             color: Theme.text-primary;
-            font-size: 12px;
-            font-weight: 500;
+            font-size: Theme.fs-sm;
+            font-weight: 600;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        if root.sub-label != "": Text {
+            text: root.sub-label;
+            color: Theme.text-tertiary;
+            font-size: Theme.fs-xs;
             horizontal-alignment: center;
             overflow: elide;
         }
     }
 }
 
-// Concept Screenshot 1: Панель управления (Dashboard)
+component StatusInfoRow inherits HorizontalLayout {
+    in property <string> symbol;
+    in property <string> label;
+    in property <string> value;
+    in property <color> value-color: Theme.text-primary;
+
+    spacing: 10px;
+    height: round(24.0 * Theme.ui-scale) * 1px;
+
+    LineIcon {
+        symbol: root.symbol;
+        icon-size: round(15.0 * Theme.ui-scale) * 1px;
+        ink: Theme.text-secondary;
+        y: (parent.height - self.height) / 2;
+    }
+    Text {
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: Theme.fs-sm;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+    Text {
+        text: root.value;
+        color: root.value-color;
+        font-size: Theme.fs-sm;
+        font-weight: 500;
+        vertical-alignment: center;
+        horizontal-alignment: right;
+        overflow: elide;
+    }
+}
+
+// Clean, zero-fluff operational Dashboard (hero marketing banner removed per R-10 audit)
 export component HomePage inherits Flickable {
     in property <float> cpu-usage: -1.0;
     in property <float> gpu-usage: -1.0;
     in property <float> ram-usage: -1.0;
     in property <float> disk-usage: -1.0;
-    in property <string> cpu-usage-text: "—";
-    in property <string> ram-usage-text: "—";
+    in property <string> cpu-sub-text: "—";
+    in property <string> gpu-sub-text: "—";
+    in property <string> ram-sub-text: "—";
+    in property <string> disk-sub-text: "—";
+    in property <string> active-profile: "Рабочий";
+    in property <string> os-kernel-text: "Linux";
     in property <string> uptime-text: "—";
     in property <string> self-rss-text: "—";
     in property <string> ollama-status-text: "Ollama офлайн";
@@ -64,7 +108,6 @@ export component HomePage inherits Flickable {
     in property <bool> monitoring-active: true;
 
     callback open-monitor();
-    callback open-intelligence();
     callback open-actions();
     callback select-profile(string);
     callback force-refresh();
@@ -75,89 +118,36 @@ export component HomePage inherits Flickable {
     body := VerticalLayout {
         width: root.width;
         height: max(root.height, self.preferred-height);
-        spacing: 14px;
+        spacing: Theme.gap;
 
         // ====================================================================
-        // TOP ROW (~62% / 38%): Hero NEXUS Card + Системные ресурсы (4 rings)
+        // TOP ROW (~62% / 38%): Системные ресурсы (4 rings) + Статус системы
         // ====================================================================
         HorizontalLayout {
-            vertical-stretch: 11;
-            min-height: 186px;
-            spacing: 14px;
+            vertical-stretch: 44;
+            min-height: round(210.0 * Theme.ui-scale) * 1px;
+            spacing: Theme.gap;
 
-            // Left Hero Card (~62%)
+            // Left (~62%): Системные ресурсы
             MotionSurface {
                 horizontal-stretch: 62;
+                preferred-width: 0px;
                 vertical-stretch: 1;
-                inner-padding: 20px;
-                content-spacing: 0px;
-
-                HorizontalLayout {
-                    vertical-stretch: 1;
-                    spacing: 22px;
-
-                    Rectangle {
-                        width: 120px;
-                        background: transparent;
-                        NexusLogo {
-                            size: 92px;
-                            show-aura: true;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                        }
-                    }
-
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        spacing: 10px;
-
-                        Text {
-                            text: "NEXUS — ваш центр управления";
-                            color: Theme.text-primary;
-                            font-size: 20px;
-                            font-weight: 600;
-                            overflow: elide;
-                        }
-                        Text {
-                            text: "Мониторинг, управление, диагностика и полезные инструменты в одном приложении.";
-                            color: Theme.text-secondary;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                        }
-                        HorizontalLayout {
-                            padding-top: 4px;
-                            alignment: start;
-                            NexusButton {
-                                text: "Начать работу";
-                                primary: true;
-                                width: 176px;
-                                height: 38px;
-                                clicked => { root.open-monitor(); }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Right Card (~38%): Системные ресурсы with 4 circular ring gauges
-            MotionSurface {
-                horizontal-stretch: 38;
-                vertical-stretch: 1;
-                inner-padding: 18px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 12px;
 
                 HorizontalLayout {
+                    vertical-stretch: 0;
                     Text {
                         text: "Системные ресурсы";
                         color: Theme.text-primary;
-                        font-size: 16px;
+                        font-size: Theme.fs-lg;
                         font-weight: 600;
                         horizontal-stretch: 1;
                         vertical-alignment: center;
                     }
                     Rectangle {
-                        width: 90px;
+                        width: 112px;
                         height: 24px;
                         background: transparent;
                         more-ta := TouchArea {
@@ -168,8 +158,8 @@ export component HomePage inherits Flickable {
                             width: parent.width;
                             height: parent.height;
                             text: "Подробнее →";
-                            color: more-ta.has-hover ? Theme.cta-end : Theme.text-secondary;
-                            font-size: 12px;
+                            color: more-ta.has-hover ? Theme.accent-text : Theme.text-secondary;
+                            font-size: Theme.fs-sm;
                             horizontal-alignment: right;
                             vertical-alignment: center;
                         }
@@ -178,230 +168,204 @@ export component HomePage inherits Flickable {
 
                 HorizontalLayout {
                     vertical-stretch: 1;
-                    spacing: 8px;
+                    spacing: Theme.gap;
 
-                    CircularGauge { horizontal-stretch: 1; label: "ЦП"; value: root.cpu-usage; gauge-color: Theme.blue; }
-                    CircularGauge { horizontal-stretch: 1; label: "ГП"; value: root.gpu-usage; gauge-color: Theme.cyan; }
-                    CircularGauge { horizontal-stretch: 1; label: "ОЗУ"; value: root.ram-usage; gauge-color: Theme.violet; }
-                    CircularGauge { horizontal-stretch: 1; label: "Накопитель"; value: root.disk-usage; gauge-color: #38BDF8; }
+                    CircularGauge { horizontal-stretch: 1; label: "ЦП"; value: root.cpu-usage; sub-text: root.cpu-sub-text; gauge-color: Theme.blue; }
+                    CircularGauge { horizontal-stretch: 1; label: "ГП"; value: root.gpu-usage; sub-text: root.gpu-sub-text; gauge-color: Theme.cyan; }
+                    CircularGauge { horizontal-stretch: 1; label: "ОЗУ"; value: root.ram-usage; sub-text: root.ram-sub-text; gauge-color: Theme.violet; }
+                    CircularGauge { horizontal-stretch: 1; label: "Накопитель"; value: root.disk-usage; sub-text: root.disk-sub-text; gauge-color: Theme.accent; }
+                }
+            }
+
+            // Right (~38%): Статус системы
+            MotionSurface {
+                horizontal-stretch: 38;
+                preferred-width: 0px;
+                vertical-stretch: 1;
+                inner-padding: Theme.pad-card;
+                content-spacing: 10px;
+
+                HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: 8px;
+                    StatusLed { live: root.monitoring-active; led-color: root.monitoring-active ? Theme.success : Theme.slate-led; y: (parent.height - self.height) / 2; }
+                    Text {
+                        text: root.monitoring-active ? "Все системы в норме" : "Мониторинг на паузе";
+                        color: Theme.text-primary;
+                        font-size: Theme.fs-lg;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                }
+
+                Rectangle { height: 1px; background: Theme.border; }
+
+                VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: 6px;
+
+                    StatusInfoRow { symbol: "refresh"; label: "Время работы"; value: root.uptime-text; }
+                    StatusInfoRow { symbol: "layers"; label: "Активный профиль"; value: root.active-profile; value-color: Theme.accent-text; }
+                    StatusInfoRow { symbol: "memory"; label: "Память NEXUS"; value: root.self-rss-text; }
+                    StatusInfoRow { symbol: "bulb"; label: "ИИ-движок"; value: root.ollama-status-text; value-color: root.ollama-available ? Theme.success : Theme.text-secondary; }
+                    StatusInfoRow { symbol: "monitor"; label: "Система"; value: root.os-kernel-text; }
                 }
             }
         }
 
         // ====================================================================
-        // MIDDLE ROW (~38% / 34% / 28%): Производительность | Быстрые действия | Статус системы
+        // BOTTOM ROW (~62% / 38%): Производительность + Быстрые действия
         // ====================================================================
         HorizontalLayout {
-            vertical-stretch: 10;
-            min-height: 184px;
-            spacing: 14px;
+            vertical-stretch: 56;
+            min-height: round(220.0 * Theme.ui-scale) * 1px;
+            spacing: Theme.gap;
 
-            // Col 1 (~38%): Производительность
-            VerticalLayout {
-                horizontal-stretch: 38;
+            // Left (~62%): Производительность
+            MotionSurface {
+                horizontal-stretch: 62;
                 preferred-width: 0px;
-                min-width: 240px;
-                spacing: 8px;
+                vertical-stretch: 1;
+                inner-padding: Theme.pad-card;
+                content-spacing: 8px;
 
-                Text { text: "Производительность"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
-
-                MotionSurface {
-                    vertical-stretch: 1;
-                    inner-padding: 12px;
-                    content-spacing: 6px;
-
+                HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: 12px;
+                    Text {
+                        text: "Производительность";
+                        color: Theme.text-primary;
+                        font-size: Theme.fs-lg;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
                     HorizontalLayout {
                         spacing: 12px;
-                        alignment: end;
                         HorizontalLayout {
                             spacing: 5px;
                             Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.blue; y: (parent.height - self.height) / 2; }
-                            Text { text: "ЦП"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                            Text { text: "ЦП"; color: Theme.text-secondary; font-size: Theme.fs-xs; vertical-alignment: center; }
                         }
                         HorizontalLayout {
                             spacing: 5px;
                             Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.cyan; y: (parent.height - self.height) / 2; }
-                            Text { text: "ОЗУ"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                            Text { text: "ГП"; color: Theme.text-secondary; font-size: Theme.fs-xs; vertical-alignment: center; }
                         }
-                    }
-
-                    Rectangle {
-                        vertical-stretch: 1;
-                        preferred-width: 0px;
-                        min-width: 120px;
-                        border-radius: 6px;
-                        background: transparent;
-                        clip: true;
-
-                        Image {
-                            x: 0px;
-                            y: 0px;
-                            width: parent.width;
-                            height: parent.height;
-                            source: root.history-image;
-                            image-fit: fill;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        Text { text: "60s"; color: Theme.text-tertiary; font-size: 11px; horizontal-stretch: 1; }
-                        Text { text: "30s"; color: Theme.text-tertiary; font-size: 11px; horizontal-stretch: 1; horizontal-alignment: center; }
-                        Text { text: "Now"; color: Theme.text-tertiary; font-size: 11px; horizontal-stretch: 1; horizontal-alignment: right; }
-                    }
-                }
-            }
-
-            // Col 2 (~34%): Быстрые действия (2x2 tiles)
-            VerticalLayout {
-                horizontal-stretch: 34;
-                preferred-width: 0px;
-                min-width: 240px;
-                spacing: 8px;
-
-                Text { text: "Быстрые действия"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
-
-                MotionSurface {
-                    vertical-stretch: 1;
-                    inner-padding: 12px;
-                    content-spacing: 8px;
-
-                    HorizontalLayout {
-                        vertical-stretch: 1;
-                        spacing: 8px;
-                        QuickTile {
-                            horizontal-stretch: 1;
-                            label: "Оптимизация";
-                            symbol: "waves";
-                            clicked => { root.force-refresh(); root.open-monitor(); }
-                        }
-                        QuickTile {
-                            horizontal-stretch: 1;
-                            label: "Игровой режим";
-                            symbol: "gamepad";
-                            clicked => { root.select-profile("Игровой"); }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        vertical-stretch: 1;
-                        spacing: 8px;
-                        QuickTile {
-                            horizontal-stretch: 1;
-                            label: "Запись экрана";
-                            symbol: "media";
-                            clicked => { Live.action(0); }
-                        }
-                        QuickTile {
-                            horizontal-stretch: 1;
-                            label: "Очистить кэш";
-                            symbol: "trash";
-                            clicked => { Live.clip(true); root.open-actions(); }
+                        HorizontalLayout {
+                            spacing: 5px;
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.violet; y: (parent.height - self.height) / 2; }
+                            Text { text: "ОЗУ"; color: Theme.text-secondary; font-size: Theme.fs-xs; vertical-alignment: center; }
                         }
                     }
                 }
-            }
-
-            // Col 3 (~28%): Статус системы
-            VerticalLayout {
-                horizontal-stretch: 28;
-                preferred-width: 0px;
-                min-width: 210px;
-                spacing: 8px;
-
-                Text { text: "Статус системы"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
-
-                MotionSurface {
-                    vertical-stretch: 1;
-                    inner-padding: 16px;
-                    content-spacing: 10px;
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        StatusLed { live: root.monitoring-active; led-color: root.monitoring-active ? Theme.success : Theme.slate-led; y: (parent.height - self.height) / 2; }
-                        Text {
-                            text: root.monitoring-active ? "Все системы в норме" : "Мониторинг на паузе";
-                            color: Theme.text-primary;
-                            font-size: 15px;
-                            font-weight: 600;
-                            overflow: elide;
-                        }
-                    }
-
-                    Text {
-                        text: "Время работы: " + root.uptime-text;
-                        color: Theme.text-secondary;
-                        font-size: 12px;
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        LineIcon { symbol: "refresh"; icon-size: 14px; ink: Theme.text-secondary; y: (parent.height - self.height) / 2; }
-                        Text { text: "Память NEXUS: " + root.self-rss-text; color: Theme.text-secondary; font-size: 12px; overflow: elide; }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        LineIcon { symbol: "shield"; icon-size: 14px; ink: root.ollama-available ? Theme.success : Theme.text-secondary; y: (parent.height - self.height) / 2; }
-                        Text { text: root.ollama-status-text; color: Theme.text-secondary; font-size: 12px; overflow: elide; }
-                    }
-
-                    Rectangle { vertical-stretch: 1; background: transparent; }
-                }
-            }
-        }
-
-        // ====================================================================
-        // BOTTOM FULL-WIDTH STRIP: "Всё необходимое — в одном месте"
-        // ====================================================================
-        MotionSurface {
-            vertical-stretch: 0;
-            height: 76px;
-            inner-padding: 14px;
-            content-spacing: 0px;
-
-            HorizontalLayout {
-                spacing: 14px;
 
                 Rectangle {
-                    width: 44px;
-                    height: 44px;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: 10px;
-                    background: Theme.surface-elevated;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    NexusLogo {
-                        size: 28px;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
+                    vertical-stretch: 1;
+                    preferred-width: 0px;
+                    border-radius: 6px;
+                    background: transparent;
+                    clip: true;
+
+                    Image {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.history-image;
+                        image-fit: fill;
                     }
                 }
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 2px;
+                HorizontalLayout {
+                    vertical-stretch: 0;
+                    Text { text: "60 с"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-stretch: 1; }
+                    Text { text: "30 с"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-stretch: 1; horizontal-alignment: center; }
+                    Text { text: "Сейчас"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-stretch: 1; horizontal-alignment: right; }
+                }
+            }
+
+            // Right (~38%): Быстрые действия (2x2 real Linux/Hyprland controls)
+            MotionSurface {
+                horizontal-stretch: 38;
+                preferred-width: 0px;
+                vertical-stretch: 1;
+                inner-padding: Theme.pad-card;
+                content-spacing: 10px;
+
+                HorizontalLayout {
+                    vertical-stretch: 0;
                     Text {
-                        text: "Всё необходимое — в одном месте";
+                        text: "Быстрые действия";
                         color: Theme.text-primary;
-                        font-size: 15px;
+                        font-size: Theme.fs-lg;
                         font-weight: 600;
-                        overflow: elide;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
                     }
-                    Text {
-                        text: "Управляйте компьютером, отслеживайте производительность и используйте возможности NEXUS.";
-                        color: Theme.text-secondary;
-                        font-size: 12px;
-                        overflow: elide;
+                    Rectangle {
+                        width: 72px;
+                        height: 22px;
+                        background: transparent;
+                        all-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-actions(); } }
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: "Все →";
+                            color: all-ta.has-hover ? Theme.accent-text : Theme.text-secondary;
+                            font-size: Theme.fs-sm;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
                     }
                 }
 
-                NexusButton {
-                    text: "Подробнее →";
-                    width: 126px;
-                    height: 36px;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.open-intelligence(); }
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    spacing: 10px;
+                    QuickTile {
+                        horizontal-stretch: 1;
+                        label: "Обновить замер";
+                        sub-label: "Монитор системы";
+                        symbol: "pulse";
+                        clicked => { root.force-refresh(); root.open-monitor(); }
+                    }
+                    QuickTile {
+                        horizontal-stretch: 1;
+                        label: "Игровой режим";
+                        sub-label: "Профиль игры";
+                        symbol: "gamepad";
+                        clicked => { root.select-profile("Игровой"); }
+                    }
+                }
+
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    spacing: 10px;
+                    QuickTile {
+                        horizontal-stretch: 1;
+                        label: "Снимок экрана";
+                        sub-label: "Область Wayland";
+                        symbol: "camera";
+                        clicked => { Live.action(0); }
+                    }
+                    QuickTile {
+                        horizontal-stretch: 1;
+                        label: "Очистить кэш";
+                        sub-label: "Миниатюры XDG";
+                        symbol: "trash";
+                        clicked => { Live.action(6); }
+                    }
+                }
+
+                if Live.action-state != "": Text {
+                    vertical-stretch: 0;
+                    text: Live.action-state;
+                    color: Theme.accent-text;
+                    font-size: Theme.fs-xs;
+                    overflow: elide;
                 }
             }
         }

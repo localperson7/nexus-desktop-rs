@@ -9,7 +9,7 @@ export component NexusSelect inherits Rectangle {
     out property <string> current-value: current-index >= 0 && current-index < model.length ? model[current-index] : "";
     callback selected(string);
     forward-focus: focus;
-    height: 36px; min-width: 86px;
+    height: round(36.0 * Theme.ui-scale) * 1px; min-width: 86px;
     background: touch.has-hover && root.enabled ? Theme.surface-hover : Theme.surface-elevated;
     border-radius: Theme.radius-sm; border-width: 1px;
     border-color: focus.has-focus ? Theme.accent : Theme.border;
@@ -19,9 +19,9 @@ export component NexusSelect inherits Rectangle {
     Text {
         x: 11px; width: parent.width - 42px; height: parent.height;
         text: root.current-value == "" ? root.placeholder : root.current-value;
-        color: Theme.text-primary; font-size: 13px; vertical-alignment: center; overflow: elide;
+        color: Theme.text-primary; font-size: Theme.fs-sm; vertical-alignment: center; overflow: elide;
     }
-    LineIcon { symbol: "chevron"; x: parent.width - 27px; y: 9px; }
+    LineIcon { symbol: "chevron"; x: parent.width - 27px; y: (parent.height - self.height) / 2; }
     function choose(i:int) {
         if (i >= 0 && i < root.model.length) {
             root.current-index = i;

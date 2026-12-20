@@ -1,19 +1,19 @@
-import { Slider } from "std-widgets.slint";
 import { Channel, Live, Stream } from "../live.slint";
 import { Theme } from "../theme.slint";
 import { LineIcon } from "../components/line_icon.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { NexusButton } from "../components/nexus_button.slint";
 import { NexusSelect } from "../components/nexus_select.slint";
+import { NexusSlider } from "../components/nexus_slider.slint";
 
-// Concept Screenshot 4: Segmented stereo LED VU pair (2 parallel micro-columns per channel, 0dB..-60dB)
+// REAL PipeWire/PulseAudio stereo LED VU column (ZERO fake random animation — rests at 0 on silence!)
 component StereoVuTrack inherits Rectangle {
-    in property <float> level: 0.0; // 0.0..1.0
+    in property <float> level: 0.0; // 0.0..1.0 from real parec RMS dBFS
     in property <bool> active: false;
 
     property <float> display-level: root.active ? clamp(root.level, 0.0, 1.0) : 0.0;
     animate display-level {
-        duration: Theme.anim-fast;
+        duration: Theme.reduced-motion ? 0ms : 65ms;
         easing: cubic-bezier(0.33, 1.0, 0.68, 1.0);
     }
 
@@ -27,16 +27,15 @@ component StereoVuTrack inherits Rectangle {
             horizontal-stretch: 1;
             spacing: 3px;
             for idx in [21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]: Rectangle {
-                property <float> threshold: (idx + 0.45) / 22.0;
-                property <float> col-level: clamp(root.display-level + (col == 1 ? -0.04 : 0.0), 0.0, 1.0);
-                property <bool> lit: root.active && col-level >= threshold;
+                property <float> threshold: (idx + 0.5) / 22.0;
+                property <bool> lit: root.active && root.display-level >= threshold;
                 vertical-stretch: 1;
                 min-height: 6px;
                 border-radius: 2px;
                 background: lit
-                    ? (idx >= 16 ? #2563EB : (idx >= 8 ? #22D3EE : #1D8BF8))
+                    ? (idx >= 19 ? Theme.danger : (idx >= 15 ? Theme.warning : (idx >= 8 ? Theme.cta-end : Theme.cta-start)))
                     : (Theme.light ? #CBD5E166 : #1D2736);
-                animate background { duration: Theme.anim-fast; }
+                animate background { duration: Theme.reduced-motion ? 0ms : 55ms; }
             }
         }
     }
@@ -45,64 +44,40 @@ component StereoVuTrack inherits Rectangle {
 component AppStreamMiniRow inherits Rectangle {
     in property <Stream> stream;
 
-    height: 36px;
+    height: round(40.0 * Theme.ui-scale) * 1px;
     border-radius: Theme.radius-sm;
     background: Theme.input-bg;
     border-width: 1px;
     border-color: Theme.border;
 
     HorizontalLayout {
-        padding-left: 10px;
+        padding-left: 12px;
         padding-right: 8px;
         spacing: 10px;
 
         Text {
-            width: 110px;
+            width: 120px;
             text: root.stream.name;
             color: Theme.text-primary;
-            font-size: 12px;
+            font-size: Theme.fs-sm;
             font-weight: 500;
             vertical-alignment: center;
             overflow: elide;
         }
 
-        Rectangle {
+        NexusSlider {
             horizontal-stretch: 1;
-            height: 24px;
             y: (parent.height - self.height) / 2;
-
-            rail := Rectangle {
-                x: 4px;
-                y: 10px;
-                height: 4px;
-                width: parent.width - 8px;
-                border-radius: 2px;
-                background: Theme.surface-hover;
-                Rectangle {
-                    x: 0px;
-                    height: 4px;
-                    width: rail.width * clamp(root.stream.volume, 0, 100) / 100.0;
-                    border-radius: 2px;
-                    background: root.stream.muted ? Theme.slate-led : Theme.cta-start;
-                    animate width { duration: Theme.anim-fast; }
-                }
-            }
-
-            Slider {
-                width: 100%;
-                height: 100%;
-                opacity: 0;
-                maximum: 100;
-                value: clamp(root.stream.volume, 0, 100);
-                released(v) => { Live.mix(root.stream.id, root.stream.name, round(v)); }
-            }
+            value: clamp(root.stream.volume, 0, 100);
+            muted: root.stream.muted;
+            released-value(v) => { Live.mix(root.stream.id, root.stream.name, round(v)); }
         }
 
         Text {
-            width: 38px;
+            width: 44px;
             text: root.stream.muted ? "Выкл" : root.stream.volume + "%";
-            color: root.stream.muted ? Theme.text-tertiary : Theme.cta-end;
-            font-size: 11px;
+            color: root.stream.muted ? Theme.text-tertiary : Theme.accent-text;
+            font-size: Theme.fs-xs;
             font-weight: 600;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -110,37 +85,22 @@ component AppStreamMiniRow inherits Rectangle {
 
         NexusButton {
             text: root.stream.muted ? "Вкл." : "Выкл.";
-            width: 56px;
-            height: 24px;
+            width: 64px;
+            height: 26px;
             y: (parent.height - self.height) / 2;
             clicked => { Live.mix(root.stream.id, root.stream.name, -1); }
         }
     }
 }
 
-// Concept Screenshot 4: Аудиостудия (2-column split ~68% / 32%)
+// Аудиостудия: real PipeWire controls, real live VU meter, sleek NeoGlass sliders
 export component AudioPage inherits Flickable {
-    property <bool> mic-mode: false;
+    property <bool> mic-mode: Live.audio-mic-mode;
     property <bool> show-props: false;
-    property <bool> adjusting: false;
 
     property <Channel> current-channel: root.mic-mode ? Live.input : Live.output;
-    property <float> gain-pos: root.adjusting
-        ? gain-slider.value
-        : clamp(root.current-channel.volume, 0, 100);
-
-    property <bool> vu-live: root.current-channel.volume > 0 && !root.current-channel.muted;
-    property <float> vu-base: root.vu-live ? clamp(root.gain-pos / 100.0, 0.08, 0.96) : 0.0;
-    property <float> vu-left: !root.vu-live
-        ? 0.0
-        : (Theme.reduced-motion
-            ? root.vu-base * 0.78
-            : clamp(root.vu-base * (0.72 + 0.22 * sin((animation-tick() / 1ms) * 0.22deg) + 0.08 * cos((animation-tick() / 1ms) * 0.51deg)), 0.06, 0.96));
-    property <float> vu-right: !root.vu-live
-        ? 0.0
-        : (Theme.reduced-motion
-            ? root.vu-base * 0.74
-            : clamp(root.vu-base * (0.70 + 0.21 * cos((animation-tick() / 1ms) * 0.26deg) + 0.09 * sin((animation-tick() / 1ms) * 0.44deg)), 0.06, 0.96));
+    property <bool> channel-ready: root.current-channel.volume >= 0;
+    property <bool> vu-can-show: root.channel-ready && !root.current-channel.muted && Live.vu-active;
 
     content-width: self.width;
     content-height: max(self.height, body.preferred-height);
@@ -148,19 +108,19 @@ export component AudioPage inherits Flickable {
     body := HorizontalLayout {
         width: root.width;
         height: max(root.height, self.preferred-height);
-        spacing: 16px;
+        spacing: Theme.gap;
 
         // ====================================================================
-        // LEFT COLUMN (~68%): Устройство записи/вывода + [Мониторинг | Уровень сигнала]
+        // LEFT COLUMN (~68%): Устройство + [Мониторинг | Уровень сигнала]
         // ====================================================================
         VerticalLayout {
             horizontal-stretch: 68;
-            spacing: 16px;
+            preferred-width: 0px;
+            spacing: Theme.gap;
 
-            // Top Card: Устройство записи / Входной сигнал
             MotionSurface {
                 vertical-stretch: 0;
-                inner-padding: 18px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 12px;
 
                 HorizontalLayout {
@@ -168,15 +128,14 @@ export component AudioPage inherits Flickable {
                     Text {
                         text: root.mic-mode ? "Устройство записи" : "Устройство вывода";
                         color: Theme.text-primary;
-                        font-size: 16px;
+                        font-size: Theme.fs-lg;
                         font-weight: 600;
                         horizontal-stretch: 1;
                         vertical-alignment: center;
                     }
-                    // Compact Output / Mic switcher
                     Rectangle {
-                        height: 28px;
-                        border-radius: 7px;
+                        height: round(30.0 * Theme.ui-scale) * 1px;
+                        border-radius: 8px;
                         background: Theme.input-bg;
                         border-width: 1px;
                         border-color: Theme.border;
@@ -184,32 +143,25 @@ export component AudioPage inherits Flickable {
                             padding: 2px;
                             spacing: 2px;
                             Rectangle {
-                                width: 64px;
-                                border-radius: 5px;
+                                width: round(72.0 * Theme.ui-scale) * 1px;
+                                border-radius: 6px;
                                 background: !root.mic-mode ? Theme.accent.with-alpha(0.28) : transparent;
-                                o-ta := TouchArea { mouse-cursor: pointer; clicked => { root.mic-mode = false; } }
-                                Text { width: parent.width; height: parent.height; text: "Вывод"; color: !root.mic-mode ? Theme.text-primary : Theme.text-secondary; font-size: 11px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+                                o-ta := TouchArea { mouse-cursor: pointer; clicked => { Live.set-audio-mode(false); } }
+                                Text { width: parent.width; height: parent.height; text: "Вывод"; color: !root.mic-mode ? Theme.text-primary : Theme.text-secondary; font-size: Theme.fs-xs; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                             }
                             Rectangle {
-                                width: 76px;
-                                border-radius: 5px;
+                                width: round(86.0 * Theme.ui-scale) * 1px;
+                                border-radius: 6px;
                                 background: root.mic-mode ? Theme.accent.with-alpha(0.28) : transparent;
-                                m-ta := TouchArea { mouse-cursor: pointer; clicked => { root.mic-mode = true; } }
-                                Text { width: parent.width; height: parent.height; text: "Микрофон"; color: root.mic-mode ? Theme.text-primary : Theme.text-secondary; font-size: 11px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+                                m-ta := TouchArea { mouse-cursor: pointer; clicked => { Live.set-audio-mode(true); } }
+                                Text { width: parent.width; height: parent.height; text: "Микрофон"; color: root.mic-mode ? Theme.text-primary : Theme.text-secondary; font-size: Theme.fs-xs; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                             }
                         }
                     }
                 }
 
-                Text {
-                    text: root.mic-mode ? "Входной сигнал" : "Выходной сигнал";
-                    color: Theme.text-secondary;
-                    font-size: 13px;
-                }
-
-                // Concept-styled device selector box with mic icon, "По умолчанию" pill & status
                 Rectangle {
-                    height: 58px;
+                    height: round(60.0 * Theme.ui-scale) * 1px;
                     border-radius: Theme.radius-sm;
                     background: Theme.surface-elevated;
                     border-width: 1px;
@@ -222,8 +174,8 @@ export component AudioPage inherits Flickable {
 
                         LineIcon {
                             symbol: root.mic-mode ? "mic" : "sound";
-                            icon-size: 20px;
-                            ink: Theme.text-secondary;
+                            icon-size: round(20.0 * Theme.ui-scale) * 1px;
+                            ink: Theme.accent-text;
                             y: (parent.height - self.height) / 2;
                         }
 
@@ -238,35 +190,34 @@ export component AudioPage inherits Flickable {
                                 Text {
                                     text: device-select.current-value != "" ? device-select.current-value : (root.mic-mode ? "Микрофон (PipeWire)" : "Основной выход (PipeWire)");
                                     color: Theme.text-primary;
-                                    font-size: 14px;
+                                    font-size: Theme.fs-md;
                                     font-weight: 500;
                                     vertical-alignment: center;
                                     overflow: elide;
                                 }
                                 Rectangle {
-                                    height: 20px;
-                                    border-radius: 5px;
-                                    background: Theme.accent.with-alpha(0.24);
+                                    height: 22px;
+                                    border-radius: 6px;
+                                    background: Theme.accent-muted;
                                     border-width: 1px;
-                                    border-color: Theme.accent.with-alpha(0.45);
+                                    border-color: Theme.border-accent-soft;
                                     HorizontalLayout {
                                         padding-left: 8px;
                                         padding-right: 8px;
-                                        Text { text: "По умолчанию"; color: #93C5FD; font-size: 11px; font-weight: 500; vertical-alignment: center; }
+                                        Text { text: "По умолчанию"; color: Theme.accent-text; font-size: Theme.fs-xs; font-weight: 500; vertical-alignment: center; }
                                     }
                                 }
                             }
 
                             Text {
-                                text: root.current-channel.volume < 0 ? "Нет данных PipeWire" : (root.current-channel.muted ? "Заглушён • PipeWire" : "Подключено • Активно");
+                                text: !root.channel-ready ? "Нет данных PipeWire" : (root.current-channel.muted ? "Заглушён • PipeWire" : "Подключено • Активно");
                                 color: Theme.text-tertiary;
-                                font-size: 11px;
+                                font-size: Theme.fs-xs;
                             }
                         }
 
                         device-select := NexusSelect {
-                            width: 156px;
-                            height: 32px;
+                            width: round(164.0 * Theme.ui-scale) * 1px;
                             y: (parent.height - self.height) / 2;
                             enabled: root.current-channel.devices.length > 0;
                             model: root.current-channel.devices;
@@ -280,67 +231,66 @@ export component AudioPage inherits Flickable {
                 HorizontalLayout {
                     spacing: 10px;
                     Text {
-                        text: root.current-channel.volume < 0 ? (Live.audio-state != "" ? Live.audio-state : "Нет данных PipeWire") : (root.current-channel.muted ? "Канал заглушён" : "Подключено • Активно");
+                        text: !root.channel-ready ? (Live.audio-state != "" ? Live.audio-state : "Нет данных PipeWire") : (root.current-channel.muted ? "Канал заглушён" : "Подключено • Активно");
                         color: Theme.text-secondary;
-                        font-size: 13px;
+                        font-size: Theme.fs-sm;
                         horizontal-stretch: 1;
                         vertical-alignment: center;
                     }
                     NexusButton {
-                        text: root.show-props ? "Скрыть микшер" : "Свойства устройства";
-                        width: 168px;
-                        height: 34px;
+                        text: root.show-props ? "Скрыть микшер" : "Микшер приложений (" + Live.streams.length + ")";
+                        width: round(210.0 * Theme.ui-scale) * 1px;
                         clicked => { root.show-props = !root.show-props; }
                     }
                 }
             }
 
-            // Optional expandable Per-App Mixer (when "Свойства устройства" toggled)
             if root.show-props: MotionSurface {
                 vertical-stretch: 0;
                 inner-padding: 14px;
                 content-spacing: 8px;
 
                 HorizontalLayout {
-                    Text { text: "Микшер приложений PipeWire"; color: Theme.text-primary; font-size: 14px; font-weight: 600; horizontal-stretch: 1; }
-                    Text { text: Live.streams.length + " активн."; color: Theme.text-tertiary; font-size: 11px; vertical-alignment: center; }
+                    Text { text: "Микшер приложений PipeWire"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; horizontal-stretch: 1; }
+                    Text { text: Live.streams.length + " активн."; color: Theme.text-tertiary; font-size: Theme.fs-xs; vertical-alignment: center; }
                 }
                 if Live.streams.length == 0: Text {
                     text: "Нет активных аудиопотоков приложений";
                     color: Theme.text-tertiary;
-                    font-size: 12px;
+                    font-size: Theme.fs-sm;
                 }
                 for stream in Live.streams: AppStreamMiniRow { stream: stream; }
             }
 
-            // Bottom 2 Equal Cards Side-by-Side: Мониторинг | Уровень входящего сигнала
+            // Bottom 2 Equal Cards: Мониторинг | Уровень сигнала
             HorizontalLayout {
                 vertical-stretch: 1;
-                spacing: 16px;
+                spacing: Theme.gap;
 
-                // Card A: Мониторинг
                 MotionSurface {
                     horizontal-stretch: 1;
+                    preferred-width: 0px;
                     vertical-stretch: 1;
-                    inner-padding: 18px;
+                    inner-padding: Theme.pad-card;
                     content-spacing: 12px;
 
-                    Text { text: "Мониторинг"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+                    Text { text: "Мониторинг"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
                     HorizontalLayout {
                         spacing: 6px;
                         alignment: start;
-                        Text { text: "Канал:"; color: Theme.text-tertiary; font-size: 13px; }
-                        Text { text: root.mic-mode ? "1 канал (Моно)" : "2 канала (Стерео)"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                        Text { text: "Канал:"; color: Theme.text-tertiary; font-size: Theme.fs-sm; }
+                        Text { text: root.mic-mode ? "1 канал (Вход)" : "2 канала (Стерео)"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 500; }
                     }
 
                     VerticalLayout {
+                        vertical-stretch: 0;
                         spacing: 3px;
-                        Text { text: "Характеристики:"; color: Theme.text-tertiary; font-size: 13px; }
+                        Text { text: "Формат захвата уровня:"; color: Theme.text-tertiary; font-size: Theme.fs-sm; }
                         Text {
-                            text: "24-бит, 48000 Гц (Студийная запись)";
+                            text: "16-бит PCM, стерео RMS (PipeWire / PulseAudio)";
                             color: Theme.text-primary;
-                            font-size: 14px;
+                            font-size: Theme.fs-md;
                             font-weight: 500;
                             wrap: word-wrap;
                         }
@@ -349,111 +299,67 @@ export component AudioPage inherits Flickable {
                     HorizontalLayout {
                         spacing: 6px;
                         alignment: start;
-                        Text { text: "Драйвер:"; color: Theme.text-tertiary; font-size: 13px; }
-                        Text { text: "PipeWire Audio Engine"; color: Theme.text-primary; font-size: 13px; font-weight: 500; }
+                        Text { text: "Драйвер:"; color: Theme.text-tertiary; font-size: Theme.fs-sm; }
+                        Text { text: "PipeWire Audio Engine"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 500; }
                     }
 
                     Rectangle { vertical-stretch: 1; background: transparent; }
 
                     Text {
-                        text: "Индикатор улавливает активный сигнал устройства.";
+                        text: Live.vu-active
+                            ? "Живой захват уровня активен — шкала реагирует только на реальный звук."
+                            : "Ожидание потока PipeWire (parec). При тишине уровень остаётся на нуле.";
                         color: Theme.text-tertiary;
-                        font-size: 12px;
+                        font-size: Theme.fs-xs;
                         wrap: word-wrap;
                     }
                 }
 
-                // Card B: Уровень входящего сигнала
                 MotionSurface {
                     horizontal-stretch: 1;
+                    preferred-width: 0px;
                     vertical-stretch: 1;
-                    inner-padding: 18px;
+                    inner-padding: Theme.pad-card;
                     content-spacing: 14px;
 
                     Text {
                         text: root.mic-mode ? "Уровень входящего сигнала" : "Уровень сигнала";
                         color: Theme.text-primary;
-                        font-size: 16px;
+                        font-size: Theme.fs-lg;
                         font-weight: 600;
                     }
 
                     Text {
-                        text: root.mic-mode ? "Входящее усиление" : "Мастер-усиление";
+                        text: root.mic-mode ? "Входящее усиление" : "Мастер-громкость";
                         color: Theme.text-secondary;
-                        font-size: 13px;
+                        font-size: Theme.fs-sm;
                     }
 
-                    // Cyan Glowing Gain Slider + "%"
                     HorizontalLayout {
-                        spacing: 12px;
-                        height: 36px;
+                        spacing: 10px;
+                        height: round(36.0 * Theme.ui-scale) * 1px;
 
                         LineIcon {
                             symbol: root.mic-mode ? "mic" : "sound";
-                            icon-size: 18px;
+                            icon-size: round(18.0 * Theme.ui-scale) * 1px;
                             ink: Theme.text-secondary;
                             y: (parent.height - self.height) / 2;
                         }
 
-                        Rectangle {
+                        gain-slider := NexusSlider {
                             horizontal-stretch: 1;
-                            height: 34px;
                             y: (parent.height - self.height) / 2;
-
-                            gain-rail := Rectangle {
-                                x: 4px;
-                                y: 15px;
-                                height: 5px;
-                                width: parent.width - 8px;
-                                border-radius: 2.5px;
-                                background: Theme.surface-hover;
-
-                                if gain-slider.enabled: Rectangle {
-                                    x: 0px;
-                                    height: 5px;
-                                    width: gain-rail.width * root.gain-pos / 100.0;
-                                    border-radius: 2.5px;
-                                    background: root.current-channel.muted
-                                        ? Theme.slate-led
-                                        : @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%);
-                                    animate width { duration: root.adjusting ? 0ms : Theme.anim-fast; }
-
-                                    Rectangle {
-                                        width: 16px;
-                                        height: 16px;
-                                        border-radius: 8px;
-                                        y: -5.5px;
-                                        x: parent.width - 8px;
-                                        background: Theme.cta-end;
-                                        border-width: 2.5px;
-                                        border-color: #FFFFFF;
-                                        drop-shadow-blur: 10px;
-                                        drop-shadow-color: Theme.cta-end.with-alpha(0.6);
-                                    }
-                                }
-                            }
-
-                            gain-slider := Slider {
-                                width: 100%;
-                                height: 100%;
-                                opacity: 0;
-                                maximum: 100;
-                                step: 1;
-                                value: min(100, max(0, root.current-channel.volume));
-                                enabled: root.current-channel.volume >= 0;
-                                changed(_) => { root.adjusting = true; }
-                                released(v) => {
-                                    root.adjusting = false;
-                                    Live.audio(root.mic-mode, 0, round(v));
-                                }
-                            }
+                            value: min(100, max(0, root.current-channel.volume));
+                            enabled: root.channel-ready;
+                            muted: root.current-channel.muted;
+                            released-value(v) => { Live.audio(root.mic-mode, 0, round(v)); }
                         }
 
                         Text {
-                            width: 44px;
-                            text: root.current-channel.volume < 0 ? "—" : round(root.gain-pos) + "%";
+                            width: 48px;
+                            text: !root.channel-ready ? "—" : round(gain-slider.value) + "%";
                             color: Theme.text-primary;
-                            font-size: 16px;
+                            font-size: Theme.fs-lg;
                             font-weight: 600;
                             horizontal-alignment: right;
                             vertical-alignment: center;
@@ -466,14 +372,12 @@ export component AudioPage inherits Flickable {
                         spacing: 10px;
                         NexusButton {
                             horizontal-stretch: 1;
-                            height: 36px;
                             text: root.current-channel.muted ? "Включить звук" : (root.mic-mode ? "Откл. микрофон" : "Заглушить звук");
-                            enabled: root.current-channel.volume >= 0;
+                            enabled: root.channel-ready;
                             clicked => { Live.audio(root.mic-mode, 1, 0); }
                         }
                         NexusButton {
                             horizontal-stretch: 1;
-                            height: 36px;
                             text: "По умолчанию";
                             enabled: !root.mic-mode && Live.output.volume >= 0;
                             clicked => { Live.preset(0); }
@@ -484,32 +388,39 @@ export component AudioPage inherits Flickable {
         }
 
         // ====================================================================
-        // RIGHT COLUMN (~32%): Full-Height Визуализация уровня (Stereo LED VU)
+        // RIGHT COLUMN (~32%): Real Live Stereo VU Meter (Rests at 0 on silence)
         // ====================================================================
         MotionSurface {
             horizontal-stretch: 32;
+            preferred-width: 0px;
             min-width: 260px;
             vertical-stretch: 1;
-            inner-padding: 18px;
+            inner-padding: Theme.pad-card;
             content-spacing: 12px;
 
-            Text { text: "Визуализация уровня"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+            HorizontalLayout {
+                Text { text: "Визуализация уровня"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; horizontal-stretch: 1; }
+                Text {
+                    text: root.vu-can-show && (Live.vu-left > 0.01 || Live.vu-right > 0.01) ? "Сигнал" : "Тишина";
+                    color: root.vu-can-show && (Live.vu-left > 0.01 || Live.vu-right > 0.01) ? Theme.success : Theme.text-tertiary;
+                    font-size: Theme.fs-xs;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
 
-            // Channel Headers
             HorizontalLayout {
                 padding-left: 34px;
                 padding-right: 34px;
-                Text { text: root.mic-mode ? "Л (Вход)" : "Л (Выход)"; color: Theme.text-secondary; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: center; }
-                Rectangle { width: 28px; background: transparent; }
-                Text { text: root.mic-mode ? "П (Вход)" : "П (Выход)"; color: Theme.text-secondary; font-size: 12px; horizontal-stretch: 1; horizontal-alignment: center; }
+                Text { text: root.mic-mode ? "Л (Вход)" : "Л (Выход)"; color: Theme.text-secondary; font-size: Theme.fs-xs; horizontal-stretch: 1; horizontal-alignment: center; }
+                Rectangle { width: 26px; background: transparent; }
+                Text { text: root.mic-mode ? "П (Вход)" : "П (Выход)"; color: Theme.text-secondary; font-size: Theme.fs-xs; horizontal-stretch: 1; horizontal-alignment: center; }
             }
 
-            // Twin Stereo LED VU Columns + Outer & Center dB Rulers
             HorizontalLayout {
                 vertical-stretch: 1;
                 spacing: 8px;
 
-                // Left dB Ruler
                 VerticalLayout {
                     width: 34px;
                     alignment: space-between;
@@ -521,13 +432,12 @@ export component AudioPage inherits Flickable {
                     }
                 }
 
-                StereoVuTrack { active: root.vu-live; level: root.vu-left; }
+                StereoVuTrack { active: root.vu-can-show; level: Live.vu-left; }
 
-                // Center db Ruler
                 VerticalLayout {
                     width: 22px;
                     alignment: space-between;
-                    for mark in ["db", "-10", "-20", "-30", "-40", "-50", "db"]: Text {
+                    for mark in ["dB", "-10", "-20", "-30", "-40", "-50", "dB"]: Text {
                         text: mark;
                         color: Theme.text-tertiary;
                         font-size: 10px;
@@ -535,9 +445,8 @@ export component AudioPage inherits Flickable {
                     }
                 }
 
-                StereoVuTrack { active: root.vu-live; level: root.vu-right; }
+                StereoVuTrack { active: root.vu-can-show; level: Live.vu-right; }
 
-                // Right dB Ruler
                 VerticalLayout {
                     width: 34px;
                     alignment: space-between;
@@ -550,18 +459,17 @@ export component AudioPage inherits Flickable {
                 }
             }
 
-            // Bottom Channel Labels
+            // Live dBFS numeric readout
             HorizontalLayout {
                 padding-left: 34px;
                 padding-right: 34px;
-                Text { text: root.mic-mode ? "Л (Вход)" : "Л (Выход)"; color: Theme.text-tertiary; font-size: 11px; horizontal-stretch: 1; horizontal-alignment: center; }
-                Rectangle { width: 28px; background: transparent; }
-                Text { text: root.mic-mode ? "П (Вход)" : "П (Выход)"; color: Theme.text-tertiary; font-size: 11px; horizontal-stretch: 1; horizontal-alignment: center; }
+                Text { text: root.vu-can-show ? Live.vu-db-left : "−∞ dB"; color: Theme.accent-text; font-size: Theme.fs-xs; font-weight: 600; horizontal-stretch: 1; horizontal-alignment: center; }
+                Rectangle { width: 26px; background: transparent; }
+                Text { text: root.vu-can-show ? Live.vu-db-right : "−∞ dB"; color: Theme.accent-text; font-size: Theme.fs-xs; font-weight: 600; horizontal-stretch: 1; horizontal-alignment: center; }
             }
 
-            // Bottom Microphone Sensitivity Info Box (matching Screenshot 4 footer)
             Rectangle {
-                height: 68px;
+                height: round(64.0 * Theme.ui-scale) * 1px;
                 border-radius: Theme.radius-sm;
                 background: Theme.input-bg;
                 border-width: 1px;
@@ -569,26 +477,25 @@ export component AudioPage inherits Flickable {
 
                 VerticalLayout {
                     padding: 10px;
-                    spacing: 4px;
+                    spacing: 3px;
                     alignment: center;
 
                     HorizontalLayout {
                         spacing: 6px;
-                        LineIcon { symbol: root.mic-mode ? "mic" : "sound"; icon-size: 14px; ink: Theme.cta-end; y: (parent.height - self.height) / 2; }
+                        LineIcon { symbol: root.mic-mode ? "mic" : "sound"; icon-size: 14px; ink: Theme.accent-text; y: (parent.height - self.height) / 2; }
                         Text {
-                            text: root.mic-mode ? "Уровень записи (Микрофон)" : "Уровень сигнала (Выход)";
+                            text: root.mic-mode ? "Захват микрофона (RMS)" : "Монитор вывода (RMS)";
                             color: Theme.text-primary;
-                            font-size: 12px;
-                            font-weight: 500;
+                            font-size: Theme.fs-xs;
+                            font-weight: 600;
                             horizontal-stretch: 1;
                             overflow: elide;
                         }
-                        LineIcon { symbol: "waves"; icon-size: 14px; ink: Theme.cta-end; y: (parent.height - self.height) / 2; }
                     }
                     Text {
-                        text: "Индикатор чувствительности реагирует на активный сигнал PipeWire";
+                        text: "Реальный уровень PipeWire в дБ полной шкалы (dBFS)";
                         color: Theme.text-tertiary;
-                        font-size: 11px;
+                        font-size: Theme.fs-xs;
                         wrap: word-wrap;
                     }
                 }

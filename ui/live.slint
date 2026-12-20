@@ -81,13 +81,21 @@ export global Live {
     in-out property <Channel> output: { ids: [], devices: [], index: -1, volume: -1, muted: false };
     in-out property <Channel> input: { ids: [], devices: [], index: -1, volume: -1, muted: false };
     in-out property <string> audio-state: "Поиск устройств…";
+    in-out property <bool> audio-mic-mode: false;
+    in-out property <float> vu-left: 0.0;
+    in-out property <float> vu-right: 0.0;
+    in-out property <string> vu-db-left: "−∞ dB";
+    in-out property <string> vu-db-right: "−∞ dB";
+    in-out property <bool> vu-active: false;
     callback audio(bool, int, int);
+    callback set-audio-mode(bool);
     in-out property <string> player;
     in-out property <string> instance;
     in-out property <string> title;
     in-out property <string> artist;
     in-out property <string> playback;
     in-out property <string> media-state: "Поиск плеера…";
+    in-out property <string> tools-status: "Проверка yt-dlp и FFmpeg…";
     callback page(int);
     callback media(int);
     in-out property <string> model-name;
@@ -95,6 +103,11 @@ export global Live {
     in-out property <[Entry]> messages;
     in-out property <string> chat-state;
     in-out property <bool> busy;
+    in-out property <string> attachment-name;
+    in-out property <string> attachment-text;
     callback send(string);
     callback pull();
+    callback attach-file();
+    callback clear-attachment();
+    callback voice-input();
 }

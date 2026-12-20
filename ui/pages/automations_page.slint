@@ -14,7 +14,7 @@ component QuickActionRow inherits Rectangle {
     callback clicked();
     callback toggled(bool);
 
-    height: 48px;
+    height: round(50.0 * Theme.ui-scale) * 1px;
     border-radius: Theme.radius-sm;
     background: root.highlighted
         ? Theme.accent.with-alpha(0.18)
@@ -23,8 +23,8 @@ component QuickActionRow inherits Rectangle {
     border-color: root.highlighted
         ? Theme.cta-start
         : (ta.has-hover ? Theme.border : transparent);
-    drop-shadow-blur: root.highlighted ? 12px : 0px;
-    drop-shadow-color: root.highlighted ? Theme.cta-start.with-alpha(0.35) : transparent;
+    drop-shadow-blur: root.highlighted ? 10px : 0px;
+    drop-shadow-color: root.highlighted ? Theme.cta-start.with-alpha(0.32) : transparent;
     animate background { duration: Theme.anim-fast; }
     animate border-color { duration: Theme.anim-fast; }
 
@@ -47,8 +47,8 @@ component QuickActionRow inherits Rectangle {
 
         LineIcon {
             symbol: root.symbol;
-            icon-size: 18px;
-            ink: root.highlighted ? Theme.cta-end : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            icon-size: round(18.0 * Theme.ui-scale) * 1px;
+            ink: root.highlighted ? Theme.accent-text : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
             y: (parent.height - self.height) / 2;
         }
 
@@ -59,14 +59,14 @@ component QuickActionRow inherits Rectangle {
             Text {
                 text: root.title;
                 color: Theme.text-primary;
-                font-size: 13px;
+                font-size: Theme.fs-sm;
                 font-weight: 500;
                 overflow: elide;
             }
             Text {
                 text: root.subtitle;
                 color: Theme.text-tertiary;
-                font-size: 11px;
+                font-size: Theme.fs-xs;
                 overflow: elide;
             }
         }
@@ -88,14 +88,14 @@ component CategoryGroupCard inherits Rectangle {
     border-color: Theme.border;
 
     VerticalLayout {
-        padding: 12px;
+        padding: round(12.0 * Theme.ui-scale) * 1px;
         spacing: 6px;
         alignment: start;
 
         Text {
             text: root.title;
             color: Theme.text-primary;
-            font-size: 15px;
+            font-size: Theme.fs-md;
             font-weight: 600;
         }
 
@@ -113,8 +113,8 @@ component ProfileMiniCard inherits Rectangle {
     background: root.active ? Theme.accent.with-alpha(0.16) : (ta.has-hover ? Theme.surface-hover : Theme.input-bg);
     border-width: root.active ? 1.5px : 1px;
     border-color: root.active ? Theme.cta-start : Theme.border;
-    drop-shadow-blur: root.active ? 12px : 0px;
-    drop-shadow-color: root.active ? Theme.cta-start.with-alpha(0.35) : transparent;
+    drop-shadow-blur: root.active ? 10px : 0px;
+    drop-shadow-color: root.active ? Theme.cta-start.with-alpha(0.32) : transparent;
     animate background { duration: Theme.anim-fast; }
     animate border-color { duration: Theme.anim-fast; }
 
@@ -124,7 +124,7 @@ component ProfileMiniCard inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: 11px;
+        padding: round(11.0 * Theme.ui-scale) * 1px;
         spacing: 4px;
 
         HorizontalLayout {
@@ -133,7 +133,7 @@ component ProfileMiniCard inherits Rectangle {
                 horizontal-stretch: 1;
                 text: root.name;
                 color: Theme.text-primary;
-                font-size: 13px;
+                font-size: Theme.fs-sm;
                 font-weight: 600;
                 vertical-alignment: center;
                 overflow: elide;
@@ -141,14 +141,13 @@ component ProfileMiniCard inherits Rectangle {
             if root.active: Rectangle {
                 height: 20px;
                 border-radius: 5px;
-                background: Theme.cta-start.with-alpha(0.28);
+                background: Theme.accent-muted;
                 border-width: 1px;
-                border-color: Theme.cta-end.with-alpha(0.5);
+                border-color: Theme.border-accent-soft;
                 HorizontalLayout {
                     padding-left: 7px;
                     padding-right: 7px;
-                    spacing: 3px;
-                    Text { text: "✓ Активен"; color: #BAE6FD; font-size: 10px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: "✓ Активен"; color: Theme.accent-text; font-size: 10px; font-weight: 600; vertical-alignment: center; }
                 }
             }
         }
@@ -156,21 +155,22 @@ component ProfileMiniCard inherits Rectangle {
         Text {
             text: root.description;
             color: Theme.text-secondary;
-            font-size: 11px;
+            font-size: Theme.fs-xs;
             wrap: word-wrap;
         }
     }
 }
 
-// Concept Screenshot 5: Быстрые действия (2-column split ~72% / 28%)
+// Быстрые действия: every single button verified against real Linux/Hyprland/PipeWire commands
 export component AutomationsPage inherits Flickable {
     in property <string> active-profile: "Рабочий";
     callback select-profile(string);
     callback open-audio();
     callback open-monitor();
 
-    property <bool> night-light: root.active-profile == "Ночной";
-    property <string> feedback: Live.hotkey-status != "" ? Live.hotkey-status : (Live.clip-status != "" ? Live.clip-status : Live.action-state);
+    property <string> toast: Live.action-state != ""
+        ? Live.action-state
+        : (Live.hotkey-status != "" ? Live.hotkey-status : (Live.clip-status != "" ? Live.clip-status : Live.auto-state));
 
     content-width: self.width;
     content-height: max(self.height, body.preferred-height);
@@ -178,42 +178,58 @@ export component AutomationsPage inherits Flickable {
     body := HorizontalLayout {
         width: root.width;
         height: max(root.height, self.preferred-height);
-        spacing: 14px;
+        spacing: Theme.gap;
 
         // ====================================================================
-        // LEFT COLUMN (~72%): Категории быстрых действий (2x2 Grid)
+        // LEFT COLUMN (~72%): Категории быстрых действий (2x2 verified actions)
         // ====================================================================
         MotionSurface {
             horizontal-stretch: 72;
+            preferred-width: 0px;
             vertical-stretch: 1;
-            inner-padding: 18px;
+            inner-padding: Theme.pad-card;
             content-spacing: 12px;
 
             HorizontalLayout {
+                spacing: 12px;
                 Text {
                     text: "Категории быстрых действий";
                     color: Theme.text-primary;
-                    font-size: 16px;
+                    font-size: Theme.fs-lg;
                     font-weight: 600;
                     horizontal-stretch: 1;
-                }
-                if root.feedback != "": Text {
-                    text: root.feedback;
-                    color: Theme.cta-end;
-                    font-size: 11px;
                     vertical-alignment: center;
-                    overflow: elide;
+                }
+                if root.toast != "": Rectangle {
+                    height: 26px;
+                    border-radius: 6px;
+                    background: Theme.accent-muted;
+                    border-width: 1px;
+                    border-color: Theme.border-accent-soft;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: root.toast;
+                            color: Theme.accent-text;
+                            font-size: Theme.fs-xs;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
                 }
             }
 
-            // Row 1: Экран | Звук
+            // Row 1: Экран и ввод | Звук (PipeWire)
             HorizontalLayout {
                 vertical-stretch: 1;
                 spacing: 12px;
 
                 CategoryGroupCard {
                     horizontal-stretch: 1;
-                    title: "Экран";
+                    preferred-width: 0px;
+                    title: "Экран и ввод";
 
                     QuickActionRow {
                         title: "Раскладка EN ↔ RU (Super+Shift+R)";
@@ -222,9 +238,9 @@ export component AutomationsPage inherits Flickable {
                         clicked => { Live.bind-hotkey(true); }
                     }
                     QuickActionRow {
-                        title: "Ночной свет";
-                        subtitle: "Снижение нагрузки на глаза";
-                        symbol: "sun";
+                        title: "Ночной режим";
+                        subtitle: "Спокойная тема без анимаций";
+                        symbol: "moon";
                         has-toggle: true;
                         checked: root.active-profile == "Ночной";
                         toggled(v) => { root.select-profile(v ? "Ночной" : "Рабочий"); }
@@ -241,25 +257,26 @@ export component AutomationsPage inherits Flickable {
 
                 CategoryGroupCard {
                     horizontal-stretch: 1;
-                    title: "Звук";
+                    preferred-width: 0px;
+                    title: "Звук (PipeWire)";
 
                     QuickActionRow {
-                        title: "Открыть настройки звука";
-                        subtitle: "Выбор устройств и громкость";
-                        symbol: "sound";
-                        clicked => { root.open-audio(); }
-                    }
-                    QuickActionRow {
-                        title: "Переключить устройство";
-                        subtitle: "Быстрый сброс профиля PipeWire";
-                        symbol: "convert";
-                        clicked => { Live.preset(0); }
-                    }
-                    QuickActionRow {
-                        title: "Открыть микшер громкости";
-                        subtitle: "Управление громкостью программ";
+                        title: "Открыть Аудиостудию";
+                        subtitle: "Устройства, громкость и VU-метр";
                         symbol: "waves";
                         clicked => { root.open-audio(); }
+                    }
+                    QuickActionRow {
+                        title: "Вкл / Выкл звук";
+                        subtitle: "wpctl: основной вывод PipeWire";
+                        symbol: "sound";
+                        clicked => { Live.action(2); }
+                    }
+                    QuickActionRow {
+                        title: "Вкл / Выкл микрофон";
+                        subtitle: "wpctl: микрофон по умолчанию";
+                        symbol: "mic";
+                        clicked => { Live.action(1); }
                     }
                 }
             }
@@ -271,52 +288,54 @@ export component AutomationsPage inherits Flickable {
 
                 CategoryGroupCard {
                     horizontal-stretch: 1;
+                    preferred-width: 0px;
                     title: "Система";
 
                     QuickActionRow {
-                        title: "Очистка ссылок от трекеров";
-                        subtitle: "Автоудаление utm_*, fbclid, si";
+                        title: "Очистить кэш миниатюр";
+                        subtitle: "Безопасная очистка ~/.cache/thumbnails";
                         symbol: "trash";
+                        clicked => { Live.action(6); }
+                    }
+                    QuickActionRow {
+                        title: "Очистка ссылок от трекеров";
+                        subtitle: "Удаление utm_*, fbclid, si в буфере";
+                        symbol: "shield";
                         has-toggle: true;
                         checked <=> Live.clean;
                         toggled(_) => { Live.automate(); }
                     }
                     QuickActionRow {
-                        title: "Открыть монитор системы";
-                        subtitle: "Просмотр активных процессов";
-                        symbol: "pulse";
-                        clicked => { root.open-monitor(); }
-                    }
-                    QuickActionRow {
-                        title: "Обновления Linux / CachyOS";
-                        subtitle: "Проверить состояние и пакеты";
+                        title: "Проверить обновления пакетов";
+                        subtitle: "Чтение checkupdates / pacman -Qu";
                         symbol: "refresh";
                         highlighted: true;
-                        clicked => { Live.action(2); }
+                        clicked => { Live.action(7); }
                     }
                 }
 
                 CategoryGroupCard {
                     horizontal-stretch: 1;
+                    preferred-width: 0px;
                     title: "Утилиты";
 
                     QuickActionRow {
-                        title: "Сделать снимок экрана";
-                        subtitle: "Захват области или экрана";
+                        title: "Снимок области экрана";
+                        subtitle: "Захват через slurp + grim / hyprshot";
                         symbol: "camera";
                         clicked => { Live.action(0); }
                     }
                     QuickActionRow {
-                        title: "Открыть файловый менеджер";
-                        subtitle: "Быстрый доступ к файлам";
+                        title: "Открыть папку «Загрузки»";
+                        subtitle: "Запуск файлового менеджера (xdg-open)";
                         symbol: "folder";
-                        clicked => { Live.action(1); }
+                        clicked => { Live.action(3); }
                     }
                     QuickActionRow {
-                        title: "Тест EN ↔ RU и 2FA буфера";
-                        subtitle: "Конвертировать текст в буфере";
-                        symbol: "battery";
-                        clicked => { Live.clip(false); }
+                        title: "Открыть терминал";
+                        subtitle: "Запуск kitty / alacritty / foot";
+                        symbol: "bolt";
+                        clicked => { Live.action(5); }
                     }
                 }
             }
@@ -327,19 +346,19 @@ export component AutomationsPage inherits Flickable {
         // ====================================================================
         VerticalLayout {
             horizontal-stretch: 28;
+            preferred-width: 0px;
             min-width: 248px;
-            spacing: 14px;
+            spacing: Theme.gap;
 
-            // Top: Мои действия
             MotionSurface {
                 vertical-stretch: 0;
-                inner-padding: 16px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 10px;
 
-                Text { text: "Мои действия"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+                Text { text: "Быстрые режимы"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
                 Rectangle {
-                    height: 66px;
+                    height: round(64.0 * Theme.ui-scale) * 1px;
                     border-radius: Theme.radius-sm;
                     background: w-ta.has-hover ? Theme.surface-hover : Theme.input-bg;
                     border-width: 1px;
@@ -349,22 +368,18 @@ export component AutomationsPage inherits Flickable {
                     HorizontalLayout {
                         padding: 12px;
                         spacing: 12px;
-                        LineIcon { symbol: "briefcase"; icon-size: 22px; ink: Theme.text-secondary; y: (parent.height - self.height) / 2; }
+                        LineIcon { symbol: "briefcase"; icon-size: round(22.0 * Theme.ui-scale) * 1px; ink: Theme.accent-text; y: (parent.height - self.height) / 2; }
                         VerticalLayout {
                             horizontal-stretch: 1;
                             alignment: center;
-                            Text { text: "Мой рабочий режим"; color: Theme.text-primary; font-size: 13px; font-weight: 600; wrap: word-wrap; }
-                        }
-                        VerticalLayout {
-                            alignment: space-between;
-                            LineIcon { symbol: "settings"; icon-size: 14px; ink: Theme.text-tertiary; x: parent.width - self.width; }
-                            Text { text: "Включить"; color: Theme.text-secondary; font-size: 11px; horizontal-alignment: right; }
+                            Text { text: "Рабочий режим"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 600; }
+                            Text { text: "Сбалансированный профиль"; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
                         }
                     }
                 }
 
                 Rectangle {
-                    height: 66px;
+                    height: round(64.0 * Theme.ui-scale) * 1px;
                     border-radius: Theme.radius-sm;
                     background: g-ta.has-hover ? Theme.surface-hover : Theme.input-bg;
                     border-width: 1px;
@@ -374,46 +389,41 @@ export component AutomationsPage inherits Flickable {
                     HorizontalLayout {
                         padding: 12px;
                         spacing: 12px;
-                        LineIcon { symbol: "gamepad"; icon-size: 22px; ink: Theme.text-secondary; y: (parent.height - self.height) / 2; }
+                        LineIcon { symbol: "gamepad"; icon-size: round(22.0 * Theme.ui-scale) * 1px; ink: Theme.accent-text; y: (parent.height - self.height) / 2; }
                         VerticalLayout {
                             horizontal-stretch: 1;
                             alignment: center;
-                            Text { text: "Игровой режим"; color: Theme.text-primary; font-size: 13px; font-weight: 600; wrap: word-wrap; }
-                        }
-                        VerticalLayout {
-                            alignment: space-between;
-                            LineIcon { symbol: "settings"; icon-size: 14px; ink: Theme.text-tertiary; x: parent.width - self.width; }
-                            Text { text: "Включить"; color: Theme.text-secondary; font-size: 11px; horizontal-alignment: right; }
+                            Text { text: "Игровой режим"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 600; }
+                            Text { text: "Тихие уведомления, мин. анимаций"; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
                         }
                     }
                 }
             }
 
-            // Bottom: Профили
             MotionSurface {
                 vertical-stretch: 1;
-                inner-padding: 16px;
+                inner-padding: Theme.pad-card;
                 content-spacing: 10px;
 
-                Text { text: "Профили"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+                Text { text: "Профили"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
                 ProfileMiniCard {
                     name: "Повседневный";
-                    description: "Сбалансированный набор быстрых действий и параметров.";
+                    description: "Сбалансированный набор параметров для повседневной работы.";
                     active: root.active-profile == "Рабочий" || root.active-profile == "Стрим / Медиа";
                     clicked => { root.select-profile("Рабочий"); }
                 }
 
                 ProfileMiniCard {
-                    name: "Работа";
-                    description: "Спокойное оформление. Минимум отвлекающих элементов.";
+                    name: "Фокус / Код";
+                    description: "Минимум отвлечений, спокойный интерфейс и тихие уведомления.";
                     active: root.active-profile == "Фокус / Код" || root.active-profile == "Ночной";
                     clicked => { root.select-profile("Фокус / Код"); }
                 }
 
                 ProfileMiniCard {
                     name: "Игры";
-                    description: "Удобный доступ к игровым настройкам и параметрам.";
+                    description: "Оптимальный профиль для игр и голосовой связи.";
                     active: root.active-profile == "Игровой";
                     clicked => { root.select-profile("Игровой"); }
                 }

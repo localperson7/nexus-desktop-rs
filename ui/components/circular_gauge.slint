@@ -1,8 +1,6 @@
 import { Theme } from "../theme.slint";
 
-// Concept-faithful 360° circular ring/donut gauge (Dashboard "Системные ресурсы"):
-// label above ring, dark slate ring track, luminous colored rounded arc with soft under-halo,
-// crisp centered "%" reading (honest "—" when unavailable).
+// Concept-faithful 360° circular donut gauge with responsive scaling and optional bottom sub-text.
 export component CircularGauge inherits Rectangle {
     in property <string> label: "ЦП";
     in property <float> value: -1.0;        // 0.0..100.0, negative means unavailable ("—")
@@ -22,8 +20,8 @@ export component CircularGauge inherits Rectangle {
     property <angle> sweep-deg: 360deg * clamp(root.animated-val / 100.0, 0.001, 0.998);
     property <angle> end-deg: root.start-deg + root.sweep-deg;
 
-    min-width: 74px;
-    min-height: 98px;
+    min-width: 78px;
+    min-height: 108px;
     background: transparent;
 
     VerticalLayout {
@@ -31,21 +29,20 @@ export component CircularGauge inherits Rectangle {
         y: 0px;
         width: parent.width;
         height: parent.height;
-        spacing: 8px;
+        spacing: 6px;
         alignment: center;
 
         Text {
             text: root.label;
             color: Theme.text-secondary;
-            font-size: 12px;
+            font-size: Theme.fs-sm;
             font-weight: 500;
             horizontal-alignment: center;
             overflow: elide;
         }
 
         Rectangle {
-            vertical-stretch: 1;
-            min-height: 68px;
+            height: round(96.0 * Theme.ui-scale) * 1px;
             background: transparent;
 
             dial := Rectangle {
@@ -56,67 +53,72 @@ export component CircularGauge inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 background: transparent;
 
-            // Full 360° subtle dark ring track
-            Path {
-                width: parent.width;
-                height: parent.height;
-                viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-                stroke: Theme.light ? #CBD5E1 : #2C3646;
-                stroke-width: 7.5px;
-                fill: transparent;
+                Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+                    stroke: Theme.light ? #CBD5E1 : #2C3646;
+                    stroke-width: 7.5px;
+                    fill: transparent;
 
-                MoveTo { x: 50; y: 12; }
-                ArcTo { radius-x: 38; radius-y: 38; x: 50; y: 88; large-arc: false; sweep: true; }
-                ArcTo { radius-x: 38; radius-y: 38; x: 50; y: 12; large-arc: false; sweep: true; }
-            }
+                    MoveTo { x: 50; y: 12; }
+                    ArcTo { radius-x: 38; radius-y: 38; x: 50; y: 88; large-arc: false; sweep: true; }
+                    ArcTo { radius-x: 38; radius-y: 38; x: 50; y: 12; large-arc: false; sweep: true; }
+                }
 
-            // Soft luminous halo behind active arc
-            if root.available && root.animated-val > 0.4: Path {
-                width: parent.width;
-                height: parent.height;
-                viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-                stroke: root.gauge-color.with-alpha(0.28);
-                stroke-width: 12px;
-                stroke-line-cap: round;
-                fill: transparent;
+                if root.available && root.animated-val > 0.4: Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+                    stroke: root.gauge-color.with-alpha(0.28);
+                    stroke-width: 12px;
+                    stroke-line-cap: round;
+                    fill: transparent;
 
-                MoveTo { x: 50 + 38 * cos(root.start-deg); y: 50 + 38 * sin(root.start-deg); }
-                ArcTo {
-                    radius-x: 38; radius-y: 38;
-                    x: 50 + 38 * cos(root.end-deg); y: 50 + 38 * sin(root.end-deg);
-                    large-arc: root.sweep-deg > 180deg; sweep: true;
+                    MoveTo { x: 50 + 38 * cos(root.start-deg); y: 50 + 38 * sin(root.start-deg); }
+                    ArcTo {
+                        radius-x: 38; radius-y: 38;
+                        x: 50 + 38 * cos(root.end-deg); y: 50 + 38 * sin(root.end-deg);
+                        large-arc: root.sweep-deg > 180deg; sweep: true;
+                    }
+                }
+
+                if root.available && root.animated-val > 0.4: Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+                    stroke: root.gauge-color;
+                    stroke-width: 7.5px;
+                    stroke-line-cap: round;
+                    fill: transparent;
+
+                    MoveTo { x: 50 + 38 * cos(root.start-deg); y: 50 + 38 * sin(root.start-deg); }
+                    ArcTo {
+                        radius-x: 38; radius-y: 38;
+                        x: 50 + 38 * cos(root.end-deg); y: 50 + 38 * sin(root.end-deg);
+                        large-arc: root.sweep-deg > 180deg; sweep: true;
+                    }
+                }
+
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.available ? (round(root.animated-val) + root.suffix) : "—";
+                    color: Theme.text-primary;
+                    font-size: Theme.fs-lg;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
             }
+        }
 
-            // Main colored donut arc
-            if root.available && root.animated-val > 0.4: Path {
-                width: parent.width;
-                height: parent.height;
-                viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-                stroke: root.gauge-color;
-                stroke-width: 7.5px;
-                stroke-line-cap: round;
-                fill: transparent;
-
-                MoveTo { x: 50 + 38 * cos(root.start-deg); y: 50 + 38 * sin(root.start-deg); }
-                ArcTo {
-                    radius-x: 38; radius-y: 38;
-                    x: 50 + 38 * cos(root.end-deg); y: 50 + 38 * sin(root.end-deg);
-                    large-arc: root.sweep-deg > 180deg; sweep: true;
-                }
-            }
-
-            Text {
-                width: parent.width;
-                height: parent.height;
-                text: root.available ? (round(root.animated-val) + root.suffix) : "—";
-                color: Theme.text-primary;
-                font-size: 16px;
-                font-weight: 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-            }
+        if root.sub-text != "": Text {
+            text: root.sub-text;
+            color: Theme.text-tertiary;
+            font-size: Theme.fs-xs;
+            horizontal-alignment: center;
+            overflow: elide;
         }
     }
 }

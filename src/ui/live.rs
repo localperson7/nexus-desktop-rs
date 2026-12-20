@@ -243,10 +243,132 @@ pub(super) fn connect(
     let live = app.global::<Live>();
     let (tx, rx) = mpsc::channel(12);
     let (pages, current) = watch::channel(0);
+    let (vu_tx, mut vu_rx) = watch::channel((0i32, false));
+    let vu_page_tx = vu_tx.clone();
     live.on_page(move |page| {
         pages.send_replace(page);
+        vu_page_tx.send_modify(|s| s.0 = page);
+    });
+    let weak_vu_mode = app.as_weak();
+    live.on_set_audio_mode(move |mic| {
+        if let Some(app) = weak_vu_mode.upgrade() {
+            app.global::<Live>().set_audio_mic_mode(mic);
+        }
+        vu_tx.send_modify(|s| s.1 = mic);
     });
     rt.spawn(controls(app.as_weak(), current, rx));
+
+    // Real PipeWire / PulseAudio stereo level meter — runs ONLY while AudioPage (page 1) is open
+    let weak_vu = app.as_weak();
+    rt.spawn(async move {
+        let mut active_task: Option<(watch::Sender<bool>, tokio::task::JoinHandle<()>)> = None;
+        loop {
+            let (page, mic) = *vu_rx.borrow_and_update();
+            if let Some((stop_tx, handle)) = active_task.take() {
+                let _ = stop_tx.send(true);
+                handle.abort();
+            }
+            if page == 1 {
+                let (stop_tx, stop_rx) = watch::channel(false);
+                let w = weak_vu.clone();
+                let handle = tokio::spawn(async move {
+                    audio::stream_levels(
+                        mic,
+                        move |l, r, dl, dr, live_ok| {
+                            let _ = w.upgrade_in_event_loop(move |a| {
+                                let g = a.global::<Live>();
+                                g.set_vu_left(l);
+                                g.set_vu_right(r);
+                                g.set_vu_db_left(dl.into());
+                                g.set_vu_db_right(dr.into());
+                                g.set_vu_active(live_ok);
+                            });
+                        },
+                        stop_rx,
+                    )
+                    .await;
+                });
+                active_task = Some((stop_tx, handle));
+            } else {
+                let _ = weak_vu.upgrade_in_event_loop(|a| {
+                    let g = a.global::<Live>();
+                    g.set_vu_left(0.0);
+                    g.set_vu_right(0.0);
+                    g.set_vu_db_left("−∞ dB".into());
+                    g.set_vu_db_right("−∞ dB".into());
+                    g.set_vu_active(false);
+                });
+            }
+            if vu_rx.changed().await.is_err() {
+                break;
+            }
+        }
+        if let Some((stop_tx, handle)) = active_task.take() {
+            let _ = stop_tx.send(true);
+            handle.abort();
+        }
+    });
+
+    // Real native text/log file attachment picker for NEXUS Интеллект
+    let weak_att = app.as_weak();
+    let rt_att = rt.clone();
+    live.on_attach_file(move || {
+        let w = weak_att.clone();
+        rt_att.spawn(async move {
+            match crate::converter::picker().await {
+                Ok(path_str) => {
+                    let path = std::path::PathBuf::from(&path_str);
+                    let name = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("файл")
+                        .to_string();
+                    let read_res = tokio::task::spawn_blocking(move || read_text_attachment(&path))
+                        .await
+                        .unwrap_or_else(|_| Err("Не удалось прочитать файл".to_string()));
+                    let _ = w.upgrade_in_event_loop(move |a| {
+                        let g = a.global::<Live>();
+                        match read_res {
+                            Ok(content) => {
+                                g.set_attachment_name(name.into());
+                                g.set_attachment_text(content.into());
+                                g.set_chat_state("Файл прикреплён к следующему запросу".into());
+                            }
+                            Err(err) => g.set_chat_state(err.into()),
+                        }
+                    });
+                }
+                Err(err) => {
+                    let _ = w.upgrade_in_event_loop(move |a| {
+                        a.global::<Live>().set_chat_state(err.into());
+                    });
+                }
+            }
+        });
+    });
+
+    let weak_clr = app.as_weak();
+    live.on_clear_attachment(move || {
+        if let Some(app) = weak_clr.upgrade() {
+            let g = app.global::<Live>();
+            g.set_attachment_name("".into());
+            g.set_attachment_text("".into());
+            g.set_chat_state("".into());
+        }
+    });
+
+    // Honest local voice STT capability check
+    let weak_voice = app.as_weak();
+    let rt_voice = rt.clone();
+    live.on_voice_input(move || {
+        let w = weak_voice.clone();
+        rt_voice.spawn(async move {
+            let status = detect_voice_stt_status().await;
+            let _ = w.upgrade_in_event_loop(move |a| {
+                a.global::<Live>().set_chat_state(status.into());
+            });
+        });
+    });
     let weak = app.as_weak();
     let shutdown = tools::wire(app, rt, config.clone());
     let mix = tx.clone();
@@ -405,29 +527,52 @@ fn chat(app: &AppWindow, rt: Handle, notify: Arc<Notify>, config: Arc<Mutex<AppC
         } else {
             None
         };
-        let request = if let Some(content) = prompt {
+        let request = if let Some(raw_content) = prompt {
             let model = live.get_model_name();
-            if local.is_none()
-                && (content.trim().is_empty()
-                    || if options.cloud {
-                        !live.get_cloud_ready()
-                    } else {
-                        model.is_empty()
-                    })
-            {
+            let att_name = live.get_attachment_name().to_string();
+            let att_text = live.get_attachment_text().to_string();
+            if local.is_none() && raw_content.trim().is_empty() && att_text.is_empty() {
                 return;
             }
+            if local.is_none() {
+                if options.cloud && !live.get_cloud_ready() {
+                    live.set_chat_state(
+                        "Укажите API-ключ и модель в разделе «Модель» (BYOK)".into(),
+                    );
+                    return;
+                }
+                if !options.cloud && model.is_empty() {
+                    live.set_chat_state(
+                        "Нет активной локальной модели Ollama — откройте «Модель»".into(),
+                    );
+                    return;
+                }
+            }
+            let (display_body, model_content) = if local.is_none() && !att_text.is_empty() {
+                live.set_attachment_name("".into());
+                live.set_attachment_text("".into());
+                let user_q = if raw_content.trim().is_empty() {
+                    format!("Проанализируй прикреплённый файл {att_name}.")
+                } else {
+                    raw_content.clone()
+                };
+                let display = format!("[Файл: {att_name}]\n{user_q}");
+                let full = format!("[Содержимое файла {att_name}]\n{att_text}\n\n{user_q}");
+                (display, full)
+            } else {
+                (raw_content.clone(), raw_content)
+            };
             let mut entries = live.get_messages().iter().collect::<Vec<_>>();
             entries.push(Entry {
                 user: true,
-                body: content.clone().into(),
+                body: display_body.into(),
             });
             entries.push(Entry::default());
             live.set_messages(Rc::new(VecModel::from(entries)).into());
             let mut messages = history.lock().unwrap().clone();
             messages.push(Message {
                 role: "user".into(),
-                content,
+                content: model_content,
             });
             Request::Chat(model.into(), messages)
         } else if live.get_no_models() && !options.cloud {
@@ -545,10 +690,76 @@ fn chat(app: &AppWindow, rt: Handle, notify: Arc<Notify>, config: Arc<Mutex<AppC
     app.global::<Live>().on_pull(move || start(None, None));
 }
 
+fn read_text_attachment(path: &std::path::Path) -> std::result::Result<String, String> {
+    use std::io::Read;
+    const MAX_READ_BYTES: u64 = 65_536;
+    const MAX_CHARS: usize = 6_000;
+
+    let file = std::fs::File::open(path).map_err(|e| format!("Не удалось открыть файл: {e}"))?;
+    let mut raw = Vec::new();
+    file.take(MAX_READ_BYTES)
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("Ошибка чтения файла: {e}"))?;
+    if raw.contains(&0) {
+        return Err("Бинарные файлы не поддерживаются — выберите текст или лог".into());
+    }
+    let text = String::from_utf8(raw)
+        .map_err(|_| "Файл не в кодировке UTF-8 — выберите текстовый файл".to_string())?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err("Выбранный файл пуст".into());
+    }
+    let mut out: String = trimmed.chars().take(MAX_CHARS).collect();
+    if trimmed.chars().count() > MAX_CHARS {
+        out.push_str("\n…[содержимое обрезано до 6000 символов]");
+    }
+    Ok(out)
+}
+
+async fn detect_voice_stt_status() -> String {
+    use crate::actions::Runner;
+    let has_whisper = Linux.run("whisper-cli", &["--help"]).await.is_ok();
+    if !has_whisper {
+        return "Голосовой ввод недоступен: установите локальный движок whisper-cli".into();
+    }
+    let env_model = std::env::var("WHISPER_MODEL")
+        .ok()
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_file());
+    let home_model = std::env::var_os("HOME")
+        .map(|h| std::path::PathBuf::from(h).join(".local/share/whisper"))
+        .and_then(|dir| std::fs::read_dir(dir).ok())
+        .and_then(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| p.extension().and_then(|e| e.to_str()) == Some("bin"))
+        });
+    if env_model.or(home_model).is_some() {
+        "whisper-cli готов · используйте системную диктовку или текстовый ввод".into()
+    } else {
+        "Голосовой ввод: whisper-cli найден, но модель .bin не задана (~/.local/share/whisper)"
+            .into()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
+
+    #[test]
+    fn attachment_reader_truncates_and_rejects_binary() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin_path = dir.path().join("bin.dat");
+        std::fs::write(&bin_path, [0u8, 1, 2, 3]).unwrap();
+        assert!(read_text_attachment(&bin_path).is_err());
+
+        let txt_path = dir.path().join("log.txt");
+        std::fs::write(&txt_path, "a".repeat(7500)).unwrap();
+        let out = read_text_attachment(&txt_path).unwrap();
+        assert!(out.contains("обрезано до 6000 символов"));
+    }
 
     #[test]
     fn render_pages_without_services() {
@@ -713,6 +924,7 @@ mod tests {
             ]))
             .into(),
         );
+        live.set_tools_status("yt-dlp · FFmpeg готовы".into());
         app.show().unwrap();
         for (width, height) in [(960, 640), (1280, 720), (1920, 1080)] {
             app.window()
@@ -750,7 +962,7 @@ mod tests {
                 .dispatch_event(WindowEvent::PointerReleased { position, button });
         };
         // Click gain slider and mute button in the "Уровень сигнала" card (at 1280x720)
-        click(675., 396.);
+        click(685., 370.);
         click(635., 666.);
         assert!(
             matches!(
