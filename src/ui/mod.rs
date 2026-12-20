@@ -5,7 +5,7 @@ use crate::telemetry::{
     TelemetryControls, TelemetrySnapshot, format_gib, format_opt_mib, format_opt_percent,
     format_opt_temp, format_opt_watts, spawn_telemetry_loop,
 };
-use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 slint::include_modules!();
+mod live;
 
 thread_local! {
     static UI_PLOT_ANIMATOR: RefCell<Option<Rc<RefCell<PlotAnimator>>>> = const { RefCell::new(None) };
@@ -221,6 +222,8 @@ pub fn apply_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
 
 pub fn apply_ollama_status(app: &AppWindow, status: &OllamaStatus) {
     app.set_ollama_available(status.available);
+    app.global::<Live>().set_model_name(status.selected().unwrap_or_default().into());
+    app.global::<Live>().set_no_models(status.available && status.models.is_empty());
     app.set_ollama_status_text(status.short_label().into());
 
     let summary = if !status.available {
@@ -296,18 +299,10 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
         });
     }
 
-    {
-        let config = Arc::clone(&config);
-        let weak = app.as_weak();
-        app.on_select_profile(move |name: SharedString| {
-            if let Ok(mut cfg) = config.lock() {
-                cfg.active_profile = name.to_string();
-                let _ = cfg.save();
-            }
-            if let Some(window) = weak.upgrade() {
-                window.set_active_profile(name);
-            }
-        });
+    let smoke = std::env::var_os("NEXUS_SMOKE_EXIT_MS").is_some();
+    live::profiles(&app, config.clone(), AppConfig::save);
+    if !smoke {
+        live::connect(&app, &runtime_handle, ollama_notify.clone());
     }
 
     {
@@ -367,7 +362,7 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
     }
 
     // Spawn non-blocking Ollama loopback status poller
-    {
+    if !smoke {
         let weak = app.as_weak();
         spawn_ollama_poller(&runtime_handle, Arc::clone(&ollama_notify), move |status| {
             let _ = weak.upgrade_in_event_loop(move |window| {

@@ -1,0 +1,461 @@
+use super::*;
+use crate::{
+    actions::{self, Linux},
+    audio::{self, Change},
+    config::Profile,
+    intelligence::{self, Message, Request},
+    media,
+};
+use slint::Model;
+use tokio::{
+    runtime::Handle,
+    sync::{mpsc, watch},
+};
+
+fn display_profiles(app: &AppWindow, cfg: &AppConfig) {
+    let list = cfg
+        .profiles()
+        .into_iter()
+        .enumerate()
+        .map(|(i, p)| Preset {
+            name: p.name.into(),
+            description: p.description.into(),
+            audio: p.audio.into(),
+            quiet: p.quiet,
+            reduced: p.reduced,
+            focus: p.focus.into(),
+            custom: i >= 5,
+            icon: ["bolt", "layers", "shield", "monitor", "media"]
+                .get(i)
+                .copied()
+                .unwrap_or("layers")
+                .into(),
+        })
+        .collect::<Vec<_>>();
+    app.global::<Live>()
+        .set_profiles(Rc::new(VecModel::from(list)).into());
+    app.set_active_profile(cfg.active_profile.clone().into());
+    app.global::<Theme>().set_reduced_motion(cfg.reduced_motion);
+    if cfg.reduced_motion {
+        UI_PLOT_ANIMATOR.with(|slot| {
+            if let Some(anim) = slot.borrow().as_ref() {
+                PlotAnimator::snap_now(anim, app)
+            }
+        });
+    }
+}
+
+enum Edit {
+    Select(String),
+    Create(Profile),
+    Remove(String),
+}
+pub(super) fn profiles(
+    app: &AppWindow,
+    config: Arc<Mutex<AppConfig>>,
+    save: impl Fn(&AppConfig) -> std::io::Result<()> + Clone + 'static,
+) {
+    display_profiles(app, &config.lock().unwrap());
+    let weak = app.as_weak();
+    let edit = move |op: Edit| {
+        let Some(app) = weak.upgrade() else { return };
+        let live = app.global::<Live>();
+        let mut cfg = config.lock().unwrap();
+        let mut next = cfg.clone();
+        let result = match op {
+            Edit::Select(name) => next.select(&name),
+            Edit::Remove(name) => next.delete(&name),
+            Edit::Create(p) => next.add(p),
+        }
+        .and_then(|_| save(&next).map_err(|e| format!("Не удалось сохранить профиль: {e}")));
+        if let Err(e) = result {
+            live.set_profile_error(e.into());
+            return;
+        }
+        *cfg = next.clone();
+        drop(cfg);
+        live.set_profile_error("".into());
+        live.set_editing(false);
+        display_profiles(&app, &next);
+    };
+    let select = edit.clone();
+    app.on_select_profile(move |name| select(Edit::Select(name.into())));
+    let remove = edit.clone();
+    app.global::<Live>()
+        .on_remove(move |name| remove(Edit::Remove(name.into())));
+    app.global::<Live>().on_create(move |p| {
+        edit(Edit::Create(Profile {
+            name: p.name.into(),
+            description: p.description.into(),
+            audio: p.audio.into(),
+            focus: p.focus.into(),
+            quiet: p.quiet,
+            reduced: p.reduced,
+        }))
+    });
+}
+
+fn channel(c: audio::Channel) -> Channel {
+    let (volume, muted) = c.level.unwrap_or((-1, false));
+    let (ids, names): (Vec<_>, Vec<_>) = c
+        .devices
+        .into_iter()
+        .map(|(id, name)| (id as i32, name.into()))
+        .unzip();
+    Channel {
+        ids: Rc::new(VecModel::from(ids)).into(),
+        devices: Rc::new(VecModel::from(names)).into(),
+        index: c.selected.map_or(-1, |n| n as i32),
+        volume,
+        muted,
+    }
+}
+
+enum Control {
+    Audio(bool, Change),
+    Player(String, i32),
+}
+
+// One serialized worker. Periodic reads only run for the visible page.
+async fn controls(
+    weak: slint::Weak<AppWindow>,
+    mut pages: watch::Receiver<i32>,
+    mut rx: mpsc::Receiver<Control>,
+) {
+    loop {
+        let page = *pages.borrow();
+        let mut error = None;
+        tokio::select! {
+            res=pages.changed()=>{if res.is_err(){break}},
+            cmd=rx.recv()=>match cmd{
+                None=>break,
+                Some(Control::Audio(mic,action))=>error=audio::change(&Linux,mic,action).await.err(),
+                Some(Control::Player(id,verb))=>error=media::control(&Linux,&id,verb).await.err(),
+            },
+            _=tokio::time::sleep(Duration::from_secs(2)), if matches!(page,2|4)=>{}
+        }
+        let current = *pages.borrow_and_update();
+        refresh(&weak, current, error).await;
+    }
+}
+
+async fn refresh(weak: &slint::Weak<AppWindow>, page: i32, error: Option<String>) {
+    if page == 2 {
+        let result = audio::read(&Linux).await;
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            if app.get_active_page() != 2 {
+                return;
+            }
+            let live = app.global::<Live>();
+            let mut state = String::new();
+            let [out, mic] = result.unwrap_or_else(|e| {
+                state = e;
+                Default::default()
+            });
+            if state.is_empty() && (out.level.is_none() || mic.level.is_none()) {
+                state = "Для части каналов громкость недоступна".into()
+            }
+            live.set_output(channel(out));
+            live.set_input(channel(mic));
+            live.set_audio_state(error.unwrap_or(state).into());
+        });
+    } else if page == 4 {
+        let result = media::read(&Linux).await;
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            if app.get_active_page() != 4 {
+                return;
+            }
+            let live = app.global::<Live>();
+            let mut state = String::new();
+            let t = result.unwrap_or_else(|e| {
+                state = e;
+                None
+            });
+            live.set_instance(t.as_ref().map_or("", |v| &v.player).into());
+            live.set_player(t.as_ref().map_or("", |v| &v.name).into());
+            live.set_playback(t.as_ref().map_or("", |v| &v.status).into());
+            live.set_title(t.as_ref().map_or("", |v| &v.title).into());
+            live.set_artist(t.as_ref().map_or("", |v| &v.artist).into());
+            live.set_media_state(error.unwrap_or(state).into());
+        });
+    }
+}
+
+pub(super) fn connect(app: &AppWindow, rt: &Handle, notify: Arc<Notify>) {
+    let live = app.global::<Live>();
+    let (tx, rx) = mpsc::channel(12);
+    let (pages, current) = watch::channel(0);
+    live.on_page(move |page| {
+        pages.send_replace(page);
+    });
+    rt.spawn(controls(app.as_weak(), current, rx));
+    let weak = app.as_weak();
+    let player_tx = tx.clone();
+    live.on_media(move |id| {
+        if let Some(app) = weak.upgrade() {
+            let live = app.global::<Live>();
+            if player_tx
+                .try_send(Control::Player(live.get_instance().into(), id))
+                .is_err()
+            {
+                live.set_media_state("Плеер занят".into())
+            }
+        }
+    });
+    let weak = app.as_weak();
+    live.on_audio(move |mic, kind, value| {
+        if let Some(app) = weak.upgrade() {
+            let live = app.global::<Live>();
+            let action = match kind {
+                0 => Change::Volume(value),
+                1 => Change::Mute,
+                _ => {
+                    let c = if mic {
+                        live.get_input()
+                    } else {
+                        live.get_output()
+                    };
+                    let i = value as usize;
+                    let (Some(id), Some(name)) = (c.ids.row_data(i), c.devices.row_data(i)) else {
+                        return;
+                    };
+                    Change::Default(id as u32, name.into())
+                }
+            };
+            if tx.try_send(Control::Audio(mic, action)).is_err() {
+                live.set_audio_state("Аудиосервис занят".into())
+            }
+        }
+    });
+    let weak = app.as_weak();
+    let runtime = rt.clone();
+    live.on_action(move |id| {
+        let Some(app) = weak.upgrade() else { return };
+        let live = app.global::<Live>();
+        if live.get_action_busy() {
+            return;
+        }
+        live.set_action_busy(true);
+        live.set_action_state("Выполняется…".into());
+        let weak = weak.clone();
+        runtime.spawn(async move {
+            let text = actions::execute(&Linux, id).await.unwrap_or_else(|e| e);
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                app.global::<Live>().set_action_busy(false);
+                app.global::<Live>().set_action_state(text.into());
+            });
+        });
+    });
+    chat(app, rt.clone(), notify);
+}
+
+fn chat(app: &AppWindow, rt: Handle, notify: Arc<Notify>) {
+    let weak = app.as_weak();
+    let history = Arc::new(Mutex::new(Vec::<Message>::new()));
+    let start = move |prompt: Option<String>| {
+        let Some(app) = weak.upgrade() else { return };
+        let live = app.global::<Live>();
+        if live.get_busy() {
+            return;
+        }
+        let pull = prompt.is_none();
+        let request = if let Some(content) = prompt {
+            let model = live.get_model_name();
+            if model.is_empty() || content.trim().is_empty() {
+                return;
+            }
+            let mut entries = live.get_messages().iter().collect::<Vec<_>>();
+            entries.push(Entry {
+                user: true,
+                body: content.clone().into(),
+            });
+            entries.push(Entry::default());
+            live.set_messages(Rc::new(VecModel::from(entries)).into());
+            let mut messages = history.lock().unwrap().clone();
+            messages.push(Message {
+                role: "user".into(),
+                content,
+            });
+            Request::Chat(model.into(), messages)
+        } else if live.get_no_models() {
+            Request::Pull
+        } else {
+            return;
+        };
+        live.set_busy(true);
+        live.set_chat_state(
+            if pull {
+                "Загрузка Qwen…"
+            } else {
+                "NEXUS отвечает…"
+            }
+            .into(),
+        );
+        let weak = weak.clone();
+        let notify = notify.clone();
+        let history = history.clone();
+        rt.spawn(async move {
+            let mut answer = String::new();
+            let mut context = match &request {
+                Request::Chat(_, messages) => messages.clone(),
+                _ => vec![],
+            };
+            let mut result = intelligence::stream(request, |token| {
+                if !pull {
+                    answer.push_str(&token)
+                }
+                let _ = weak.upgrade_in_event_loop(move |app| {
+                    let live = app.global::<Live>();
+                    if pull {
+                        live.set_chat_state(token.into());
+                        return;
+                    }
+                    let messages = live.get_messages();
+                    let i = messages.row_count() - 1;
+                    if let Some(mut entry) = messages.row_data(i) {
+                        entry.body.push_str(&token);
+                        messages.set_row_data(i, entry);
+                    }
+                });
+            })
+            .await;
+            if result.is_ok() && !pull {
+                if answer.is_empty() {
+                    result = Err("Модель вернула пустой ответ".into())
+                } else {
+                    context.push(Message {
+                        role: "assistant".into(),
+                        content: answer,
+                    });
+                    context.drain(..context.len().saturating_sub(20));
+                    *history.lock().unwrap() = context;
+                }
+            }
+            notify.notify_one();
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                let live = app.global::<Live>();
+                live.set_busy(false);
+                if let Err(reason) = result {
+                    live.set_chat_state(reason.into());
+                    if !pull {
+                        let messages = live.get_messages();
+                        let i = messages.row_count() - 1;
+                        if let Some(mut entry) = messages.row_data(i) {
+                            entry.body.push_str(" [Ответ прерван]");
+                            messages.set_row_data(i, entry);
+                        }
+                    }
+                } else {
+                    live.set_chat_state(if pull { "Qwen загружена" } else { "" }.into());
+                }
+            });
+        });
+    };
+    let send = start.clone();
+    app.global::<Live>().on_send(move |s| send(Some(s.into())));
+    app.global::<Live>().on_pull(move || start(None));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
+
+    #[test]
+    fn render_pages_without_services() {
+        slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
+            mock_time: true,
+            threading: false,
+            renderer_name: Some("software".into()),
+        })))
+        .unwrap();
+        let app = AppWindow::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nexus-rs/settings.json");
+        let target = path.clone();
+        profiles(
+            &app,
+            Arc::new(Mutex::new(AppConfig::default())),
+            move |cfg| cfg.save_to(&target),
+        );
+        app.invoke_select_profile("Игровой".into());
+        assert_eq!(AppConfig::load_from(&path).active_profile, "Игровой");
+        app.global::<Live>().invoke_create(Preset {
+            name: "Тест".into(),
+            ..Default::default()
+        });
+        assert_eq!(app.get_active_profile(), "Тест");
+        assert_eq!(AppConfig::load_from(&path).custom_profiles.len(), 1);
+        app.global::<Live>().invoke_remove("Тест".into());
+        assert_eq!(AppConfig::load_from(&path), AppConfig::default());
+        assert_eq!(app.get_active_profile(), "Рабочий");
+        app.global::<Theme>().set_reduced_motion(true);
+        let live = app.global::<Live>();
+        assert_eq!(live.get_input().volume, -1);
+        assert_eq!(live.get_output().volume, -1);
+        live.set_output(channel(audio::Channel {
+            devices: vec![(12, "Тестовый выход".into())],
+            selected: Some(0),
+            level: Some((64, false)),
+        }));
+        live.set_messages(
+            Rc::new(VecModel::from(vec![
+                Entry {
+                    user: true,
+                    body: "Как сменить профиль?".into(),
+                },
+                Entry {
+                    user: false,
+                    body: "Откройте раздел «Профили» и выберите подходящий режим. "
+                        .repeat(5)
+                        .into(),
+                },
+            ]))
+            .into(),
+        );
+        app.show().unwrap();
+        for (width, height) in [(960, 640), (1920, 1080)] {
+            app.window()
+                .set_size(slint::PhysicalSize::new(width, height));
+            let mut prev = None;
+            for page in [0, 2, 4, 7, 6, 6] {
+                let live = app.global::<Live>();
+                live.set_editing(page == 6 && app.get_active_page() == 6);
+                app.set_active_page(page);
+                let frame = app.window().take_snapshot().unwrap();
+                assert_eq!((frame.width(), frame.height()), (width, height));
+                assert_ne!(prev.as_deref(), Some(frame.as_bytes()));
+                prev = Some(frame.as_bytes().to_vec());
+            }
+        }
+        // Drive real pointer events with a recorder in place of PipeWire.
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let captured = calls.clone();
+        live.on_audio(move |mic, kind, value| captured.borrow_mut().push((mic, kind, value)));
+        app.window().set_size(slint::PhysicalSize::new(960, 640));
+        app.set_active_page(2);
+        app.window().take_snapshot().unwrap();
+        let click = |x, y| {
+            let position = slint::LogicalPosition::new(x, y);
+            let button = PointerEventButton::Left;
+            app.window()
+                .dispatch_event(WindowEvent::PointerMoved { position });
+            app.window()
+                .dispatch_event(WindowEvent::PointerPressed { position, button });
+            app.window()
+                .dispatch_event(WindowEvent::PointerReleased { position, button });
+        };
+        click(410., 178.);
+        click(840., 178.);
+        click(840., 356.);
+        assert!(
+            matches!(
+                calls.borrow().as_slice(),
+                [(false, 0, 26..=35), (false, 1, 0)]
+            ),
+            "{calls:?}"
+        );
+        app.hide().unwrap();
+    }
+}

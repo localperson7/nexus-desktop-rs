@@ -1,175 +1,72 @@
+import { LineEdit } from "std-widgets.slint";
+import { Live } from "../live.slint";
+import { StatusBadge } from "../components/status_badge.slint";
 import { Theme } from "../theme.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
-import { NexusCoreOrb } from "../components/nexus_core_orb.slint";
-import { Fold } from "../components/fold.slint";
-import { SectionHeader } from "../components/section_header.slint";
 import { NexusButton } from "../components/nexus_button.slint";
-import { StatusBadge } from "../components/status_badge.slint";
+import { SectionHeader } from "../components/section_header.slint";
 
-export component IntelligencePage inherits Flickable {
-    in property <bool> ollama-available: false;
-    in property <string> ollama-status-text: "Ollama офлайн";
-    in property <string> ollama-models-summary: "Нет обнаруженных моделей";
+export component IntelligencePage inherits VerticalLayout {
+    in property <bool> ollama-available;
+    in property <string> ollama-status-text;
+    in property <string> ollama-models-summary;
     callback refresh-ollama();
-
-    property <bool> preview-pulling: false;
-    property <bool> byok-details-open: false;
-
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
-
-    body := VerticalLayout {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
-        spacing: 16px;
-
-        MotionSurface {
-            HorizontalLayout {
-                spacing: 12px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 4px;
-                    Text { text: "Локальный сервер Ollama (127.0.0.1:11434)"; color: Theme.text-primary; font-size: 15px; font-weight: 600; }
-                    Text { text: root.ollama-models-summary; color: Theme.text-secondary; font-size: 12px; overflow: elide; }
-                }
-                StatusBadge {
-                    text: root.ollama-status-text;
-                    symbol: "chat";
-                    live: root.ollama-available;
-                    y: (parent.height - self.height) / 2;
-                }
-                NexusButton {
-                    text: "Проверить";
-                    outline: true;
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.refresh-ollama(); }
-                }
-            }
+    property <bool> ready: root.ollama-available && Live.model-name != "" && !Live.busy;
+    function submit() {
+        if (root.ready && edit.text != "") {
+            Live.send(edit.text);
+            edit.text = "";
         }
-
+    }
+    MotionSurface {
         HorizontalLayout {
-            spacing: 16px;
-            vertical-stretch: 1;
-
-            // Local Qwen onboarding preview card with 1:1 NexusCoreOrb
-            MotionSurface {
-                horizontal-stretch: 1;
-                vertical-stretch: 1;
-
-                SectionHeader { title: "Локально · Qwen"; symbol: "download"; right-text: "Предпросмотр"; }
-
-                HorizontalLayout {
-                    spacing: 18px;
-                    vertical-stretch: 1;
-
-                    NexusCoreOrb {
-                        width: 140px;
-                        height: 140px;
-                        progress: root.preview-pulling ? 0.64 : 0.0;
-                        active: root.preview-pulling;
-                        preview: true;
-                        center-label: "QWEN";
-                        sub-label: "7B";
-                        y: (parent.height - self.height) / 2;
-                    }
-
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 10px;
-                        alignment: center;
-
-                        Text {
-                            text: "qwen2.5:7b / qwen2.5-coder:7b  (~4.7 ГБ)";
-                            color: Theme.text-primary;
-                            font-size: 14px;
-                            font-weight: 600;
-                        }
-                        Text {
-                            text: root.preview-pulling
-                                ? "Демо-состояние интерфейса загрузки (без сетевого трафика). Скорость — · Осталось —"
-                                : "Установка локальной модели Qwen в один клик без терминала. Сейчас активна честная проверка статуса Ollama.";
-                            color: Theme.text-secondary;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
-                        HorizontalLayout {
-                            spacing: 10px;
-                            NexusButton {
-                                text: root.preview-pulling ? "Отмена" : "Превью загрузки";
-                                primary: !root.preview-pulling;
-                                outline: root.preview-pulling;
-                                clicked => { root.preview-pulling = !root.preview-pulling; }
-                            }
-                        }
-                    }
-                }
+            spacing: 10px;
+            SectionHeader { title: "Локальный чат"; symbol: "chat"; horizontal-stretch: 1; }
+            if Live.model-name != "": StatusBadge {
+                text: Live.model-name; live: root.ollama-available;
+                max-width: 216px; y: 3px;
             }
-
-            // BYOK preview shell with smooth Fold
-            MotionSurface {
-                horizontal-stretch: 1;
-                vertical-stretch: 1;
-
-                SectionHeader { title: "Свой ключ · BYOK"; symbol: "key"; right-text: "Предпросмотр"; }
-
-                VerticalLayout {
-                    spacing: 12px;
-                    vertical-stretch: 1;
-
-                    Text {
-                        text: "Подключение OpenAI, Gemini, Anthropic, OpenRouter или Custom OpenAI-совместимого URL с хранением секретов через системный keyring (Secret Service / KWallet) без записи в plain-text конфиги.";
-                        color: Theme.text-secondary;
-                        font-size: 13px;
-                        wrap: word-wrap;
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        NexusButton {
-                            text: root.byok-details-open ? "Скрыть детали хранения" : "Детали безопасности";
-                            outline: true;
-                            clicked => { root.byok-details-open = !root.byok-details-open; }
-                        }
-                    }
-
-                    Fold {
-                        expanded: root.byok-details-open;
-
+            if Live.no-models: NexusButton { text: "Скачать Qwen"; primary: true; enabled: !Live.busy; clicked => { Live.pull(); } }
+            NexusButton { text: "Обновить"; clicked => { root.refresh-ollama(); } }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            Flickable {
+                width: 100%; height: 100%;
+                content-width: self.width;
+                content-height: max(self.height, thread.preferred-height);
+                content-y: self.height - self.content-height;
+                thread := VerticalLayout {
+                    y: 0px;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    spacing: 8px;
+                    for msg in Live.messages: HorizontalLayout {
+                        Rectangle { width: msg.user ? 68px : 0px; }
                         Rectangle {
-                            border-radius: Theme.radius-sm;
-                            background: Theme.bg;
-                            border-width: 1px;
-                            border-color: Theme.border;
+                            border-radius: Theme.radius-md;
+                            background: msg.user ? Theme.accent-muted : Theme.surface-elevated;
                             VerticalLayout {
                                 padding: 12px;
-                                spacing: 4px;
-                                Text {
-                                    text: "Сырые API-ключи никогда не записываются в settings.json или nexus.ini.";
-                                    color: Theme.text-primary;
-                                    font-size: 12px;
-                                    wrap: word-wrap;
-                                }
-                                Text {
-                                    text: "Целевой бэкенд: системный keyring (Secret Service / KWallet).";
-                                    color: Theme.text-tertiary;
-                                    font-size: 11px;
-                                    wrap: word-wrap;
-                                }
+                                Text { text: msg.body == "" ? "…" : msg.body; color: Theme.text-primary; wrap: word-wrap; font-size: 15px; }
                             }
                         }
-                    }
-
-                    Rectangle { vertical-stretch: 1; background: transparent; }
-
-                    HorizontalLayout {
-                        alignment: end;
-                        NexusButton {
-                            text: "Проверить и подключить";
-                            enabled: false;
-                        }
+                        Rectangle { width: msg.user ? 0px : 68px; }
                     }
                 }
             }
+            if Live.messages.length == 0: Text {
+                width: parent.width; height: parent.height;
+                horizontal-alignment: center; vertical-alignment: center;
+                color: Theme.text-secondary; wrap: word-wrap;
+                text: root.ready ? "Задайте вопрос локальной модели" : root.ollama-models-summary;
+            }
+        }
+        Text { text: Live.chat-state == "" ? root.ollama-status-text : Live.chat-state; color: Live.busy ? Theme.accent : Theme.text-secondary; overflow: elide; }
+        HorizontalLayout {
+            spacing: 10px;
+            edit := LineEdit { horizontal-stretch: 1; placeholder-text: "Сообщение"; accepted => { root.submit(); } }
+            NexusButton { text: "Отправить"; primary: true; enabled: root.ready && edit.text != ""; clicked => { root.submit(); } }
         }
     }
 }

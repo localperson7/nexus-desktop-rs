@@ -1,106 +1,94 @@
+import { LineEdit, ComboBox } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
+import { Live, Preset } from "../live.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
-import { SectionHeader } from "../components/section_header.slint";
+import { LineIcon } from "../components/line_icon.slint";
+import { StatusLed } from "../components/status_badge.slint";
 import { NexusButton } from "../components/nexus_button.slint";
+import { NexusSwitch } from "../components/nexus_switch.slint";
 
-export component ProfilesPage inherits Flickable {
-    in property <string> active-profile: "Сбалансированный";
+component Tag inherits Rectangle {
+    in property <string> label;
+    height: 24px;
+    border-radius: 7px;
+    background: Theme.surface-elevated;
+    HorizontalLayout {
+        padding-left: 7px; padding-right: 7px;
+        Text { text: root.label; font-size: 11px; color: Theme.text-secondary; vertical-alignment: center; overflow: elide; }
+    }
+}
+
+export component ProfilesPage inherits VerticalLayout {
+    in property <string> active-profile;
     callback select-profile(string);
-
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
-
-    body := VerticalLayout {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
-        spacing: 16px;
-
+    property <string> deleting;
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 12px;
         Text {
-            text: "Выбор профиля обновляет состояние NEXUS и сохраняется в изолированном профиле XDG. Системное переключение питания и PipeWire будет подключено в Milestone R-02.";
-            color: Theme.text-secondary;
-            font-size: 13px;
-            wrap: word-wrap;
+            horizontal-stretch: 1; color: Theme.text-secondary; font-size: 12px;
+            text: "Профиль меняет анимации NEXUS. Звук и уведомления — подсказки.";
+            wrap: word-wrap; vertical-alignment: center;
         }
-
+        NexusButton {
+            text: Live.editing ? "Отмена" : "+ Создать профиль"; primary: !Live.editing;
+            clicked => { Live.editing = !Live.editing; Live.profile-error = ""; root.deleting = ""; }
+        }
+    }
+    if Live.profile-error != "": Text { text: Live.profile-error; color: Theme.warning; wrap: word-wrap; }
+    if Live.editing: MotionSurface {
+        height: 156px; inner-padding: 14px; content-spacing: 10px;
         HorizontalLayout {
-            spacing: 16px;
-            vertical-stretch: 1;
-
-            MotionSurface {
-                horizontal-stretch: 1;
-                active: root.active-profile == "Сбалансированный";
-                SectionHeader { title: "Сбалансированный"; right-text: root.active-profile == "Сбалансированный" ? "Активен" : ""; }
-                Text {
-                    text: "Универсальный профиль для повседневной работы в Hyprland с умеренным опросом телеметрии.";
-                    color: Theme.text-secondary;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                    vertical-stretch: 1;
-                }
-                NexusButton {
-                    text: root.active-profile == "Сбалансированный" ? "Выбран" : "Активировать";
-                    primary: root.active-profile == "Сбалансированный";
-                    clicked => { root.select-profile("Сбалансированный"); }
-                }
-            }
-
-            MotionSurface {
-                horizontal-stretch: 1;
-                active: root.active-profile == "Игровой режим";
-                SectionHeader { title: "Игровой режим"; right-text: root.active-profile == "Игровой режим" ? "Активен" : ""; }
-                Text {
-                    text: "Приоритет максимальной производительности CPU/GPU, минимальные задержки и контроль температур.";
-                    color: Theme.text-secondary;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                    vertical-stretch: 1;
-                }
-                NexusButton {
-                    text: root.active-profile == "Игровой режим" ? "Выбран" : "Активировать";
-                    primary: root.active-profile == "Игровой режим";
-                    clicked => { root.select-profile("Игровой режим"); }
-                }
+            spacing: 8px;
+            name := LineEdit { placeholder-text: "Имя профиля"; }
+            desc := LineEdit { placeholder-text: "Короткое описание"; horizontal-stretch: 2; }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            audio := ComboBox { model: ["Система", "Игра", "Тихий", "Наушники", "Студия"]; current-index: 0; }
+            focus := ComboBox { model: ["Работа", "Игра", "Код", "Отдых", "Эфир"]; current-index: 0; }
+            Tag { label: "Не беспокоить"; }
+            quiet := NexusSwitch { y: (parent.height - self.height) / 2; }
+            Tag { label: "Без анимаций"; }
+            reduced := NexusSwitch { y: (parent.height - self.height) / 2; }
+        }
+        HorizontalLayout {
+            alignment: end;
+            NexusButton { text: "Сохранить и выбрать"; primary: true; enabled: name.text != "";
+                clicked => { Live.create({name: name.text, description: desc.text, audio: audio.current-value, quiet: quiet.checked, reduced: reduced.checked, focus: focus.current-value, icon: "layers", custom: true}); }
             }
         }
-
-        HorizontalLayout {
-            spacing: 16px;
-            vertical-stretch: 1;
-
-            MotionSurface {
-                horizontal-stretch: 1;
-                active: root.active-profile == "Работа и код";
-                SectionHeader { title: "Работа и код"; right-text: root.active-profile == "Работа и код" ? "Активен" : ""; }
-                Text {
-                    text: "Фокус на стабильности сборок, локальной LLM (Ollama / Qwen) и мониторинге памяти.";
-                    color: Theme.text-secondary;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                    vertical-stretch: 1;
-                }
-                NexusButton {
-                    text: root.active-profile == "Работа и код" ? "Выбран" : "Активировать";
-                    primary: root.active-profile == "Работа и код";
-                    clicked => { root.select-profile("Работа и код"); }
+    }
+    grid := Flickable {
+        vertical-stretch: 1;
+        property <int> cols: self.width >= 1440px ? 4 : self.width >= 1080px ? 3 : 2;
+        content-width: self.width;
+        content-height: max(self.height, ceil(Live.profiles.length / self.cols) * 144px);
+        for p[i] in Live.profiles: MotionSurface {
+            width: (grid.width - (grid.cols - 1) * 12px) / grid.cols;
+            height: 132px;
+            x: mod(i, grid.cols) * (self.width + 12px);
+            y: floor(i / grid.cols) * 144px + 2px;
+            active: root.active-profile == p.name;
+            interactive: true;
+            inner-padding: 14px; content-spacing: 8px;
+            clicked => { root.deleting = ""; root.select-profile(p.name); }
+            HorizontalLayout {
+                spacing: 9px; height: 32px;
+                LineIcon { symbol: p.icon; ink: p.name == root.active-profile ? Theme.accent : Theme.text-secondary; y: 7px; }
+                Text { text: p.name; horizontal-stretch: 1; font-size: 16px; font-weight: 600; color: Theme.text-primary; vertical-alignment: center; overflow: elide; }
+                if p.name == root.active-profile: StatusLed { live: true; y: 10px; }
+                if p.custom: NexusButton { text: root.deleting == p.name ? "Удалить?" : "Удалить";
+                    clicked => { if root.deleting == p.name { Live.remove(p.name); root.deleting = ""; } else { root.deleting = p.name; } }
                 }
             }
-
-            MotionSurface {
-                horizontal-stretch: 1;
-                active: root.active-profile == "Ночной режим";
-                SectionHeader { title: "Ночной режим"; right-text: root.active-profile == "Ночной режим" ? "Активен" : ""; }
-                Text {
-                    text: "Сниженная фоновая активность, приглушённая динамика интерфейса и тихое охлаждение.";
-                    color: Theme.text-secondary;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                    vertical-stretch: 1;
-                }
-                NexusButton {
-                    text: root.active-profile == "Ночной режим" ? "Выбран" : "Активировать";
-                    primary: root.active-profile == "Ночной режим";
-                    clicked => { root.select-profile("Ночной режим"); }
-                }
+            Text { text: p.description; font-size: 13px; color: Theme.text-secondary; overflow: elide; }
+            HorizontalLayout {
+                alignment: start; spacing: 5px;
+                Tag { label: p.audio; }
+                Tag { label: p.quiet ? "Тишина" : "Оповещения"; }
+                Tag { label: p.reduced ? "Статика" : "Анимации"; }
+                Tag { label: p.focus; }
             }
         }
     }

@@ -1,20 +1,5 @@
 import { PreviewShell } from "../components/preview_shell.slint";
 
-export component AudioPreviewPage inherits Flickable {
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
-
-    body := PreviewShell {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
-        notice: "Предпросмотр интерфейса: прямое управление PipeWire / PulseAudio будет подключено в следующем этапе. Физические аудиоустройства не затрагиваются.";
-        primary-title: "Вывод и микшер";
-        primary-detail: "Мастер-громкость, баланс каналов, выбор активного sink-устройства и независимые фейдеры приложений PipeWire.";
-        secondary-title: "VU-метр и микрофон";
-        secondary-detail: "Аппаратная шкала уровней L/R в реальном времени (dBFS) и быстрое управление входом микрофона.";
-    }
-}
-
 export component ConverterPreviewPage inherits Flickable {
     content-width: self.width;
     content-height: max(self.height, body.preferred-height);
@@ -27,21 +12,6 @@ export component ConverterPreviewPage inherits Flickable {
         primary-detail: "Поддержка изображений (PNG, WEBP), видео (MP4 / NVENC), аудио (FLAC) и 3D-моделей (STL / 3MF).";
         secondary-title: "Очередь задач";
         secondary-detail: "Нет файлов в очереди. Асинхронный пул задач будет добавлен на этапе медиа-конвейера.";
-    }
-}
-
-export component MediaPreviewPage inherits Flickable {
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
-
-    body := PreviewShell {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
-        notice: "Предпросмотр интерфейса: загрузка медиафайлов и извлечение аудио отключены; ссылки никуда не отправляются.";
-        primary-title: "Источник и качество";
-        primary-detail: "Выбор разрешения (Авто / 1080p / 1440p / 4K) и режим извлечения только аудио (FLAC / MP3 / AAC).";
-        secondary-title: "История и очередь";
-        secondary-detail: "Нет активных или завершённых загрузок.";
     }
 }
 

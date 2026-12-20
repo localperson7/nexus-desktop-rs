@@ -1,3 +1,4 @@
+import { Live } from "../live.slint";
 import { Theme } from "../theme.slint";
 import { ProcessRow } from "../types.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
@@ -43,6 +44,21 @@ export component HomePage inherits Flickable {
         width: root.width;
         height: max(root.height, self.preferred-height);
         spacing: 16px;
+
+        MotionSurface {
+            height: 146px;
+            SectionHeader { title: "Быстрые действия"; symbol: "bolt"; right-text: Live.action-state; }
+            HorizontalLayout { spacing: 8px;
+                NexusButton { text: "Скриншот области"; enabled: !Live.action-busy; clicked => { Live.action(0); } }
+                NexusButton { text: "Микрофон вкл/выкл"; enabled: !Live.action-busy; clicked => { Live.action(1); } }
+                NexusButton { text: "Звук вкл/выкл"; enabled: !Live.action-busy; clicked => { Live.action(2); } }
+            }
+            HorizontalLayout { spacing: 8px;
+                NexusButton { text: "Открыть Загрузки"; enabled: !Live.action-busy; clicked => { Live.action(3); } }
+                NexusButton { text: "Блокировка экрана"; enabled: !Live.action-busy; clicked => { Live.action(4); } }
+                NexusButton { text: "Открыть терминал"; enabled: !Live.action-busy; clicked => { Live.action(5); } }
+            }
+        }
 
         // Top row: 4 circular gauges + Live Load Plot
         HorizontalLayout {

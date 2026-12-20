@@ -1,3 +1,6 @@
+import { Live, Preset, Channel, Entry } from "live.slint";
+import { AudioPage } from "pages/audio_page.slint";
+import { MediaPage } from "pages/media_page.slint";
 import { Theme } from "theme.slint";
 import { CoreReading, StorageItem, ProcessRow } from "types.slint";
 import { LineIcon } from "components/line_icon.slint";
@@ -10,13 +13,11 @@ import { ProfilesPage } from "pages/profiles_page.slint";
 import { IntelligencePage } from "pages/intelligence_page.slint";
 import { SettingsPage } from "pages/settings_page.slint";
 import {
-    AudioPreviewPage,
     ConverterPreviewPage,
-    MediaPreviewPage,
     AutomationsPreviewPage,
 } from "pages/preview_pages.slint";
 
-export { Theme, CoreReading, StorageItem, ProcessRow }
+export { Live, Preset, Channel, Entry, Theme, CoreReading, StorageItem, ProcessRow }
 
 export component AppWindow inherits Window {
     title: "NEXUS Desktop";
@@ -28,7 +29,7 @@ export component AppWindow inherits Window {
 
     // Navigation & global chrome state
     in-out property <int> active-page: 0;
-    in-out property <string> active-profile: "Сбалансированный";
+    in-out property <string> active-profile: "Рабочий";
     in-out property <int> refresh-interval-ms: 1000;
     in property <string> config-path: "—";
     in property <string> app-version: "0.1.0";
@@ -74,6 +75,7 @@ export component AppWindow inherits Window {
     callback toggle-monitoring();
     callback force-refresh();
     callback refresh-ollama();
+    changed active-page => { Live.page(root.active-page); }
     callback select-profile(string);
     callback set-reduced-motion(bool);
     callback set-refresh-interval(int);
@@ -100,7 +102,9 @@ export component AppWindow inherits Window {
         if (idx == 0 || idx == 1) {
             return root.monitoring-active ? "Мониторинг" : "Пауза";
         }
-        if (idx == 2 || idx == 3 || idx == 4 || idx == 5) {
+        if (idx == 2) { return Live.output.volume >= 0 || Live.input.volume >= 0 ? "PipeWire" : "Нет данных"; }
+        if (idx == 4) { return Live.player == "" ? "Нет плеера" : Live.playback; }
+        if (idx == 3 || idx == 5) {
             return "Предпросмотр";
         }
         if (idx == 6) {
@@ -114,7 +118,9 @@ export component AppWindow inherits Window {
 
     pure function header-status-symbol(idx: int) -> string {
         if (idx == 0 || idx == 1) { return "monitor"; }
-        if (idx == 2 || idx == 3 || idx == 4 || idx == 5) { return "preview"; }
+        if (idx == 2) { return "sound"; }
+        if (idx == 4) { return "media"; }
+        if (idx == 3 || idx == 5) { return "preview"; }
         if (idx == 6) { return "layers"; }
         if (idx == 7) { return "chat"; }
         return "settings";
@@ -122,6 +128,8 @@ export component AppWindow inherits Window {
 
     pure function header-status-live(idx: int) -> bool {
         if (idx == 0 || idx == 1) { return root.monitoring-active; }
+        if (idx == 2) { return Live.output.volume >= 0 || Live.input.volume >= 0; }
+        if (idx == 4) { return Live.player != ""; }
         if (idx == 6) { return true; }
         if (idx == 7) { return root.ollama-available; }
         return false;
@@ -338,7 +346,7 @@ export component AppWindow inherits Window {
 
                     PageFrame {
                         selected: root.active-page == 2;
-                        AudioPreviewPage { width: parent.width; height: parent.height; }
+                        AudioPage { width: parent.width; height: parent.height; }
                     }
 
                     PageFrame {
@@ -348,7 +356,7 @@ export component AppWindow inherits Window {
 
                     PageFrame {
                         selected: root.active-page == 4;
-                        MediaPreviewPage { width: parent.width; height: parent.height; }
+                        MediaPage { width: parent.width; height: parent.height; }
                     }
 
                     PageFrame {
@@ -422,7 +430,7 @@ export component AppWindow inherits Window {
                     }
 
                     Text {
-                        text: root.active-profile;
+                        text: "Профиль: " + root.active-profile;
                         color: Theme.text-secondary;
                         font-size: 12px;
                         vertical-alignment: center;

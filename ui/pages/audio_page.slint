@@ -1,0 +1,72 @@
+import { ComboBox, Slider } from "std-widgets.slint";
+import { Live, Channel } from "../live.slint";
+import { Theme } from "../theme.slint";
+import { MotionSurface } from "../components/motion_surface.slint";
+import { SectionHeader } from "../components/section_header.slint";
+import { NexusButton } from "../components/nexus_button.slint";
+
+component Strip inherits MotionSurface {
+    in property <Channel> channel;
+    in property <bool> mic;
+    height: 162px;
+    property <bool> adjusting;
+    changed channel => {
+        if (!root.adjusting) { fader.value = min(100,max(0,root.channel.volume)); }
+        devices.current-index = root.channel.index;
+    }
+    SectionHeader { symbol: "sound"; title: root.mic ? "Микрофон" : "Воспроизведение"; right-text: root.channel.volume < 0 ? "—" : (root.adjusting ? round(fader.value) : root.channel.volume) + "%"; }
+    devices := ComboBox {
+        height: 36px;
+        enabled: root.channel.devices.length > 0;
+        model: root.channel.devices;
+        current-index: root.channel.index;
+        selected(_) => { Live.audio(root.mic, 2, self.current-index); }
+    }
+    HorizontalLayout {
+        spacing: 16px;
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 34px;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: fader.has-focus ? Theme.border-accent-soft : transparent;
+            rail := Rectangle {
+                x: 10px; y: 15px; height: 4px; width: parent.width - 20px;
+                background: Theme.surface-hover; border-radius: 2px;
+                if fader.enabled: Rectangle {
+                    x: 0px; height: 4px;
+                    width: rail.width * fader.value / 100;
+                    background: root.channel.muted ? Theme.slate-led : Theme.accent;
+                    border-radius: 2px;
+                    animate width { duration: root.adjusting ? 0ms : Theme.anim-fast; easing: cubic-bezier(0.33,1,0.68,1); }
+                    Rectangle {
+                        width: 14px; height: 14px; border-radius: 7px;
+                        y: -5px; x: parent.width - 7px;
+                        background: Theme.text-primary;
+                        border-width: 3px; border-color: parent.background;
+                    }
+                }
+            }
+            fader := Slider {
+                width: 100%; height: 100%; opacity: 0;
+                maximum: 100; step: 1;
+                enabled: root.channel.volume >= 0;
+                changed(_) => { root.adjusting = true; }
+                released(v) => { root.adjusting = false; Live.audio(root.mic, 0, round(v)); }
+            }
+        }
+        NexusButton {
+            width: 152px; outline: root.channel.muted;
+            text: root.channel.muted ? "Включить" : "Отключить";
+            enabled: root.channel.volume >= 0;
+            clicked => { Live.audio(root.mic, 1, 0); }
+        }
+    }
+}
+export component AudioPage inherits VerticalLayout {
+    spacing: 16px;
+    Strip { channel: Live.output; }
+    Strip { channel: Live.input; mic: true; }
+    Text { text: Live.audio-state; color: Theme.text-secondary; font-size: 13px; wrap: word-wrap; }
+    Rectangle { vertical-stretch: 1; }
+}

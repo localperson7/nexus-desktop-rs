@@ -8,12 +8,14 @@ pub struct AppConfig {
     pub reduced_motion: bool,
     #[serde(default = "default_profile")]
     pub active_profile: String,
+    #[serde(default)]
+    pub custom_profiles: Vec<Profile>,
     #[serde(default = "default_refresh_ms")]
     pub refresh_interval_ms: u64,
 }
 
 fn default_profile() -> String {
-    "Сбалансированный".to_string()
+    "Рабочий".to_string()
 }
 
 const fn default_refresh_ms() -> u64 {
@@ -25,6 +27,7 @@ impl Default for AppConfig {
         Self {
             reduced_motion: false,
             active_profile: default_profile(),
+            custom_profiles: Vec::new(),
             refresh_interval_ms: default_refresh_ms(),
         }
     }
@@ -52,7 +55,34 @@ impl AppConfig {
 
     pub fn load_from(path: &Path) -> Self {
         match fs::read_to_string(path) {
-            Ok(raw) => serde_json::from_str(&raw).unwrap_or_default(),
+            Ok(raw) => {
+                let mut cfg: Self = serde_json::from_str(&raw).unwrap_or_default();
+                if !cfg
+                    .custom_profiles
+                    .iter()
+                    .any(|p| p.name == cfg.active_profile)
+                {
+                    let mapped = match cfg.active_profile.as_str() {
+                        "Игровой режим" => "Игровой",
+                        "Ночной режим" => "Ночной",
+                        "Работа и код" => "Фокус / Код",
+                        "Сбалансированный" => {
+                            cfg.custom_profiles.push(Profile {
+                                name: cfg.active_profile.clone(),
+                                description: "Настройки предыдущей версии".into(),
+                                audio: "Система".into(),
+                                quiet: false,
+                                reduced: cfg.reduced_motion,
+                                focus: "Обзор".into(),
+                            });
+                            return cfg;
+                        }
+                        _ => return cfg,
+                    };
+                    cfg.active_profile = mapped.to_string();
+                }
+                cfg
+            }
             Err(_) => Self::default(),
         }
     }
@@ -67,16 +97,143 @@ impl AppConfig {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let tmp_path = path.with_extension("json.tmp");
+        if let Ok(raw) = fs::read(path)
+            && serde_json::from_slice::<Self>(&raw).is_err()
+        {
+            return Err(std::io::Error::other(
+                "Файл настроек повреждён, перезапись отменена",
+            ));
+        }
+        let tmp_path = path.with_extension(format!("json.{}.tmp", std::process::id()));
         let payload = serde_json::to_string_pretty(self).map_err(std::io::Error::other)?;
-        fs::write(&tmp_path, payload)?;
-        fs::rename(&tmp_path, path)?;
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&tmp_path)?;
+        if let Err(e) = f
+            .write_all(payload.as_bytes())
+            .and_then(|_| f.sync_all())
+            .and_then(|_| fs::rename(&tmp_path, path))
+        {
+            let _ = fs::remove_file(tmp_path);
+            return Err(e);
+        }
         Ok(())
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        if let Some(path) = Self::default_path() {
-            self.save_to(&path)?;
+        let path =
+            Self::default_path().ok_or_else(|| std::io::Error::other("Нет каталога настроек"))?;
+        self.save_to(&path)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Profile {
+    pub name: String,
+    pub description: String,
+    pub audio: String,
+    pub quiet: bool,
+    pub reduced: bool,
+    pub focus: String,
+}
+impl AppConfig {
+    pub fn profiles(&self) -> Vec<Profile> {
+        [
+            (
+                "Игровой",
+                "Игра и голосовая связь",
+                "Игра",
+                true,
+                true,
+                "Игра",
+            ),
+            (
+                "Рабочий",
+                "Задачи, документы и встречи",
+                "Система",
+                false,
+                false,
+                "Работа",
+            ),
+            (
+                "Ночной",
+                "Тихий режим для позднего вечера",
+                "Тихий",
+                true,
+                true,
+                "Отдых",
+            ),
+            (
+                "Фокус / Код",
+                "Длинные сессии без отвлечений",
+                "Наушники",
+                true,
+                true,
+                "Код",
+            ),
+            (
+                "Стрим / Медиа",
+                "Воспроизведение и эфир",
+                "Студия",
+                false,
+                false,
+                "Эфир",
+            ),
+        ]
+        .into_iter()
+        .map(
+            |(name, description, audio, quiet, reduced, focus)| Profile {
+                name: name.into(),
+                description: description.into(),
+                audio: audio.into(),
+                quiet,
+                reduced,
+                focus: focus.into(),
+            },
+        )
+        .chain(self.custom_profiles.iter().cloned())
+        .collect()
+    }
+    pub fn select(&mut self, name: &str) -> Result<(), String> {
+        let p = self
+            .profiles()
+            .into_iter()
+            .find(|p| p.name == name)
+            .ok_or("Нет такого профиля")?;
+        self.active_profile = p.name;
+        self.reduced_motion = p.reduced;
+        Ok(())
+    }
+    pub fn add(&mut self, mut p: Profile) -> Result<(), String> {
+        p.name = p.name.trim().to_string();
+        if p.name.is_empty() || p.name.chars().count() > 24 || p.description.chars().count() > 100 {
+            return Err("Имя — 1–24 знака, описание — до 100".into());
+        }
+        if self
+            .profiles()
+            .iter()
+            .any(|v| v.name.to_lowercase() == p.name.to_lowercase())
+        {
+            return Err("Такое имя уже есть".into());
+        }
+        self.active_profile = p.name.clone();
+        self.reduced_motion = p.reduced;
+        self.custom_profiles.push(p);
+        Ok(())
+    }
+    pub fn delete(&mut self, name: &str) -> Result<(), String> {
+        let i = self
+            .custom_profiles
+            .iter()
+            .position(|p| p.name == name)
+            .ok_or("Встроенный профиль нельзя удалить")?;
+        self.custom_profiles.remove(i);
+        if self.active_profile == name {
+            self.select(&default_profile())?
         }
         Ok(())
     }
@@ -94,8 +251,9 @@ mod tests {
 
         let cfg = AppConfig {
             reduced_motion: true,
-            active_profile: "Игровой режим".to_string(),
+            active_profile: "Игровой".to_string(),
             refresh_interval_ms: 500,
+            custom_profiles: Vec::new(),
         };
         cfg.save_to(&path).expect("save config");
         let loaded = AppConfig::load_from(&path);
@@ -109,5 +267,41 @@ mod tests {
         fs::write(&path, "{ invalid json").expect("write");
         let loaded = AppConfig::load_from(&path);
         assert_eq!(loaded, AppConfig::default());
+        assert!(loaded.save_to(&path).is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), "{ invalid json");
+    }
+
+    #[test]
+    fn profile_lifecycle() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("nexus-rs/settings.json");
+        let mut c = AppConfig::default();
+        assert_eq!(c.profiles().len(), 5);
+        c.select("Ночной").unwrap();
+        assert!(c.reduced_motion);
+        let mut p = c.profiles().remove(0);
+        p.name = "Мой профиль".into();
+        c.add(p.clone()).unwrap();
+        assert!(c.add(p).is_err());
+        c.save_to(&path).unwrap();
+        let mut restored = AppConfig::load_from(&path);
+        assert_eq!(restored, c);
+        assert!(restored.delete("Рабочий").is_err());
+        restored.delete("Мой профиль").unwrap();
+        restored.save_to(&path).unwrap();
+        assert_eq!(AppConfig::load_from(&path), AppConfig::default());
+    }
+    #[test]
+    fn legacy_profile() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{"active_profile":"Игровой режим","reduced_motion":false}"#,
+        )
+        .unwrap();
+        let c = AppConfig::load_from(&path);
+        assert_eq!(c.active_profile, "Игровой");
+        assert!(!c.reduced_motion);
     }
 }

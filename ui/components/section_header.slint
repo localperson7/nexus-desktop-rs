@@ -34,6 +34,7 @@ export component SectionHeader inherits HorizontalLayout {
 
     if root.right-text != "": Text {
         text: root.right-text;
+        overflow: elide;
         color: Theme.text-secondary;
         font-size: 12px;
         vertical-alignment: center;

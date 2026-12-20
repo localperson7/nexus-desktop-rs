@@ -1,0 +1,35 @@
+export struct Preset {
+    name: string, description: string, icon: string, audio: string, quiet: bool,
+    reduced: bool, focus: string, custom: bool,
+}
+export struct Entry { user: bool, body: string }
+export struct Channel { ids: [int], devices: [string], index: int, volume: int, muted: bool }
+export global Live {
+    in-out property <[Preset]> profiles;
+    in-out property <string> profile-error;
+    in-out property <bool> editing;
+    callback create(Preset);
+    callback remove(string);
+    in-out property <string> action-state;
+    in-out property <bool> action-busy;
+    callback action(int);
+    in-out property <Channel> output: { ids: [], devices: [], index: -1, volume: -1, muted: false };
+    in-out property <Channel> input: { ids: [], devices: [], index: -1, volume: -1, muted: false };
+    in-out property <string> audio-state: "Поиск устройств…";
+    callback audio(bool, int, int);
+    in-out property <string> player;
+    in-out property <string> instance;
+    in-out property <string> title;
+    in-out property <string> artist;
+    in-out property <string> playback;
+    in-out property <string> media-state: "Поиск плеера…";
+    callback page(int);
+    callback media(int);
+    in-out property <string> model-name;
+    in-out property <bool> no-models;
+    in-out property <[Entry]> messages;
+    in-out property <string> chat-state;
+    in-out property <bool> busy;
+    callback send(string);
+    callback pull();
+}
