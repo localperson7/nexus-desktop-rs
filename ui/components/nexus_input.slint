@@ -6,6 +6,7 @@ export component NexusInput inherits Rectangle {
     in property <bool> masked;
     callback accepted();
     forward-focus: field;
+    public function copy-value() { field.select-all(); field.copy(); field.text = ""; }
     height: 36px;
     min-width: 68px;
     clip: true;

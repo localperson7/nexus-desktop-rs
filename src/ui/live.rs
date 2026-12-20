@@ -13,6 +13,23 @@ use tokio::{
 };
 
 fn display_profiles(app: &AppWindow, cfg: &AppConfig) {
+    if let Some(p) = cfg
+        .profiles()
+        .into_iter()
+        .find(|p| p.name == cfg.active_profile)
+    {
+        let l = app.global::<Live>();
+        l.set_quiet(p.quiet);
+        l.set_details(
+            format!(
+                "{}   ·   Звук: {} (совет)   ·   Уведомления NEXUS: {}",
+                p.focus,
+                p.audio,
+                if p.quiet { "тихо" } else { "вкл." }
+            )
+            .into(),
+        );
+    }
     let list = cfg
         .profiles()
         .into_iter()
@@ -112,6 +129,8 @@ fn channel(c: audio::Channel) -> Channel {
 }
 
 enum Control {
+    Mix(i32, String, i32),
+    Preset(i32),
     Audio(bool, Change),
     Player(String, i32),
 }
@@ -129,6 +148,8 @@ async fn controls(
             res=pages.changed()=>{if res.is_err(){break}},
             cmd=rx.recv()=>match cmd{
                 None=>break,
+                Some(Control::Mix(i,n,v))=>error=audio::mix(&Linux,i,&n,v).await.err(),
+                Some(Control::Preset(i))=>error=audio::preset(&Linux,i).await.err(),
                 Some(Control::Audio(mic,action))=>error=audio::change(&Linux,mic,action).await.err(),
                 Some(Control::Player(id,verb))=>error=media::control(&Linux,&id,verb).await.err(),
             },
@@ -142,11 +163,31 @@ async fn controls(
 async fn refresh(weak: &slint::Weak<AppWindow>, page: i32, error: Option<String>) {
     if page == 2 {
         let result = audio::read(&Linux).await;
+        let streams = audio::list(&Linux).await;
         let _ = weak.upgrade_in_event_loop(move |app| {
             if app.get_active_page() != 2 {
                 return;
             }
             let live = app.global::<Live>();
+            live.set_mixer(
+                match &streams {
+                    Err(e) => e.clone(),
+                    Ok(v) if v.is_empty() => "Нет активных потоков".into(),
+                    _ => String::new(),
+                }
+                .into(),
+            );
+            let rows = streams
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(id, name, volume, muted)| Stream {
+                    id,
+                    name: name.into(),
+                    volume,
+                    muted,
+                })
+                .collect::<Vec<_>>();
+            live.set_streams(Rc::new(VecModel::from(rows)).into());
             let mut state = String::new();
             let [out, mic] = result.unwrap_or_else(|e| {
                 state = e;
@@ -195,6 +236,15 @@ pub(super) fn connect(
     });
     rt.spawn(controls(app.as_weak(), current, rx));
     let weak = app.as_weak();
+    tools::wire(app, rt, config.clone());
+    let mix = tx.clone();
+    live.on_mix(move |i, n, v| {
+        let _ = mix.try_send(Control::Mix(i, n.into(), v));
+    });
+    let presets = tx.clone();
+    live.on_preset(move |i| {
+        let _ = presets.try_send(Control::Preset(i));
+    });
     let player_tx = tx.clone();
     live.on_media(move |id| {
         if let Some(app) = weak.upgrade() {
@@ -505,6 +555,8 @@ mod tests {
             move |cfg| cfg.save_to(&target),
         );
         app.invoke_select_profile("Игровой".into());
+        assert!(app.global::<Live>().get_quiet());
+        assert!(app.global::<Theme>().get_reduced_motion());
         assert_eq!(AppConfig::load_from(&path).active_profile, "Игровой");
         app.global::<Live>().invoke_create(Preset {
             name: "Тест".into(),
@@ -515,6 +567,7 @@ mod tests {
         app.global::<Live>().invoke_remove("Тест".into());
         assert_eq!(AppConfig::load_from(&path), AppConfig::default());
         assert_eq!(app.get_active_profile(), "Рабочий");
+        assert!(!app.global::<Live>().get_quiet());
         app.global::<Theme>().set_reduced_motion(true);
         let live = app.global::<Live>();
         assert_eq!(live.get_input().volume, -1);
@@ -524,6 +577,23 @@ mod tests {
             selected: Some(0),
             level: Some((64, false)),
         }));
+        live.set_streams(
+            Rc::new(VecModel::from(vec![
+                Stream {
+                    id: 32,
+                    name: "Плеер".into(),
+                    volume: 45,
+                    muted: false,
+                },
+                Stream {
+                    id: 37,
+                    name: "Браузер".into(),
+                    volume: 75,
+                    muted: true,
+                },
+            ]))
+            .into(),
+        );
         live.set_messages(
             Rc::new(VecModel::from(vec![
                 Entry {
@@ -544,7 +614,7 @@ mod tests {
             app.window()
                 .set_size(slint::PhysicalSize::new(width, height));
             let mut prev = None;
-            for (n, page) in [0, 2, 4, 7, 7, 7, 8, 6, 6].into_iter().enumerate() {
+            for (n, page) in [0, 2, 4, 7, 7, 7, 8, 6, 6, 3, 5].into_iter().enumerate() {
                 live.set_cloud(n == 4);
                 live.set_setup(n == 4);
                 live.set_pulling(n == 5);

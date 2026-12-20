@@ -1,3 +1,4 @@
+export struct Stream { id:int,name:string,volume:int,muted:bool }
 export struct Preset {
     name: string, description: string, icon: string, audio: string, quiet: bool,
     reduced: bool, focus: string, custom: bool,
@@ -5,6 +6,32 @@ export struct Preset {
 export struct Entry { user: bool, body: string }
 export struct Channel { ids: [int], devices: [string], index: int, volume: int, muted: bool }
 export global Live {
+    in-out property <bool> quiet;
+    in-out property <bool> alert;
+    in-out property <string> source;
+    in-out property <string> job;
+    in-out property <bool> working;
+    in-out property <float> fraction;
+    in-out property <[string]> downloads;
+    in-out property <[string]> conversions;
+    callback start(bool,string,int,int);
+    callback pick();
+    callback preview(string,int);
+    in-out property <string> destination;
+    callback folder(string);
+    in-out property <[Stream]> streams;
+    in-out property <string> mixer;
+    callback mix(int,string,int);
+    callback preset(int);
+    in-out property <string> details;
+    in-out property <bool> layout;
+    in-out property <string> rules;
+    in-out property <bool> game;
+    in-out property <bool> night;
+    in-out property <bool> gpu;
+    in-out property <string> auto-state;
+    callback automate();
+    callback extract(string) -> string;
     in-out property <int> startup;
     in-out property <bool> attach;
     in-out property <bool> include-processes;

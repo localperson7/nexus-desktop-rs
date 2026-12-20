@@ -1,13 +1,17 @@
+import { JobPanel } from "converter_page.slint";
 import { Theme } from "../theme.slint";
 import { Live } from "../live.slint";
 import { LineIcon } from "../components/line_icon.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { NexusButton } from "../components/nexus_button.slint";
 
-export component MediaPage inherits VerticalLayout {
+export component MediaPage inherits Flickable {
+    content-width: self.width; content-height: body.preferred-height;
+    body := VerticalLayout { width: root.width; height: self.preferred-height; y: 0px;
+    JobPanel { download: true; }
     spacing: 14px;
     MotionSurface {
-        height: 250px; inner-padding: 24px; content-spacing: 12px;
+        height: 166px; inner-padding: 12px; content-spacing: 6px;
         HorizontalLayout {
             spacing: 12px;
             LineIcon { symbol: "media"; ink: Theme.accent; }
@@ -24,5 +28,5 @@ export component MediaPage inherits VerticalLayout {
         }
     }
     Text { text: Live.media-state; color: Theme.text-secondary; font-size: 13px; wrap: word-wrap; }
-    Rectangle { vertical-stretch: 1; }
+    }
 }

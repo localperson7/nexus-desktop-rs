@@ -313,6 +313,7 @@ mod tests {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Options {
+    pub automation: crate::automations::Rules,
     pub theme: i32,
     pub accent: i32,
     pub start: i32,
@@ -328,6 +329,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             theme: 0,
+            automation: Default::default(),
             accent: 4,
             start: 0,
             local_model: String::new(),
@@ -353,6 +355,7 @@ fn options_roundtrip() {
     let c = AppConfig {
         options: Options {
             theme: 5,
+            automation: Default::default(),
             accent: 1,
             start: 7,
             local_model: "local".into(),

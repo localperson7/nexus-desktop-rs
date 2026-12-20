@@ -1,4 +1,4 @@
-import { Live, Preset, Channel, Entry } from "live.slint";
+import { Stream, Live, Preset, Channel, Entry } from "live.slint";
 import { AudioPage } from "pages/audio_page.slint";
 import { MediaPage } from "pages/media_page.slint";
 import { Theme } from "theme.slint";
@@ -13,11 +13,10 @@ import { ProfilesPage } from "pages/profiles_page.slint";
 import { IntelligencePage } from "pages/intelligence_page.slint";
 import { SettingsPage } from "pages/settings_page.slint";
 import {
-    ConverterPreviewPage,
-    AutomationsPreviewPage,
-} from "pages/preview_pages.slint";
+    ConverterPage } from "pages/converter_page.slint";
+import { AutomationsPage } from "pages/automations_page.slint";
 
-export { Live, Preset, Channel, Entry, Theme, CoreReading, StorageItem, ProcessRow }
+export { Stream, Live, Preset, Channel, Entry, Theme, CoreReading, StorageItem, ProcessRow }
 
 export component AppWindow inherits Window {
     title: "NEXUS Desktop";
@@ -105,7 +104,7 @@ export component AppWindow inherits Window {
         if (idx == 2) { return Live.output.volume >= 0 || Live.input.volume >= 0 ? "PipeWire" : "Нет данных"; }
         if (idx == 4) { return Live.player == "" ? "Нет плеера" : Live.playback; }
         if (idx == 3 || idx == 5) {
-            return "Предпросмотр";
+            return idx == 3 ? "FFmpeg" : "Правила";
         }
         if (idx == 6) {
             return root.active-profile;
@@ -250,7 +249,7 @@ export component AppWindow inherits Window {
 
                     StatusBadge {
                         max-width: 230px;
-                        text: root.header-status-text(root.active-page);
+                        text: Live.alert && !Live.quiet ? "ГП · нагрузка ≥ 95%" : root.header-status-text(root.active-page);
                         symbol: root.header-status-symbol(root.active-page);
                         live: root.header-status-live(root.active-page);
                         y: (parent.height - self.height) / 2;
@@ -335,7 +334,7 @@ export component AppWindow inherits Window {
 
                     PageFrame {
                         selected: root.active-page == 3;
-                        ConverterPreviewPage { width: parent.width; height: parent.height; }
+                        ConverterPage { width: parent.width; height: parent.height; }
                     }
 
                     PageFrame {
@@ -345,7 +344,7 @@ export component AppWindow inherits Window {
 
                     PageFrame {
                         selected: root.active-page == 5;
-                        AutomationsPreviewPage { width: parent.width; height: parent.height; }
+                        AutomationsPage { width: parent.width; height: parent.height; }
                     }
 
                     PageFrame {

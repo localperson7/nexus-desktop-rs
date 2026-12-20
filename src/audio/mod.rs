@@ -157,3 +157,72 @@ mod tests {
         assert!(r.0.lock().unwrap().is_empty());
     }
 }
+
+pub(crate) fn streams(raw: &str) -> Result<Vec<(i32, String, i32, bool)>> {
+    let rows: Vec<serde_json::Value> =
+        serde_json::from_str(raw).map_err(|_| "Ошибка данных pactl")?;
+    Ok(rows
+        .iter()
+        .filter_map(|v| {
+            let props = &v["properties"];
+            let name = props["application.name"]
+                .as_str()
+                .or_else(|| props["media.name"].as_str())
+                .unwrap_or("Аудиопоток");
+            let level = v["volume"]
+                .as_object()?
+                .values()
+                .filter_map(|c| {
+                    c["value_percent"]
+                        .as_str()?
+                        .trim_end_matches('%')
+                        .parse::<i32>()
+                        .ok()
+                })
+                .max()?;
+            Some((
+                i32::try_from(v["index"].as_i64()?).ok()?,
+                name.into(),
+                level,
+                v["mute"].as_bool()?,
+            ))
+        })
+        .collect())
+}
+pub(crate) async fn list(r: &impl Runner) -> Result<Vec<(i32, String, i32, bool)>> {
+    streams(
+        &r.run("pactl", &["-f", "json", "list", "sink-inputs"])
+            .await?,
+    )
+}
+pub(crate) async fn mix(r: &impl Runner, id: i32, name: &str, v: i32) -> Result<()> {
+    if !list(r).await?.iter().any(|s| s.0 == id && s.1 == name) {
+        return Err("Поток завершён".into());
+    }
+    let (cmd, value) = if v < 0 {
+        ("set-sink-input-mute", "toggle".into())
+    } else {
+        ("set-sink-input-volume", format!("{}%", v.min(100)))
+    };
+    r.run("pactl", &[cmd, &id.to_string(), &value])
+        .await
+        .map(drop)
+}
+pub(crate) async fn preset(r: &impl Runner, id: i32) -> Result<()> {
+    let vol = *[55, 45, 35, 12]
+        .get(id as usize)
+        .ok_or("Недоступный режим")?;
+    change(r, false, Change::Volume(vol)).await
+}
+#[tokio::test]
+async fn mock_mixer() {
+    let raw = r#"[{"index":45,"properties":{"application.name":"VLC"},"volume":{"mono":{"value_percent":"52%"}},"mute":false}]"#;
+    assert_eq!(streams(raw).unwrap(), [(45, "VLC".into(), 52, false)]);
+    let r = crate::actions::tests::Mock(std::sync::Mutex::new(vec![
+        ("pactl -f json list sink-inputs", raw),
+        ("pactl set-sink-input-mute 45 toggle", ""),
+        ("wpctl set-volume @DEFAULT_AUDIO_SINK@ 12%", ""),
+    ]));
+    mix(&r, 45, "VLC", -1).await.unwrap();
+    preset(&r, 3).await.unwrap();
+}

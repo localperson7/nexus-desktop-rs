@@ -60,6 +60,11 @@ export component ProfilesPage inherits VerticalLayout {
             }
         }
     }
+    if !Live.editing: MotionSurface {
+        height: 76px; inner-padding: 12px; content-spacing: 6px; active: true;
+        Text { text: root.active-profile + "   ·   " + (Theme.reduced-motion ? "Без движения" : "Анимации включены"); color: Theme.accent; font-size: 14px; font-weight: 600; }
+        Text { text: Live.details; color: Theme.text-secondary; font-size: 13px; overflow: elide; }
+    }
     grid := Flickable {
         vertical-stretch: 1;
         property <int> cols: self.width >= 1440px ? 4 : self.width >= 1080px ? 3 : 2;

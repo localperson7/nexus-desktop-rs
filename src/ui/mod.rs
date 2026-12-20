@@ -15,6 +15,7 @@ use tokio::sync::Notify;
 
 slint::include_modules!();
 mod live;
+mod tools;
 mod preferences;
 
 thread_local! {

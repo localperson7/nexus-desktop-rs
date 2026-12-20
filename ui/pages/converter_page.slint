@@ -1,0 +1,72 @@
+import { Live } from "../live.slint";
+import { Theme } from "../theme.slint";
+import { NexusInput } from "../components/nexus_input.slint";
+import { NexusSelect } from "../components/nexus_select.slint";
+import { NexusButton } from "../components/nexus_button.slint";
+import { MotionSurface } from "../components/motion_surface.slint";
+import { SectionHeader } from "../components/section_header.slint";
+
+export component JobPanel inherits MotionSurface {
+    in property <bool> download;
+    property <int> category;
+    property <int> target: root.category * 3 + format.current-index;
+    property <string> source: Live.source;
+    changed source => { if (!root.download) { Live.preview(root.source,root.target); } }
+    changed target => { if (!root.download) { Live.preview(root.source,root.target); } }
+    property <[string]> history: download ? Live.downloads : Live.conversions;
+    SectionHeader { title: root.download ? "Загрузить по ссылке" : "Преобразование файла"; symbol: root.download ? "download" : "convert"; right-text: root.download ? "Загрузки / NEXUS Media" : "Рядом с оригиналом"; }
+    HorizontalLayout {
+        spacing: 10px;
+        if root.download: NexusInput { text <=> root.url; placeholder-text: "https://…"; horizontal-stretch: 1; }
+        if !root.download: NexusInput { text <=> Live.source; placeholder-text: "/home/…"; horizontal-stretch: 1; }
+        if !root.download: NexusButton { text: "Выбрать файл"; enabled: !Live.working; clicked => { Live.pick(); } }
+    }
+    property <string> url;
+    if !root.download: HorizontalLayout {
+        spacing: 8px;
+        for label[i] in ["Видео","Аудио","Изображения"]: NexusButton { text: label; primary: root.category == i; clicked => { root.category = i; format.current-index = 0; } }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        format := NexusSelect {
+            horizontal-stretch: 1; current-index: 0;
+            model: root.download ? ["MP4 · Видео","MP3 · Аудио","JPEG · Обложка","PNG · Обложка"] : root.category == 0 ? ["MP4","WebM","GIF"] : root.category == 1 ? ["MP3","WAV","FLAC"] : ["PNG","JPG","WebP"];
+            selected(_) => { quality.current-index = 0; }
+        }
+        quality := NexusSelect {
+            horizontal-stretch: 1; current-index: 0;
+            model: root.download ? (format.current-index == 0 ? ["Лучшее","1080p","720p","480p"] : format.current-index == 1 ? ["Лучшее","Аудио 320k"] : ["Оригинал"]) : ((root.category == 1 && format.current-index > 0) || (root.category == 2 && format.current-index == 0)) ? ["Без потерь"] : ["Высокое","Среднее","Компактное"];
+        }
+        NexusButton {
+            text: root.download ? "Скачать" : "Конвертировать"; primary: true;
+            enabled: !Live.working && (root.download ? root.url : Live.source) != "";
+            clicked => { Live.start(root.download,root.download ? root.url : Live.source,root.category * 3 + format.current-index,root.download && format.current-index == 1 && quality.current-index == 1 ? 4 : quality.current-index); }
+        }
+    }
+    if !root.download: Rectangle {
+        background: Theme.bg; border-radius: Theme.radius-sm;
+        VerticalLayout {
+            padding: 16px; spacing: 8px;
+            SectionHeader { title: format.current-value; symbol: "disk"; right-text: quality.current-value; }
+            Text { text: ["Видео H.264 для совместимости с плеерами","VP9 для публикации в интернете","Анимация без звука","Звуковая дорожка MP3","Несжатый звук PCM","Сжатие звука без потерь","Первый кадр без потерь","Первый кадр JPEG","Первый кадр WebP"][root.target]; color: Theme.text-secondary; font-size: 13px; }
+            Text { text: Live.destination == "" ? "Результат  ·  имя-nexus." + format.current-value : Live.destination; color: Theme.accent; wrap: char-wrap; font-size: 14px; }
+        }
+    }
+    Rectangle {
+        height: 5px; background: Theme.surface-hover; border-radius: 3px;
+        Rectangle { x: 0px; width: parent.width * Live.fraction; background: Theme.accent; border-radius: 3px;
+            animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.33,1,0.68,1); }
+        }
+    }
+    Text { text: Live.job == "" ? (root.download ? "Видео и аудио через yt-dlp и FFmpeg" : "FFmpeg  ·  исходный файл сохранится") : Live.job; color: Theme.text-secondary; font-size: 13px; wrap: word-wrap; }
+    SectionHeader { title: "Недавние"; right-text: "Текущий сеанс"; }
+    for file in root.history: HorizontalLayout {
+        spacing: 10px;
+        Text { text: file; vertical-alignment: center; horizontal-stretch: 1; color: Theme.text-primary; font-size: 13px; wrap: char-wrap; }
+        NexusButton { text: "Открыть папку"; clicked => { Live.folder(file); } }
+    }
+}
+export component ConverterPage inherits Flickable {
+    content-width: self.width; content-height: panel.preferred-height;
+    panel := JobPanel { y: 0px; width: root.width; height: self.preferred-height; }
+}

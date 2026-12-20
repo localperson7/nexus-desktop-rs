@@ -64,10 +64,29 @@ component Strip inherits MotionSurface {
         }
     }
 }
-export component AudioPage inherits VerticalLayout {
+export component AudioPage inherits Flickable {
+    content-width: self.width; content-height: body.preferred-height;
+    body := VerticalLayout { width: root.width; height: self.preferred-height; y: 0px;
     spacing: 16px;
     Strip { channel: Live.output; }
     Strip { channel: Live.input; mic: true; }
     Text { text: Live.audio-state; color: Theme.text-secondary; font-size: 13px; wrap: word-wrap; }
-    Rectangle { vertical-stretch: 1; }
+    HorizontalLayout {
+        spacing: 8px;
+        for title[i] in ["Игровой · 55%", "Кино · 45%", "Звонок · 35%", "Тихий · 12%"]: NexusButton {
+            text: title; enabled: Live.output.volume >= 0;
+            clicked => { Live.preset(i); }
+        }
+    }
+    MotionSurface {
+        SectionHeader { title: "Микшер приложений"; right-text: Live.mixer; symbol: "sound"; }
+        for stream in Live.streams: HorizontalLayout {
+            spacing: 10px; height: 34px;
+            Text { text: stream.name + "  ·  " + stream.id; color: Theme.text-primary; overflow: elide; width: 190px; vertical-alignment: center; }
+            Slider { maximum: 100; value: min(stream.volume,100); released(v) => { Live.mix(stream.id,stream.name,round(v)); } }
+            Text { text: stream.volume + "%"; color: Theme.accent; width: 48px; vertical-alignment: center; }
+            NexusButton { text: stream.muted ? "Включить" : "Отключить"; clicked => { Live.mix(stream.id,stream.name,-1); } }
+        }
+    }
+    }
 }
