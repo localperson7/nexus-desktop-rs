@@ -78,6 +78,90 @@ pub fn os_kernel_label() -> String {
     }
 }
 
+pub fn uptime_label() -> String {
+    let Ok(raw) = std::fs::read_to_string("/proc/uptime") else {
+        return "—".to_string();
+    };
+    let Some(secs_f) = raw
+        .split_whitespace()
+        .next()
+        .and_then(|s| s.parse::<f64>().ok())
+    else {
+        return "—".to_string();
+    };
+    let total = secs_f.max(0.0) as u64;
+    let h = total / 3600;
+    let m = (total % 3600) / 60;
+    let s = total % 60;
+    format!("{h:02}:{m:02}:{s:02}")
+}
+
+pub fn local_datetime_label() -> String {
+    use std::sync::OnceLock;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static TZ_OFFSET_SECS: OnceLock<i64> = OnceLock::new();
+    let offset = *TZ_OFFSET_SECS.get_or_init(|| {
+        std::process::Command::new("date")
+            .arg("+%z")
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| {
+                let s = s.trim();
+                if s.len() < 5 {
+                    return None;
+                }
+                let sign = if s.starts_with('-') { -1 } else { 1 };
+                let hh = s[1..3].parse::<i64>().ok()?;
+                let mm = s[3..5].parse::<i64>().ok()?;
+                Some(sign * (hh * 3600 + mm * 60))
+            })
+            .unwrap_or(0)
+    });
+
+    let unix = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+        + offset;
+    let days = unix.div_euclid(86_400);
+    let secs_of_day = unix.rem_euclid(86_400);
+    let hour = secs_of_day / 3600;
+    let min = (secs_of_day % 3600) / 60;
+    let wd_idx = (days + 3).rem_euclid(7) as usize;
+    let weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    let months = [
+        "января",
+        "февраля",
+        "марта",
+        "апреля",
+        "мая",
+        "июня",
+        "июля",
+        "августа",
+        "сентября",
+        "октября",
+        "ноября",
+        "декабря",
+    ];
+    let month_name = months.get((m - 1) as usize).copied().unwrap_or("");
+    format!(
+        "{}, {} {} {} • {:02}:{:02}",
+        weekdays[wd_idx], d, month_name, year, hour, min
+    )
+}
+
 pub struct TelemetryControls {
     pub active: AtomicBool,
     pub interval_ms: AtomicU64,

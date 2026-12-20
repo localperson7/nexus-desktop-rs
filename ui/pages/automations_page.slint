@@ -1,328 +1,424 @@
 import { Live } from "../live.slint";
 import { Theme } from "../theme.slint";
-import { NexusInput } from "../components/nexus_input.slint";
-import { NexusSwitch } from "../components/nexus_switch.slint";
-import { NexusButton } from "../components/nexus_button.slint";
+import { LineIcon } from "../components/line_icon.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
-import { SectionHeader } from "../components/section_header.slint";
-import { StatusBadge } from "../components/status_badge.slint";
+import { NexusSwitch } from "../components/nexus_switch.slint";
 
-component Desc inherits Text {
-    color: Theme.text-secondary;
-    font-size: 12px;
-    wrap: word-wrap;
+component QuickActionRow inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> symbol;
+    in property <bool> highlighted: false;
+    in property <bool> has-toggle: false;
+    in-out property <bool> checked: false;
+    callback clicked();
+    callback toggled(bool);
+
+    height: 48px;
+    border-radius: Theme.radius-sm;
+    background: root.highlighted
+        ? Theme.accent.with-alpha(0.18)
+        : (ta.has-hover ? Theme.surface-hover : transparent);
+    border-width: root.highlighted ? 1.5px : 1px;
+    border-color: root.highlighted
+        ? Theme.cta-start
+        : (ta.has-hover ? Theme.border : transparent);
+    drop-shadow-blur: root.highlighted ? 12px : 0px;
+    drop-shadow-color: root.highlighted ? Theme.cta-start.with-alpha(0.35) : transparent;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if (root.has-toggle) {
+                root.checked = !root.checked;
+                root.toggled(root.checked);
+            } else {
+                root.clicked();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        LineIcon {
+            symbol: root.symbol;
+            icon-size: 18px;
+            ink: root.highlighted ? Theme.cta-end : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            y: (parent.height - self.height) / 2;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: 13px;
+                font-weight: 500;
+                overflow: elide;
+            }
+            Text {
+                text: root.subtitle;
+                color: Theme.text-tertiary;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+
+        if root.has-toggle: NexusSwitch {
+            checked <=> root.checked;
+            y: (parent.height - self.height) / 2;
+            toggled(v) => { root.toggled(v); }
+        }
+    }
 }
 
+component CategoryGroupCard inherits Rectangle {
+    in property <string> title;
+
+    border-radius: Theme.radius-sm;
+    background: Theme.input-bg;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        alignment: start;
+
+        Text {
+            text: root.title;
+            color: Theme.text-primary;
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        @children
+    }
+}
+
+component ProfileMiniCard inherits Rectangle {
+    in property <string> name;
+    in property <string> description;
+    in property <bool> active: false;
+    callback clicked();
+
+    border-radius: Theme.radius-sm;
+    background: root.active ? Theme.accent.with-alpha(0.16) : (ta.has-hover ? Theme.surface-hover : Theme.input-bg);
+    border-width: root.active ? 1.5px : 1px;
+    border-color: root.active ? Theme.cta-start : Theme.border;
+    drop-shadow-blur: root.active ? 12px : 0px;
+    drop-shadow-color: root.active ? Theme.cta-start.with-alpha(0.35) : transparent;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        padding: 11px;
+        spacing: 4px;
+
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.name;
+                color: Theme.text-primary;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.active: Rectangle {
+                height: 20px;
+                border-radius: 5px;
+                background: Theme.cta-start.with-alpha(0.28);
+                border-width: 1px;
+                border-color: Theme.cta-end.with-alpha(0.5);
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    spacing: 3px;
+                    Text { text: "✓ Активен"; color: #BAE6FD; font-size: 10px; font-weight: 600; vertical-alignment: center; }
+                }
+            }
+        }
+
+        Text {
+            text: root.description;
+            color: Theme.text-secondary;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Concept Screenshot 5: Быстрые действия (2-column split ~72% / 28%)
 export component AutomationsPage inherits Flickable {
-    property <string> hint: "Автоочистка через 30 с";
+    in property <string> active-profile: "Рабочий";
+    callback select-profile(string);
+    callback open-audio();
+    callback open-monitor();
+
+    property <bool> night-light: root.active-profile == "Ночной";
+    property <string> feedback: Live.hotkey-status != "" ? Live.hotkey-status : (Live.clip-status != "" ? Live.clip-status : Live.action-state);
 
     content-width: self.width;
     content-height: max(self.height, body.preferred-height);
 
-    clear := Timer {
-        interval: 30s;
-        running: false;
-        triggered => {
-            message.text = "";
-            result.text = "";
-            root.hint = "Автоочистка через 30 с";
-            self.running = false;
-        }
-    }
-
-    body := VerticalLayout {
+    body := HorizontalLayout {
         width: root.width;
         height: max(root.height, self.preferred-height);
         spacing: 14px;
 
-        // ROW 1: Hotkey EN <-> RU Layout Fixer + Tracker URL Cleaner
-        HorizontalLayout {
-            spacing: 14px;
+        // ====================================================================
+        // LEFT COLUMN (~72%): Категории быстрых действий (2x2 Grid)
+        // ====================================================================
+        MotionSurface {
+            horizontal-stretch: 72;
             vertical-stretch: 1;
+            inner-padding: 18px;
+            content-spacing: 12px;
 
-            // Card 1: Real Hotkey EN <-> RU Layout Fixer (Hyprland --fix-layout)
-            MotionSurface {
-                horizontal-stretch: 1;
+            HorizontalLayout {
+                Text {
+                    text: "Категории быстрых действий";
+                    color: Theme.text-primary;
+                    font-size: 16px;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                }
+                if root.feedback != "": Text {
+                    text: root.feedback;
+                    color: Theme.cta-end;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            // Row 1: Экран | Звук
+            HorizontalLayout {
                 vertical-stretch: 1;
-                inner-padding: 16px;
-                content-spacing: 10px;
+                spacing: 12px;
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    SectionHeader { horizontal-stretch: 1; title: "Раскладка EN ↔ RU"; symbol: "convert"; }
-                    StatusBadge { text: "Super+Shift+R"; live: true; }
-                }
+                CategoryGroupCard {
+                    horizontal-stretch: 1;
+                    title: "Экран";
 
-                Desc {
-                    text: "Выделите текст в любом окне Hyprland и нажмите Super+Shift+R — CLI-режим --fix-layout переведёт ghbdtn → привет и вставит обратно.";
-                }
-
-                // Hyprland bind snippet box
-                Rectangle {
-                    height: 32px;
-                    border-radius: Theme.radius-sm;
-                    background: Theme.bg;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        Text {
-                            text: Live.hotkey-bind;
-                            color: Theme.accent;
-                            font-size: 11px;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                    }
-                }
-
-                Rectangle { vertical-stretch: 1; background: transparent; }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    NexusButton {
-                        text: "Привязать в Hyprland";
-                        primary: true;
-                        horizontal-stretch: 1;
+                    QuickActionRow {
+                        title: "Раскладка EN ↔ RU (Super+Shift+R)";
+                        subtitle: "Привязать --fix-layout в Hyprland";
+                        symbol: "convert";
                         clicked => { Live.bind-hotkey(true); }
                     }
-                    NexusButton {
-                        text: "Копировать bind";
-                        clicked => { Live.bind-hotkey(false); }
+                    QuickActionRow {
+                        title: "Ночной свет";
+                        subtitle: "Снижение нагрузки на глаза";
+                        symbol: "sun";
+                        has-toggle: true;
+                        checked: root.active-profile == "Ночной";
+                        toggled(v) => { root.select-profile(v ? "Ночной" : "Рабочий"); }
                     }
-                    NexusButton {
-                        text: "Тест буфера";
-                        outline: true;
+                    QuickActionRow {
+                        title: "Авто-раскладка по окнам";
+                        subtitle: "Переключение раскладки Hyprland";
+                        symbol: "resize";
+                        has-toggle: true;
+                        checked <=> Live.layout;
+                        toggled(_) => { Live.automate(); }
+                    }
+                }
+
+                CategoryGroupCard {
+                    horizontal-stretch: 1;
+                    title: "Звук";
+
+                    QuickActionRow {
+                        title: "Открыть настройки звука";
+                        subtitle: "Выбор устройств и громкость";
+                        symbol: "sound";
+                        clicked => { root.open-audio(); }
+                    }
+                    QuickActionRow {
+                        title: "Переключить устройство";
+                        subtitle: "Быстрый сброс профиля PipeWire";
+                        symbol: "convert";
+                        clicked => { Live.preset(0); }
+                    }
+                    QuickActionRow {
+                        title: "Открыть микшер громкости";
+                        subtitle: "Управление громкостью программ";
+                        symbol: "waves";
+                        clicked => { root.open-audio(); }
+                    }
+                }
+            }
+
+            // Row 2: Система | Утилиты
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+
+                CategoryGroupCard {
+                    horizontal-stretch: 1;
+                    title: "Система";
+
+                    QuickActionRow {
+                        title: "Очистка ссылок от трекеров";
+                        subtitle: "Автоудаление utm_*, fbclid, si";
+                        symbol: "trash";
+                        has-toggle: true;
+                        checked <=> Live.clean;
+                        toggled(_) => { Live.automate(); }
+                    }
+                    QuickActionRow {
+                        title: "Открыть монитор системы";
+                        subtitle: "Просмотр активных процессов";
+                        symbol: "pulse";
+                        clicked => { root.open-monitor(); }
+                    }
+                    QuickActionRow {
+                        title: "Обновления Linux / CachyOS";
+                        subtitle: "Проверить состояние и пакеты";
+                        symbol: "refresh";
+                        highlighted: true;
+                        clicked => { Live.action(2); }
+                    }
+                }
+
+                CategoryGroupCard {
+                    horizontal-stretch: 1;
+                    title: "Утилиты";
+
+                    QuickActionRow {
+                        title: "Сделать снимок экрана";
+                        subtitle: "Захват области или экрана";
+                        symbol: "camera";
+                        clicked => { Live.action(0); }
+                    }
+                    QuickActionRow {
+                        title: "Открыть файловый менеджер";
+                        subtitle: "Быстрый доступ к файлам";
+                        symbol: "folder";
+                        clicked => { Live.action(1); }
+                    }
+                    QuickActionRow {
+                        title: "Тест EN ↔ RU и 2FA буфера";
+                        subtitle: "Конвертировать текст в буфере";
+                        symbol: "battery";
                         clicked => { Live.clip(false); }
                     }
                 }
-
-                if Live.hotkey-status != "" || Live.clip-status != "": Text {
-                    text: Live.hotkey-status != "" ? Live.hotkey-status : Live.clip-status;
-                    color: Theme.accent;
-                    font-size: 11px;
-                    overflow: elide;
-                }
-            }
-
-            // Card 2: Tracker Link Cleaner
-            MotionSurface {
-                horizontal-stretch: 1;
-                vertical-stretch: 1;
-                inner-padding: 16px;
-                content-spacing: 10px;
-
-                HorizontalLayout {
-                    spacing: 10px;
-                    SectionHeader { horizontal-stretch: 1; title: "Очистка ссылок от трекеров"; symbol: "shield"; }
-                    NexusSwitch { checked <=> Live.clean; toggled(_) => { Live.automate(); } }
-                }
-
-                Desc {
-                    text: "Автоматически удаляет рекламные параметры отслеживания (utm_*, fbclid, si, gclid, igsh, mc_eid) при копировании ссылок в буфер обмена каждые 3 секунды.";
-                }
-
-                Rectangle {
-                    height: 32px;
-                    border-radius: Theme.radius-sm;
-                    background: Theme.bg;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        Text {
-                            text: "https://site.tld/post?utm_source=x&si=y  →  https://site.tld/post";
-                            color: Theme.text-tertiary;
-                            font-size: 11px;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                    }
-                }
-
-                Rectangle { vertical-stretch: 1; background: transparent; }
-
-                HorizontalLayout {
-                    spacing: 10px;
-                    NexusButton {
-                        text: "Очистить ссылку сейчас";
-                        outline: true;
-                        clicked => { Live.clip(true); }
-                    }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: Live.clean ? "Авто-очистка включена" : (Live.clip-status != "" ? Live.clip-status : "Только по кнопке");
-                        color: Live.clean ? Theme.accent : Theme.text-tertiary;
-                        font-size: 11px;
-                        vertical-alignment: center;
-                        horizontal-alignment: right;
-                        overflow: elide;
-                    }
-                }
             }
         }
 
-        // ROW 2: Smart 2FA Extractor + Per-Window Auto-Layout
-        HorizontalLayout {
+        // ====================================================================
+        // RIGHT COLUMN (~28%): Мои действия + Профили
+        // ====================================================================
+        VerticalLayout {
+            horizontal-stretch: 28;
+            min-width: 248px;
             spacing: 14px;
-            vertical-stretch: 1;
 
-            // Card 3: Smart 2FA Code Extractor
+            // Top: Мои действия
             MotionSurface {
-                horizontal-stretch: 1;
-                vertical-stretch: 1;
+                vertical-stretch: 0;
                 inner-padding: 16px;
                 content-spacing: 10px;
 
-                SectionHeader { title: "Умный перехват 2FA"; symbol: "key"; right-text: root.hint; }
+                Text { text: "Мои действия"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
 
-                Desc {
-                    text: "Выделяет одноразовый код (4–8 цифр) из вставленного сообщения без фонового чтения истории буфера. Поле очищается автоматически.";
-                }
+                Rectangle {
+                    height: 66px;
+                    border-radius: Theme.radius-sm;
+                    background: w-ta.has-hover ? Theme.surface-hover : Theme.input-bg;
+                    border-width: 1px;
+                    border-color: root.active-profile == "Рабочий" ? Theme.border-accent-soft : Theme.border;
+                    w-ta := TouchArea { mouse-cursor: pointer; clicked => { root.select-profile("Рабочий"); } }
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    message := NexusInput {
-                        horizontal-stretch: 1;
-                        masked: true;
-                        placeholder-text: "Вставьте сообщение с кодом 2FA…";
-                    }
-                    NexusButton {
-                        text: "Извлечь";
-                        primary: true;
-                        enabled: message.text != "";
-                        clicked => {
-                            result.text = Live.extract(message.text);
-                            message.text = "";
-                            root.hint = result.text == "" ? "Нужен один код из 4–8 цифр" : "Очистится через 30 с";
-                            clear.restart();
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 12px;
+                        LineIcon { symbol: "briefcase"; icon-size: 22px; ink: Theme.text-secondary; y: (parent.height - self.height) / 2; }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text { text: "Мой рабочий режим"; color: Theme.text-primary; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                        }
+                        VerticalLayout {
+                            alignment: space-between;
+                            LineIcon { symbol: "settings"; icon-size: 14px; ink: Theme.text-tertiary; x: parent.width - self.width; }
+                            Text { text: "Включить"; color: Theme.text-secondary; font-size: 11px; horizontal-alignment: right; }
                         }
                     }
                 }
 
-                Rectangle { vertical-stretch: 1; background: transparent; }
+                Rectangle {
+                    height: 66px;
+                    border-radius: Theme.radius-sm;
+                    background: g-ta.has-hover ? Theme.surface-hover : Theme.input-bg;
+                    border-width: 1px;
+                    border-color: root.active-profile == "Игровой" ? Theme.border-accent-soft : Theme.border;
+                    g-ta := TouchArea { mouse-cursor: pointer; clicked => { root.select-profile("Игровой"); } }
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    result := NexusInput {
-                        horizontal-stretch: 1;
-                        masked: true;
-                        placeholder-text: "Извлечённый код";
-                    }
-                    NexusButton {
-                        text: "Копировать код";
-                        outline: true;
-                        enabled: result.text != "";
-                        clicked => {
-                            result.copy-value();
-                            root.hint = "Код скопирован в буфер";
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 12px;
+                        LineIcon { symbol: "gamepad"; icon-size: 22px; ink: Theme.text-secondary; y: (parent.height - self.height) / 2; }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text { text: "Игровой режим"; color: Theme.text-primary; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                        }
+                        VerticalLayout {
+                            alignment: space-between;
+                            LineIcon { symbol: "settings"; icon-size: 14px; ink: Theme.text-tertiary; x: parent.width - self.width; }
+                            Text { text: "Включить"; color: Theme.text-secondary; font-size: 11px; horizontal-alignment: right; }
                         }
                     }
                 }
             }
 
-            // Card 4: Per-Window Auto-Layout (Hyprland)
+            // Bottom: Профили
             MotionSurface {
-                horizontal-stretch: 1;
                 vertical-stretch: 1;
                 inner-padding: 16px;
                 content-spacing: 10px;
 
-                HorizontalLayout {
-                    spacing: 10px;
-                    SectionHeader { horizontal-stretch: 1; title: "Авто-раскладка по окнам"; symbol: "layers"; }
-                    NexusSwitch { checked <=> Live.layout; toggled(_) => { Live.automate(); } }
+                Text { text: "Профили"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+
+                ProfileMiniCard {
+                    name: "Повседневный";
+                    description: "Сбалансированный набор быстрых действий и параметров.";
+                    active: root.active-profile == "Рабочий" || root.active-profile == "Стрим / Медиа";
+                    clicked => { root.select-profile("Рабочий"); }
                 }
 
-                Desc {
-                    text: "Переключает раскладку всех клавиатур Hyprland при фокусе окна. Формат правил: class=индекс (0 — первая, 1 — вторая).";
+                ProfileMiniCard {
+                    name: "Работа";
+                    description: "Спокойное оформление. Минимум отвлекающих элементов.";
+                    active: root.active-profile == "Фокус / Код" || root.active-profile == "Ночной";
+                    clicked => { root.select-profile("Фокус / Код"); }
                 }
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    NexusInput {
-                        horizontal-stretch: 1;
-                        text <=> Live.rules;
-                        placeholder-text: "kitty=0,code=0,org.telegram.desktop=1";
-                        accepted => { Live.automate(); }
-                    }
-                    NexusButton {
-                        text: "Применить";
-                        primary: true;
-                        clicked => { Live.automate(); }
-                    }
+                ProfileMiniCard {
+                    name: "Игры";
+                    description: "Удобный доступ к игровым настройкам и параметрам.";
+                    active: root.active-profile == "Игровой";
+                    clicked => { root.select-profile("Игровой"); }
                 }
 
                 Rectangle { vertical-stretch: 1; background: transparent; }
-
-                Text {
-                    text: Live.layout ? "Активно · отслеживание окон через hyprctl activewindow" : "Отключено · включите тумблер для автопереключения";
-                    color: Live.layout ? Theme.accent : Theme.text-tertiary;
-                    font-size: 11px;
-                    overflow: elide;
-                }
-            }
-        }
-
-        // BOTTOM STRIP: Profile & Sensor Scenarios
-        MotionSurface {
-            inner-padding: 15px;
-            content-spacing: 10px;
-
-            SectionHeader {
-                title: "Автоматические сценарии профилей и датчиков";
-                symbol: "flow";
-                right-text: Live.auto-state;
-            }
-
-            HorizontalLayout {
-                spacing: 14px;
-
-                Rectangle {
-                    horizontal-stretch: 1;
-                    height: 44px;
-                    border-radius: Theme.radius-sm;
-                    background: #FFFFFF04;
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 10px;
-                        spacing: 8px;
-                        Text { horizontal-stretch: 1; text: "Игра Steam → Игровой"; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; overflow: elide; }
-                        NexusButton { text: "Тест"; height: 26px; y: 9px; clicked => { Live.run-profile(true); } }
-                        NexusSwitch { y: 11px; checked <=> Live.game; toggled(_) => { Live.automate(); } }
-                    }
-                }
-
-                Rectangle {
-                    horizontal-stretch: 1;
-                    height: 44px;
-                    border-radius: Theme.radius-sm;
-                    background: #FFFFFF04;
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 10px;
-                        spacing: 8px;
-                        Text { horizontal-stretch: 1; text: "23:00–07:00 → Ночной"; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; overflow: elide; }
-                        NexusButton { text: "Тест"; height: 26px; y: 9px; clicked => { Live.run-profile(false); } }
-                        NexusSwitch { y: 11px; checked <=> Live.night; toggled(_) => { Live.automate(); } }
-                    }
-                }
-
-                Rectangle {
-                    horizontal-stretch: 1;
-                    height: 44px;
-                    border-radius: Theme.radius-sm;
-                    background: #FFFFFF04;
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 10px;
-                        spacing: 8px;
-                        Text { horizontal-stretch: 1; text: "ГП ≥ 95% → Оповещение"; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; overflow: elide; }
-                        NexusSwitch { y: 11px; checked <=> Live.gpu; toggled(_) => { Live.alert = false; Live.automate(); } }
-                    }
-                }
             }
         }
     }

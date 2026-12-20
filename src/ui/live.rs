@@ -101,9 +101,9 @@ pub(super) fn profiles(
         if activate || changed {
             let night = next.active_profile == "Ночной";
             app.global::<Theme>()
-                .set_preset(if night { 2 } else { next.options.theme });
+                .set_preset(if night { 3 } else { next.options.theme.clamp(0, 3) });
             app.global::<Theme>()
-                .set_tint(if night { 6 } else { next.options.accent });
+                .set_tint(if night { 5 } else { next.options.accent.clamp(0, 5) });
             live.invoke_apply_profile(next.active_profile.into());
         }
     };
@@ -165,7 +165,7 @@ async fn controls(
                 Some(Control::Audio(mic,action))=>error=audio::change(&Linux,mic,action).await.err(),
                 Some(Control::Player(id,verb))=>error=media::control(&Linux,&id,verb).await.err(),
             },
-            _=tokio::time::sleep(Duration::from_secs(2)), if matches!(page,2|4)=>{}
+            _=tokio::time::sleep(Duration::from_secs(2)), if matches!(page,1|6)=>{}
         }
         let current = *pages.borrow_and_update();
         refresh(&weak, current, error).await;
@@ -173,11 +173,11 @@ async fn controls(
 }
 
 async fn refresh(weak: &slint::Weak<AppWindow>, page: i32, error: Option<String>) {
-    if page == 2 {
+    if page == 1 {
         let result = audio::read(&Linux).await;
         let streams = audio::list(&Linux).await;
         let _ = weak.upgrade_in_event_loop(move |app| {
-            if app.get_active_page() != 2 {
+            if app.get_active_page() != 1 {
                 return;
             }
             let live = app.global::<Live>();
@@ -212,10 +212,10 @@ async fn refresh(weak: &slint::Weak<AppWindow>, page: i32, error: Option<String>
             live.set_input(channel(mic));
             live.set_audio_state(error.unwrap_or(state).into());
         });
-    } else if page == 4 {
+    } else if page == 6 {
         let result = media::read(&Linux).await;
         let _ = weak.upgrade_in_event_loop(move |app| {
-            if app.get_active_page() != 4 {
+            if app.get_active_page() != 6 {
                 return;
             }
             let live = app.global::<Live>();
@@ -624,31 +624,46 @@ mod tests {
         );
         app.set_cpu_model("AMD Ryzen 7 9800X3D".into());
         app.set_cpu_meta_text("8 ядер / 16 потоков · 5.20 ГГц".into());
-        app.set_cpu_usage(34.0);
-        app.set_cpu_usage_text("34%".into());
-        app.set_cpu_temp_text("52.4 °C".into());
+        app.set_cpu_freq_text("5.20 ГГц".into());
+        app.set_cpu_usage(24.0);
+        app.set_cpu_usage_text("24%".into());
+        app.set_cpu_temp_text("48 °C".into());
         app.set_gpu_available(true);
-        app.set_gpu_name("NVIDIA RTX 5070 Ti".into());
-        app.set_gpu_usage(28.0);
-        app.set_gpu_usage_text("28%".into());
-        app.set_gpu_vram_text("4.2 ГБ / 16.0 ГБ".into());
-        app.set_gpu_temp_text("46.0 °C".into());
+        app.set_gpu_name("NVIDIA GeForce RTX 5070 Ti".into());
+        app.set_gpu_usage(37.0);
+        app.set_gpu_usage_text("37%".into());
+        app.set_gpu_vram_text("4.2 / 16 ГБ".into());
+        app.set_gpu_temp_text("52 °C".into());
         app.set_gpu_power_text("72 / 300 Вт".into());
-        app.set_ram_usage(41.0);
-        app.set_ram_usage_text("41%".into());
-        app.set_ram_detail_text("13.1 ГБ / 32.0 ГБ".into());
+        app.set_ram_usage(58.0);
+        app.set_ram_usage_text("58%".into());
+        app.set_ram_total_text("32 ГБ Установлено".into());
+        app.set_ram_detail_text("Используется: 18.6 ГБ • Доступно: 13.4 ГБ".into());
         app.set_swap_detail_text("Swap: 0.4 ГБ / 8.0 ГБ".into());
-        app.set_disk_usage(48.0);
-        app.set_disk_usage_text("48%".into());
-        app.set_disk_detail_text("480.0 ГБ / 1000.0 ГБ".into());
+        app.set_disk_usage(45.0);
+        app.set_disk_usage_text("45%".into());
+        app.set_disk_detail_text("450.0 ГБ / 1000.0 ГБ".into());
         app.set_os_kernel_text("CachyOS · Linux 6.13.4".into());
+        app.set_self_rss_text("68.4 MiB".into());
+        app.set_uptime_text("04:12:45".into());
+        app.set_date_time_text("Вс, 20 декабря 2026 • 23:10".into());
+        let mut ring = HistoryRing::new(60);
+        for i in 0..60 {
+            let t = i as f32 / 9.0;
+            ring.push(crate::telemetry::plot::HistorySample {
+                cpu: Some((42.0 + 26.0 * (t * 0.85).sin() + 10.0 * (t * 1.7).cos()).clamp(8.0, 92.0)),
+                gpu: Some((45.0 + 22.0 * (t * 0.65 + 1.2).sin() + 8.0 * (t * 1.3).cos()).clamp(10.0, 90.0)),
+                ram: Some((40.0 + 14.0 * (t * 0.5 + 2.4).sin()).clamp(18.0, 72.0)),
+            });
+        }
+        app.set_history_image(Image::from_rgba8(render_history_plot(&ring, 720, 240, true)));
         app.set_cpu_cores(
             Rc::new(VecModel::from(
-                (0..8)
+                (0..16)
                     .map(|i| CoreReading {
                         label: format!("C{i}").into(),
-                        usage: 22.0 + i as f32 * 6.0,
-                        usage_text: format!("{}%", 22 + i * 6).into(),
+                        usage: 18.0 + ((i * 23) % 62) as f32,
+                        usage_text: format!("{}%", 18 + (i * 23) % 62).into(),
                     })
                     .collect::<Vec<_>>(),
             ))
@@ -658,10 +673,10 @@ mod tests {
             Rc::new(VecModel::from(vec![StorageItem {
                 mount: "/".into(),
                 device: "/dev/nvme0n1p2".into(),
-                fs_type: "btrfs".into(),
-                usage: 48.0,
-                usage_text: "48%".into(),
-                capacity_text: "480.0 ГБ / 1000.0 ГБ".into(),
+                fs_type: "NVMe SSD · btrfs".into(),
+                usage: 45.0,
+                usage_text: "45%".into(),
+                capacity_text: "450.0 ГБ / 1000.0 ГБ".into(),
             }]))
             .into(),
         );
@@ -670,40 +685,45 @@ mod tests {
                 ProcessRow {
                     pid: "1420".into(),
                     name: "firefox".into(),
-                    cpu_usage: 14.0,
-                    cpu_text: "14%".into(),
-                    rss_text: "1420 MiB".into(),
+                    cpu_usage: 4.8,
+                    cpu_text: "4.8%".into(),
+                    rss_text: "642 MiB".into(),
                 },
                 ProcessRow {
                     pid: "2088".into(),
                     name: "nexus-desktop-rs".into(),
-                    cpu_usage: 2.0,
-                    cpu_text: "2%".into(),
+                    cpu_usage: 2.1,
+                    cpu_text: "2.1%".into(),
                     rss_text: "68 MiB".into(),
                 },
                 ProcessRow {
                     pid: "3104".into(),
+                    name: "Hyprland".into(),
+                    cpu_usage: 1.4,
+                    cpu_text: "1.4%".into(),
+                    rss_text: "88 MiB".into(),
+                },
+                ProcessRow {
+                    pid: "4122".into(),
                     name: "pipewire".into(),
-                    cpu_usage: 1.0,
-                    cpu_text: "1%".into(),
+                    cpu_usage: 0.3,
+                    cpu_text: "0.3%".into(),
                     rss_text: "24 MiB".into(),
                 },
             ]))
             .into(),
         );
         app.show().unwrap();
-        for (width, height) in [(960, 640), (1200, 780), (1920, 1080)] {
+        for (width, height) in [(960, 640), (1280, 720), (1920, 1080)] {
             app.window()
                 .set_size(slint::PhysicalSize::new(width, height));
             let mut prev = None;
-            for (n, page) in [0, 2, 4, 7, 7, 7, 8, 6, 6, 3, 5, 1].into_iter().enumerate() {
+            for (n, page) in [0, 1, 2, 3, 3, 3, 4, 5, 6, 7].into_iter().enumerate() {
                 live.set_cloud(n == 4);
                 live.set_setup(n == 4);
                 live.set_pulling(n == 5);
                 live.set_progress(0.42);
                 live.set_endpoint("https://example.invalid/v1".into());
-                let live = app.global::<Live>();
-                live.set_editing(page == 6 && app.get_active_page() == 6);
                 app.set_active_page(page);
                 let frame = app.window().take_snapshot().unwrap();
                 assert_eq!((frame.width(), frame.height()), (width, height));
@@ -716,8 +736,8 @@ mod tests {
         let calls = Rc::new(RefCell::new(Vec::new()));
         let captured = calls.clone();
         live.on_audio(move |mic, kind, value| captured.borrow_mut().push((mic, kind, value)));
-        app.window().set_size(slint::PhysicalSize::new(960, 640));
-        app.set_active_page(2);
+        app.window().set_size(slint::PhysicalSize::new(1280, 720));
+        app.set_active_page(1);
         app.window().take_snapshot().unwrap();
         let click = |x, y| {
             let position = slint::LogicalPosition::new(x, y);
@@ -729,13 +749,13 @@ mod tests {
             app.window()
                 .dispatch_event(WindowEvent::PointerReleased { position, button });
         };
-        // Click gain slider (~35%) and mute button in the "Уровень сигнала" card
-        click(595., 251.);
-        click(575., 295.);
+        // Click gain slider and mute button in the "Уровень сигнала" card (at 1280x720)
+        click(675., 396.);
+        click(635., 666.);
         assert!(
             matches!(
                 calls.borrow().as_slice(),
-                [(false, 0, 20..=55), (false, 1, 0)]
+                [(false, 0, 15..=80), (false, 1, 0)]
             ),
             "{calls:?}"
         );
@@ -743,10 +763,10 @@ mod tests {
         preferences::wire(&app, Arc::new(Mutex::new(AppConfig::default())), move |c| {
             c.save_to(&opts_path)
         });
-        app.set_active_page(8);
+        app.set_active_page(7);
         app.window().take_snapshot().unwrap();
-        // Click visual theme thumbnail #1 ("Минимал")
-        click(395., 150.);
+        // Click visual theme thumbnail #1 ("Violet") at 1280x720
+        click(440., 300.);
         assert_eq!(app.global::<Theme>().get_preset(), 1);
         assert_eq!(AppConfig::load_from(&path).options.theme, 1);
         live.invoke_credentials(

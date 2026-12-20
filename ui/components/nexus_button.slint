@@ -1,6 +1,8 @@
 import { Theme } from "../theme.slint";
 
-// 1:1 port of qml/components/NeoButton.qml with smooth color + tactile press transition.
+// Concept-faithful button:
+// - primary: luminous cyan-blue horizontal gradient with soft outer bloom
+// - secondary/outline: frosted translucent slate capsule with crisp 1px glass border
 export component NexusButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary: false;
@@ -8,7 +10,7 @@ export component NexusButton inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
 
-    height: 34px;
+    height: 36px;
     background: transparent;
     opacity: root.enabled ? 1.0 : 0.45;
 
@@ -22,13 +24,20 @@ export component NexusButton inherits Rectangle {
         height: parent.height;
         border-radius: Theme.radius-sm;
         background: root.primary
-            ? (ta.pressed ? #56B595 : ta.has-hover ? #7CD6B8 : Theme.accent)
+            ? (ta.pressed
+                ? @linear-gradient(90deg, Theme.cta-start.darker(0.12) 0%, Theme.cta-end.darker(0.12) 100%)
+                : ta.has-hover
+                    ? @linear-gradient(90deg, Theme.cta-start.brighter(0.1) 0%, Theme.cta-end.brighter(0.1) 100%)
+                    : @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%))
             : root.outline
-                ? (ta.has-hover ? Theme.surface-hover : transparent)
+                ? (ta.has-hover ? Theme.accent.with-alpha(0.18) : Theme.accent.with-alpha(0.08))
                 : (ta.has-hover ? Theme.surface-hover : Theme.surface-elevated);
         border-width: 1px;
-        border-color: root.primary ? transparent : (root.outline ? Theme.accent : Theme.border);
-        animate background { duration: Theme.anim-fast; }
+        border-color: root.primary
+            ? #FFFFFF30
+            : (root.outline ? Theme.border-accent-soft : Theme.border);
+        drop-shadow-blur: root.primary && root.enabled ? (ta.has-hover ? 20px : 14px) : 0px;
+        drop-shadow-color: root.primary && root.enabled ? Theme.cta-end.with-alpha(0.45) : transparent;
         animate border-color { duration: Theme.anim-fast; }
     }
 
@@ -50,9 +59,9 @@ export component NexusButton inherits Rectangle {
 
         Text {
             text: root.text;
-            color: root.primary ? #0C0F14 : (root.outline ? Theme.accent : Theme.text-primary);
+            color: root.primary ? #05131E : (root.outline ? Theme.text-primary : Theme.text-primary);
             font-size: 12px;
-            font-weight: root.primary ? 600 : 500;
+            font-weight: root.primary ? 700 : 500;
             vertical-alignment: center;
         }
     }

@@ -1,74 +1,22 @@
 import { LineIcon } from "../components/line_icon.slint";
 import { Live } from "../live.slint";
 import { Theme } from "../theme.slint";
-import { NexusInput } from "../components/nexus_input.slint";
-import { NexusSelect } from "../components/nexus_select.slint";
-import { NexusButton } from "../components/nexus_button.slint";
-import { NexusCoreOrb } from "../components/nexus_core_orb.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
-import { SectionHeader } from "../components/section_header.slint";
+import { NexusButton } from "../components/nexus_button.slint";
+import { NexusSelect } from "../components/nexus_select.slint";
 
-component CategoryTile inherits MotionSurface {
+component ToolCategoryCard inherits Rectangle {
     in property <string> title;
-    in property <string> subtitle;
+    in property <string> items-text;
     in property <string> symbol;
-    in property <bool> selected: false;
-
-    interactive: true;
-    active: root.selected;
-    inner-padding: 14px;
-    content-spacing: 6px;
-
-    HorizontalLayout {
-        spacing: 10px;
-        Rectangle {
-            width: 34px;
-            height: 34px;
-            border-radius: 8px;
-            background: root.selected ? Theme.accent-muted : Theme.surface-elevated;
-            border-width: 1px;
-            border-color: root.selected ? Theme.border-accent-soft : Theme.border;
-            animate background { duration: Theme.anim-fast; }
-            LineIcon {
-                symbol: root.symbol;
-                icon-size: 17px;
-                ink: root.selected ? Theme.accent : Theme.text-secondary;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-            }
-        }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 2px;
-            Text {
-                text: root.title;
-                color: root.selected ? Theme.accent : Theme.text-primary;
-                font-size: 13px;
-                font-weight: 600;
-                overflow: elide;
-            }
-            Text {
-                text: root.subtitle;
-                color: Theme.text-tertiary;
-                font-size: 10px;
-                overflow: elide;
-            }
-        }
-    }
-}
-
-component ActionWheelTile inherits Rectangle {
-    in property <string> title;
-    in property <string> hint;
     in property <bool> selected: false;
     callback clicked();
 
-    height: 54px;
+    vertical-stretch: 1;
     border-radius: Theme.radius-sm;
-    background: root.selected ? Theme.accent-muted : (ta.has-hover ? Theme.surface-hover : Theme.surface-elevated);
-    border-width: 1px;
-    border-color: root.selected ? Theme.accent : Theme.border;
+    background: root.selected ? Theme.accent.with-alpha(0.14) : (ta.has-hover ? Theme.surface-hover : Theme.input-bg);
+    border-width: root.selected ? 1.5px : 1px;
+    border-color: root.selected ? Theme.cta-start : Theme.border;
     animate background { duration: Theme.anim-fast; }
     animate border-color { duration: Theme.anim-fast; }
 
@@ -78,33 +26,180 @@ component ActionWheelTile inherits Rectangle {
     }
 
     VerticalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
+        padding: 14px;
+        spacing: 8px;
         alignment: center;
-        spacing: 2px;
+
         Text {
             text: root.title;
-            color: root.selected ? Theme.accent : Theme.text-primary;
-            font-size: 12px;
+            color: Theme.text-primary;
+            font-size: 15px;
             font-weight: 600;
-            overflow: elide;
         }
-        Text {
-            text: root.hint;
-            color: Theme.text-tertiary;
-            font-size: 10px;
-            overflow: elide;
+
+        HorizontalLayout {
+            spacing: 12px;
+
+            LineIcon {
+                symbol: root.symbol;
+                icon-size: 26px;
+                ink: root.selected ? Theme.cta-end : Theme.text-secondary;
+                y: (parent.height - self.height) / 2;
+            }
+
+            Text {
+                horizontal-stretch: 1;
+                text: root.items-text;
+                color: Theme.text-secondary;
+                font-size: 12px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
         }
     }
 }
 
+// One 56° annular wedge segment inside the 320x320 NEXUS Radial Wheel
+component RadialWedge inherits Rectangle {
+    in property <angle> start-deg;
+    in property <angle> end-deg;
+    in property <angle> mid-deg;
+    in property <string> label;
+    in property <string> symbol;
+    in property <bool> selected: false;
+    callback clicked();
+
+    width: 100%;
+    height: 100%;
+    background: transparent;
+
+    property <float> r-out: 47.0;
+    property <float> r-in: 21.0;
+
+    // Wedge slice path (0..100 viewbox)
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        fill: root.selected
+            ? @linear-gradient(135deg, Theme.cta-start.with-alpha(0.55) 0%, Theme.cta-end.with-alpha(0.28) 100%)
+            : (hit.has-hover ? #FFFFFF1A : #FFFFFF0D);
+        stroke: root.selected ? Theme.cta-end : #FFFFFF26;
+        stroke-width: root.selected ? 1.4px : 0.9px;
+
+        MoveTo { x: 50 + root.r-in * cos(root.start-deg); y: 50 + root.r-in * sin(root.start-deg); }
+        LineTo { x: 50 + root.r-out * cos(root.start-deg); y: 50 + root.r-out * sin(root.start-deg); }
+        ArcTo {
+            radius-x: root.r-out; radius-y: root.r-out;
+            x: 50 + root.r-out * cos(root.end-deg); y: 50 + root.r-out * sin(root.end-deg);
+            large-arc: false; sweep: true;
+        }
+        LineTo { x: 50 + root.r-in * cos(root.end-deg); y: 50 + root.r-in * sin(root.end-deg); }
+        ArcTo {
+            radius-x: root.r-in; radius-y: root.r-in;
+            x: 50 + root.r-in * cos(root.start-deg); y: 50 + root.r-in * sin(root.start-deg);
+            large-arc: false; sweep: false;
+        }
+        Close {}
+    }
+
+    // Positioned clickable cluster at sector midpoint (radius 34%)
+    Rectangle {
+        width: 82px;
+        height: 46px;
+        x: parent.width * (0.5 + 0.345 * cos(root.mid-deg)) - self.width / 2;
+        y: parent.height * (0.5 + 0.345 * sin(root.mid-deg)) - self.height / 2;
+        background: transparent;
+
+        hit := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            LineIcon {
+                symbol: root.symbol;
+                icon-size: 16px;
+                ink: root.selected ? #FFFFFF : Theme.text-secondary;
+                x: (parent.width - self.width) / 2;
+            }
+            Text {
+                text: root.label;
+                color: root.selected ? #FFFFFF : Theme.text-primary;
+                font-size: 10px;
+                font-weight: root.selected ? 600 : 500;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component RecentFileCard inherits Rectangle {
+    in property <string> badge;
+    in property <string> name;
+    in property <string> meta;
+    in property <string> time-text;
+    in property <bool> clickable: false;
+    callback clicked();
+
+    height: 68px;
+    border-radius: Theme.radius-sm;
+    background: ta.has-hover && root.clickable ? Theme.surface-hover : Theme.input-bg;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    ta := TouchArea {
+        enabled: root.clickable;
+        mouse-cursor: root.clickable ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 10px;
+
+        Rectangle {
+            width: 34px;
+            height: 40px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 6px;
+            background: Theme.surface-elevated;
+            border-width: 1px;
+            border-color: Theme.border;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.badge;
+                color: Theme.cta-end;
+                font-size: 9px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.name; color: Theme.text-primary; font-size: 12px; font-weight: 600; overflow: elide; }
+            Text { text: root.meta; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+            Text { text: root.time-text; color: Theme.text-tertiary; font-size: 10px; overflow: elide; }
+        }
+    }
+}
+
+// Concept Screenshot 6: Файлы и инструменты (3-column split ~30% / 40% / 30%)
 export component ConverterPage inherits Flickable {
-    property <int> category: 0;       // 0=Video, 1=Audio, 2=Images, 3=Documents/Files
-    property <int> action-mode: 0;    // 0=Convert, 1=Compress, 2=Resize/Compact, 3=Audio Track
+    property <int> category: 0;       // 0=Изображения, 1=Видео/Аудио, 2=Файлы
+    property <int> wheel-idx: 0;      // 0..5 radial actions
     property <int> format-idx: 0;
     property <int> quality-idx: 0;
-    property <int> effective-category: root.category == 3 ? 2 : root.category;
-    property <int> target: root.effective-category * 3 + root.format-idx;
+    property <int> backend-cat: root.category == 0 ? 2 : (root.category == 1 ? 0 : 1);
+    property <int> target: root.backend-cat * 3 + root.format-idx;
     property <string> source: Live.source;
 
     changed source => { Live.preview(root.source, root.target); }
@@ -118,310 +213,267 @@ export component ConverterPage inherits Flickable {
         height: max(root.height, self.preferred-height);
         spacing: 14px;
 
-        // LEFT COLUMN: Category Cards
-        VerticalLayout {
-            width: root.width < 1040px ? 168px : 198px;
-            spacing: 10px;
-
-            CategoryTile {
-                title: "Видео";
-                subtitle: "MP4 · WebM · GIF";
-                symbol: "media";
-                selected: root.category == 0;
-                clicked => { root.category = 0; root.format-idx = 0; root.quality-idx = 0; root.action-mode = 0; }
-            }
-            CategoryTile {
-                title: "Аудио";
-                subtitle: "MP3 · WAV · FLAC";
-                symbol: "sound";
-                selected: root.category == 1;
-                clicked => { root.category = 1; root.format-idx = 0; root.quality-idx = 0; root.action-mode = 3; }
-            }
-            CategoryTile {
-                title: "Изображения";
-                subtitle: "PNG · JPG · WebP";
-                symbol: "preview";
-                selected: root.category == 2;
-                clicked => { root.category = 2; root.format-idx = 0; root.quality-idx = 0; root.action-mode = 0; }
-            }
-            CategoryTile {
-                title: "Документы";
-                subtitle: "Кадры · Снимки";
-                symbol: "disk";
-                selected: root.category == 3;
-                clicked => { root.category = 3; root.format-idx = 0; root.quality-idx = 0; root.action-mode = 0; }
-            }
-
-            MotionSurface {
-                vertical-stretch: 1;
-                inner-padding: 14px;
-                content-spacing: 8px;
-
-                SectionHeader { title: "Движок"; symbol: "settings"; }
-                Text {
-                    text: "FFmpeg · локально";
-                    color: Theme.accent;
-                    font-size: 12px;
-                    font-weight: 600;
-                }
-                Text {
-                    text: "Исходный файл сохраняется без изменений. Результат создаётся рядом с суффиксом -nexus.";
-                    color: Theme.text-tertiary;
-                    font-size: 11px;
-                    wrap: word-wrap;
-                }
-                Rectangle { vertical-stretch: 1; background: transparent; }
-                HorizontalLayout {
-                    Text { text: "Формат"; color: Theme.text-tertiary; font-size: 11px; horizontal-stretch: 1; }
-                    Text { text: format-box.current-value; color: Theme.text-primary; font-size: 11px; font-weight: 600; }
-                }
-            }
-        }
-
-        // CENTER COLUMN: Focal Conversion Hub + Action Wheel + Live Progress
+        // ====================================================================
+        // LEFT COLUMN (~30%): Категории инструментов
+        // ====================================================================
         MotionSurface {
-            horizontal-stretch: 1;
-            vertical-stretch: 1;
-            inner-padding: 18px;
-            content-spacing: 14px;
-
-            SectionHeader {
-                title: "Центр обработки файлов";
-                symbol: "convert";
-                right-text: "FFmpeg · оригинал сохранится";
-            }
-
-            // Source Dropzone / File Picker
-            Rectangle {
-                height: 54px;
-                border-radius: Theme.radius-sm;
-                background: Theme.bg;
-                border-width: 1px;
-                border-color: Live.source != "" ? Theme.border-accent-soft : Theme.border;
-                animate border-color { duration: Theme.anim-fast; }
-
-                HorizontalLayout {
-                    padding: 9px;
-                    spacing: 10px;
-                    NexusInput {
-                        horizontal-stretch: 1;
-                        text <=> Live.source;
-                        placeholder-text: "Укажите путь к файлу или выберите через диалог…";
-                    }
-                    NexusButton {
-                        text: "Выбрать файл";
-                        enabled: !Live.working;
-                        clicked => { Live.pick(); }
-                    }
-                }
-            }
-
-            // Focal Action Hub: Left Actions | Central Core Orb | Right Actions
-            HorizontalLayout {
-                spacing: 14px;
-                vertical-stretch: 1;
-
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 10px;
-
-                    ActionWheelTile {
-                        title: "Конвертировать";
-                        hint: "Смена контейнера и кодека";
-                        selected: root.action-mode == 0;
-                        clicked => { root.action-mode = 0; root.quality-idx = 0; }
-                    }
-                    ActionWheelTile {
-                        title: "Сжать";
-                        hint: "Компактный битрейт";
-                        selected: root.action-mode == 1;
-                        clicked => { root.action-mode = 1; root.quality-idx = 2; }
-                    }
-                }
-
-                // Central Focal Progress Orb
-                VerticalLayout {
-                    width: 148px;
-                    alignment: center;
-                    spacing: 6px;
-
-                    NexusCoreOrb {
-                        width: 136px;
-                        height: 136px;
-                        x: (parent.width - self.width) / 2;
-                        progress: Live.working ? Live.fraction : (Live.fraction >= 0.99 ? 1.0 : 0.0);
-                        active: Live.working;
-                        completed: !Live.working && Live.fraction >= 0.99;
-                        center-label: format-box.current-value;
-                        sub-label: quality-box.current-value;
-                    }
-                }
-
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 10px;
-
-                    ActionWheelTile {
-                        title: "Оптимизация";
-                        hint: "Сбалансированное качество";
-                        selected: root.action-mode == 2;
-                        clicked => { root.action-mode = 2; root.quality-idx = 1; }
-                    }
-                    ActionWheelTile {
-                        title: "Аудио-дорожка";
-                        hint: "Извлечь звук в MP3 / FLAC";
-                        selected: root.action-mode == 3;
-                        clicked => { root.action-mode = 3; root.category = 1; root.format-idx = 0; root.quality-idx = 0; }
-                    }
-                }
-            }
-
-            // Output Settings & Launch Bar
-            HorizontalLayout {
-                spacing: 10px;
-                format-box := NexusSelect {
-                    horizontal-stretch: 1;
-                    current-index <=> root.format-idx;
-                    model: root.effective-category == 0
-                        ? ["MP4", "WebM", "GIF"]
-                        : root.effective-category == 1
-                            ? ["MP3", "WAV", "FLAC"]
-                            : ["PNG", "JPG", "WebP"];
-                    selected(_) => { root.quality-idx = 0; }
-                }
-                quality-box := NexusSelect {
-                    horizontal-stretch: 1;
-                    current-index <=> root.quality-idx;
-                    model: ((root.effective-category == 1 && root.format-idx > 0) || (root.effective-category == 2 && root.format-idx == 0))
-                        ? ["Без потерь"]
-                        : ["Высокое", "Среднее", "Компактное"];
-                }
-                NexusButton {
-                    text: Live.working ? "Обработка…" : "Конвертировать";
-                    primary: true;
-                    width: 146px;
-                    enabled: !Live.working && Live.source != "";
-                    clicked => { Live.start(false, Live.source, root.target, root.quality-idx); }
-                }
-            }
-
-            // Destination & Animated Progress Strip
-            VerticalLayout {
-                spacing: 6px;
-                Text {
-                    text: Live.destination != "" ? ("Результат: " + Live.destination) : ("Результат: имя-nexus." + format-box.current-value);
-                    color: Theme.accent;
-                    font-size: 12px;
-                    overflow: elide;
-                }
-                Rectangle {
-                    height: 6px;
-                    border-radius: 3px;
-                    background: Theme.surface-hover;
-                    clip: true;
-                    Rectangle {
-                        x: 0px;
-                        height: parent.height;
-                        width: parent.width * clamp(Live.fraction, 0.0, 1.0);
-                        border-radius: 3px;
-                        background: Theme.accent;
-                        animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
-                    }
-                }
-                Text {
-                    text: Live.job != "" ? Live.job : "Выберите категорию, файл и режим обработки";
-                    color: Theme.text-secondary;
-                    font-size: 11px;
-                    overflow: elide;
-                }
-            }
-        }
-
-        // RIGHT COLUMN: Recent Files
-        MotionSurface {
-            width: root.width < 1040px ? 204px : 244px;
+            horizontal-stretch: 30;
+            preferred-width: 0px;
+            min-width: 220px;
             vertical-stretch: 1;
             inner-padding: 16px;
             content-spacing: 10px;
 
-            SectionHeader { title: "Недавние файлы"; symbol: "disk"; right-text: Live.conversions.length + ""; }
+            Text { text: "Категории инструментов"; color: Theme.text-primary; font-size: 15px; font-weight: 600; }
 
-            if Live.conversions.length == 0: VerticalLayout {
+            ToolCategoryCard {
+                title: "Изображения";
+                items-text: "Изменение размера • Обрезка • Сжатие • Поворот • Конвертация форматов";
+                symbol: "preview";
+                selected: root.category == 0;
+                clicked => { root.category = 0; root.format-idx = 0; root.quality-idx = 0; }
+            }
+
+            ToolCategoryCard {
+                title: "Видео и Медиа";
+                items-text: "MP4 • WebM • GIF • Сжатие битрейта • Преобразование кадров FFmpeg";
+                symbol: "media";
+                selected: root.category == 1;
+                clicked => { root.category = 1; root.format-idx = 0; root.quality-idx = 0; }
+            }
+
+            ToolCategoryCard {
+                title: "Аудио и Файлы";
+                items-text: "Извлечение дорожки • MP3 • WAV • FLAC • Конвертация поддерживаемых форматов";
+                symbol: "folder";
+                selected: root.category == 2;
+                clicked => { root.category = 2; root.format-idx = 0; root.quality-idx = 0; }
+            }
+        }
+
+        // ====================================================================
+        // CENTER COLUMN (~40%): Радиальное меню NEXUS (6-segment wheel + dropzone)
+        // ====================================================================
+        MotionSurface {
+            horizontal-stretch: 40;
+            preferred-width: 0px;
+            min-width: 300px;
+            vertical-stretch: 1;
+            inner-padding: 16px;
+            content-spacing: 10px;
+
+            Text { text: "Радиальное меню NEXUS"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+
+            // Interactive 6-Segment Circular Radial Wheel
+            Rectangle {
                 vertical-stretch: 1;
-                alignment: center;
-                spacing: 6px;
-                LineIcon {
-                    symbol: "convert";
-                    icon-size: 24px;
-                    ink: Theme.text-tertiary;
+                min-height: 296px;
+                background: transparent;
+
+                wheel := Rectangle {
+                    property <length> side: min(parent.width, parent.height);
+                    width: clamp(side, 260px, 326px);
+                    height: self.width;
                     x: (parent.width - self.width) / 2;
-                }
-                Text {
-                    text: "Нет готовых файлов";
-                    color: Theme.text-secondary;
-                    font-size: 12px;
-                    horizontal-alignment: center;
-                }
-                Text {
-                    text: "Конвертированные файлы появятся здесь";
-                    color: Theme.text-tertiary;
-                    font-size: 11px;
-                    wrap: word-wrap;
-                    horizontal-alignment: center;
+                    y: (parent.height - self.height) / 2;
+                    background: transparent;
+
+                    // Soft radial aura behind wheel
+                    Rectangle {
+                        width: parent.width * 1.1;
+                        height: parent.height * 1.1;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: self.width / 2;
+                        background: @radial-gradient(circle, Theme.glow-primary 0%, transparent 66%);
+                    }
+
+                    // 6 Annular Wedge Sectors (each 56° with 4° gap)
+                    RadialWedge {
+                        start-deg: -148deg; end-deg: -92deg; mid-deg: -120deg;
+                        label: "Размер"; symbol: "resize";
+                        selected: root.wheel-idx == 0;
+                        clicked => { root.wheel-idx = 0; root.quality-idx = 1; }
+                    }
+                    RadialWedge {
+                        start-deg: -88deg; end-deg: -32deg; mid-deg: -60deg;
+                        label: "Обрезать"; symbol: "crop";
+                        selected: root.wheel-idx == 1;
+                        clicked => { root.wheel-idx = 1; root.quality-idx = 0; }
+                    }
+                    RadialWedge {
+                        start-deg: -28deg; end-deg: 28deg; mid-deg: 0deg;
+                        label: "Сжать"; symbol: "compress";
+                        selected: root.wheel-idx == 2;
+                        clicked => { root.wheel-idx = 2; root.quality-idx = 2; }
+                    }
+                    RadialWedge {
+                        start-deg: 32deg; end-deg: 88deg; mid-deg: 60deg;
+                        label: "Конверт."; symbol: "convert";
+                        selected: root.wheel-idx == 3;
+                        clicked => { root.wheel-idx = 3; root.quality-idx = 0; }
+                    }
+                    RadialWedge {
+                        start-deg: 92deg; end-deg: 148deg; mid-deg: 120deg;
+                        label: "Повернуть"; symbol: "rotate";
+                        selected: root.wheel-idx == 4;
+                        clicked => { root.wheel-idx = 4; root.quality-idx = 0; }
+                    }
+                    RadialWedge {
+                        start-deg: 152deg; end-deg: 208deg; mid-deg: 180deg;
+                        label: "Ещё"; symbol: "dots";
+                        selected: root.wheel-idx == 5;
+                        clicked => { root.wheel-idx = 5; }
+                    }
+
+                    // Central Glowing File Dropzone Hub (click to pick file!)
+                    Rectangle {
+                        width: parent.width * 0.36;
+                        height: self.width;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: self.width / 2;
+                        background: drop-ta.has-hover
+                            ? @radial-gradient(circle, #334155 0%, #1E293B 100%)
+                            : @radial-gradient(circle, #283345 0%, #151C26 100%);
+                        border-width: 1.5px;
+                        border-color: Live.source != "" ? Theme.cta-end : #FFFFFF38;
+                        drop-shadow-blur: 14px;
+                        drop-shadow-color: Live.source != "" ? Theme.cta-start.with-alpha(0.45) : #00000066;
+
+                        drop-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Live.pick(); }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            LineIcon {
+                                symbol: "file";
+                                icon-size: 28px;
+                                ink: Live.source != "" ? Theme.cta-end : Theme.text-primary;
+                                x: (parent.width - self.width) / 2;
+                            }
+                            Text {
+                                text: Live.working ? (round(Live.fraction * 100) + "%") : (Live.source != "" ? format-box.current-value : "Файл");
+                                color: Live.source != "" ? Theme.cta-end : Theme.text-secondary;
+                                font-size: 11px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
                 }
             }
 
-            if Live.conversions.length > 0: Flickable {
-                vertical-stretch: 1;
-                content-width: self.width;
-                content-height: recent-list.preferred-height;
+            // Compact Format + Convert Action Bar
+            HorizontalLayout {
+                spacing: 8px;
+                format-box := NexusSelect {
+                    width: 96px;
+                    height: 34px;
+                    current-index <=> root.format-idx;
+                    model: root.backend-cat == 0
+                        ? ["MP4", "WebM", "GIF"]
+                        : root.backend-cat == 1
+                            ? ["MP3", "WAV", "FLAC"]
+                            : ["PNG", "JPG", "WebP"];
+                }
+                NexusButton {
+                    horizontal-stretch: 1;
+                    height: 34px;
+                    text: Live.working ? "Обработка…" : (Live.source != "" ? "Конвертировать" : "Выбрать файл…");
+                    primary: Live.source != "";
+                    enabled: !Live.working;
+                    clicked => {
+                        if (Live.source == "") {
+                            Live.pick();
+                        } else {
+                            Live.start(false, Live.source, root.target, root.quality-idx);
+                        }
+                    }
+                }
+            }
 
-                recent-list := VerticalLayout {
-                    width: parent.width;
+            // Bottom Cyan Hint (matching Screenshot 6 footer)
+            Text {
+                text: Live.source != ""
+                    ? (Live.destination != "" ? Live.destination : Live.source)
+                    : "Выберите файл в центре или нажмите на сектор меню";
+                color: Theme.cta-end;
+                font-size: 12px;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        // ====================================================================
+        // RIGHT COLUMN (~30%): Недавние файлы + Info Summary
+        // ====================================================================
+        VerticalLayout {
+            horizontal-stretch: 30;
+            preferred-width: 0px;
+            min-width: 220px;
+            spacing: 14px;
+
+            MotionSurface {
+                vertical-stretch: 1;
+                inner-padding: 16px;
+                content-spacing: 10px;
+
+                Text { text: "Недавние файлы"; color: Theme.text-primary; font-size: 15px; font-weight: 600; }
+
+                VerticalLayout {
+                    vertical-stretch: 1;
                     spacing: 8px;
 
-                    for file in Live.conversions: Rectangle {
-                        height: 54px;
-                        border-radius: Theme.radius-sm;
-                        background: #FFFFFF04;
-                        border-width: 1px;
-                        border-color: Theme.border;
+                    if Live.conversions.length == 0: VerticalLayout {
+                        spacing: 8px;
+                        RecentFileCard { badge: "PNG"; name: "Скриншоты и графика"; meta: "PNG · JPG · WebP"; time-text: "Готово к обработке"; }
+                        RecentFileCard { badge: "MP4"; name: "Видео и клипы"; meta: "MP4 · WebM · GIF"; time-text: "Оригинал сохраняется"; }
+                        RecentFileCard { badge: "MP3"; name: "Аудиодорожки"; meta: "MP3 · WAV · FLAC"; time-text: "Движок FFmpeg"; }
+                    }
 
-                        VerticalLayout {
-                            padding: 8px;
-                            spacing: 4px;
-                            Text {
-                                text: file;
-                                color: Theme.text-primary;
-                                font-size: 11px;
-                                overflow: elide;
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                Rectangle {
-                                    height: 18px;
-                                    width: 44px;
-                                    border-radius: 4px;
-                                    background: Theme.accent-muted;
-                                    Text {
-                                        text: "READY";
-                                        color: Theme.accent;
-                                        font-size: 9px;
-                                        font-weight: 700;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                                Rectangle { horizontal-stretch: 1; background: transparent; }
-                                NexusButton {
-                                    text: "Папка";
-                                    height: 20px;
-                                    clicked => { Live.folder(file); }
-                                }
+                    if Live.conversions.length > 0: Flickable {
+                        vertical-stretch: 1;
+                        content-width: self.width;
+                        content-height: recent-list.preferred-height;
+                        recent-list := VerticalLayout {
+                            width: parent.width;
+                            spacing: 8px;
+                            for file in Live.conversions: RecentFileCard {
+                                badge: "FILE";
+                                name: file;
+                                meta: "FFmpeg · Готово";
+                                time-text: "Нажмите, чтобы открыть папку";
+                                clickable: true;
+                                clicked => { Live.folder(file); }
                             }
                         }
+                    }
+
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+                }
+            }
+
+            // Bottom Info Summary Card (with left cyan accent bar like Screenshot 6)
+            MotionSurface {
+                vertical-stretch: 0;
+                inner-padding: 14px;
+                content-spacing: 6px;
+
+                Text { text: "Обработка файлов FFmpeg"; color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle { width: 2.5px; border-radius: 1.5px; background: Theme.cta-end; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        Text { text: "• Исходный файл не перезаписывается"; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+                        Text { text: "• Суффикс результата: -nexus." + format-box.current-value; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+                        Text { text: Live.job != "" ? ("• " + Live.job) : "• Поддержка видео, аудио и графики"; color: Theme.text-tertiary; font-size: 11px; overflow: elide; }
                     }
                 }
             }

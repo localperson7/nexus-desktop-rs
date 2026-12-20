@@ -10,10 +10,10 @@ export component NexusInput inherits Rectangle {
     height: 36px;
     min-width: 68px;
     clip: true;
-    background: #13181E;
+    background: Theme.input-bg;
     border-radius: Theme.radius-sm;
     border-width: 1px;
-    border-color: field.has-focus ? Theme.accent : Theme.border-hairline;
+    border-color: field.has-focus ? Theme.cta-start : Theme.border;
     animate border-color { duration: Theme.anim-fast; easing: cubic-bezier(0.33,1,0.68,1); }
     Rectangle { x: 8px; y: 1px; height: 1px; width: parent.width - 16px; background: Theme.border-specular; }
     if field.has-focus: Rectangle {

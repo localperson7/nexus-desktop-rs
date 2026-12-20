@@ -1,0 +1,63 @@
+import { Theme } from "../theme.slint";
+
+// Geometric 3D faceted crystal "N" emblem matching the NEXUS visual concept screenshots.
+export component NexusLogo inherits Rectangle {
+    in property <length> size: 32px;
+    in property <bool> show-aura: false;
+
+    width: root.size;
+    height: root.size;
+    background: transparent;
+
+    // Optional soft cyan radial aura behind large hero emblem
+    if root.show-aura: Rectangle {
+        width: parent.width * 2.1;
+        height: parent.height * 2.1;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, Theme.cta-end.with-alpha(0.36) 0%, Theme.cta-start.with-alpha(0.14) 44%, transparent 72%);
+    }
+
+    // Left vertical pillar (deep cobalt-indigo bevel)
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        fill: @linear-gradient(180deg, #38BDF8 0%, #2563EB 52%, #1E2952 100%);
+        stroke: #7DD3FC80;
+        stroke-width: 1px;
+        commands: "M 14 14 L 30 6 L 34 86 L 14 78 Z";
+    }
+
+    // Right vertical pillar (violet-blue crystal facet)
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        fill: @linear-gradient(180deg, #818CF8 0%, #3B82F6 45%, #1E3A8A 100%);
+        stroke: #93C5FD80;
+        stroke-width: 1px;
+        commands: "M 68 18 L 86 10 L 86 82 L 68 92 Z";
+    }
+
+    // Diagonal crystal ribbon (luminous cyan-to-indigo highlight)
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        fill: @linear-gradient(135deg, #67E8F9 0%, #22D3EE 30%, #2563EB 72%, #312E81 100%);
+        stroke: #BAE6FDAA;
+        stroke-width: 1.2px;
+        commands: "M 14 14 L 32 6 L 86 82 L 68 92 Z";
+    }
+
+    // Bright upper facet specular gleam
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        fill: #E0F2FE44;
+        commands: "M 16 14 L 31 8 L 54 41 L 41 48 Z";
+    }
+}

@@ -1,329 +1,494 @@
 import { Slider } from "std-widgets.slint";
-import { Theme } from "../theme.slint";
 import { Live } from "../live.slint";
+import { Theme } from "../theme.slint";
+import { LineIcon } from "../components/line_icon.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
-import { SectionHeader } from "../components/section_header.slint";
-import { NexusSwitch } from "../components/nexus_switch.slint";
-import { NexusSelect } from "../components/nexus_select.slint";
 import { NexusButton } from "../components/nexus_button.slint";
-import { ProviderPanel } from "../components/provider_panel.slint";
+import { NexusInput } from "../components/nexus_input.slint";
+import { NexusLogo } from "../components/nexus_logo.slint";
+import { NexusSelect } from "../components/nexus_select.slint";
+import { NexusSwitch } from "../components/nexus_switch.slint";
 
-component Label inherits Text {
-    color: Theme.text-secondary;
-    font-size: 13px;
-    vertical-alignment: center;
-    overflow: elide;
+// Exact 4 Visual Theme Mini-Window Cards (Crimson, Violet, Ocean, Monochrome) matching Screenshot 8
+component ThemePreviewTile inherits Rectangle {
+    in property <string> label;
+    in property <color> bg-top;
+    in property <color> bg-bottom;
+    in property <color> accent-bar;
+    in property <color> panel-tint;
+    in property <bool> selected: false;
+    callback clicked();
+
     horizontal-stretch: 1;
-}
+    height: 112px;
+    background: transparent;
 
-export component SettingsPage inherits Flickable {
-    in-out property <bool> reduced-motion: false;
-    in property <int> refresh-interval-ms: 1000;
-    in property <string> config-path: "—";
-    in property <string> app-version;
-    callback reduced-motion-toggled(bool);
-    callback interval-selected(int);
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 
-    property <bool> expanded: root.height > 780px;
-    property <int> interval-step: root.refresh-interval-ms <= 500 ? 0
-        : root.refresh-interval-ms <= 1000 ? 1
-        : root.refresh-interval-ms <= 2000 ? 2 : 3;
+    VerticalLayout {
+        spacing: 6px;
 
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height + 6px);
+        Rectangle {
+            height: 86px;
+            border-radius: 10px;
+            background: @linear-gradient(135deg, root.bg-top 0%, root.bg-bottom 100%);
+            border-width: root.selected ? 2px : 1px;
+            border-color: root.selected ? Theme.cta-start : (ta.has-hover ? Theme.border-strong : Theme.border);
+            drop-shadow-blur: root.selected ? 12px : 0px;
+            drop-shadow-color: root.selected ? Theme.cta-start.with-alpha(0.4) : transparent;
+            clip: true;
 
-    body := VerticalLayout {
-        y: 2px;
-        width: min(1140px, root.width);
-        x: (root.width - self.width) / 2;
-        height: self.preferred-height;
-        spacing: 12px;
-
-        // Visual Theme Preview Thumbnails (always visible across all target sizes!)
-        MotionSurface {
-            inner-padding: 14px;
-            content-spacing: 10px;
-
-            SectionHeader {
-                title: "Тема оформления";
-                symbol: "layers";
-                right-text: ["NEXUS", "Минимал", "Кибер", "Океан", "Рубин", "Аметист", "Графит"][Theme.preset];
+            // Mini frosted window mockup inside preview card
+            Rectangle {
+                x: 8px;
+                y: 12px;
+                width: parent.width * 0.56;
+                height: 28px;
+                border-radius: 5px;
+                background: root.panel-tint;
+                border-width: 1px;
+                border-color: #FFFFFF20;
+                Rectangle { x: 6px; y: 6px; width: 28px; height: 4px; border-radius: 2px; background: root.accent-bar; }
+                Rectangle { x: 6px; y: 14px; width: parent.width - 14px; height: 3px; border-radius: 1.5px; background: #FFFFFF35; }
             }
 
-            HorizontalLayout {
-                spacing: 8px;
-                height: 82px;
+            Rectangle {
+                x: 8px;
+                y: 46px;
+                width: parent.width * 0.44;
+                height: 30px;
+                border-radius: 5px;
+                background: root.panel-tint;
+                border-width: 1px;
+                border-color: root.accent-bar.with-alpha(0.5);
+            }
 
-                for title[i] in ["NEXUS", "Минимал", "Кибер", "Океан", "Рубин", "Аметист", "Графит"]: Rectangle {
-                    horizontal-stretch: 1;
-                    background: Theme.backgrounds[i];
-                    border-width: Theme.preset == i ? 1.5px : 1px;
-                    border-color: Theme.preset == i ? Theme.accent : (thumb-ta.has-hover ? Theme.border-accent-soft : Theme.border-hairline);
-                    border-radius: Theme.radius-sm;
-                    animate border-color { duration: Theme.anim-fast; }
+            Rectangle {
+                x: parent.width * 0.56;
+                y: 38px;
+                width: parent.width * 0.36;
+                height: 38px;
+                border-radius: 5px;
+                background: root.panel-tint;
+                border-width: 1px;
+                border-color: #FFFFFF20;
+                Rectangle { x: 5px; y: 5px; width: parent.width - 10px; height: 4px; border-radius: 2px; background: root.accent-bar; }
+            }
 
-                    // Miniature UI preview chrome
-                    Rectangle {
-                        x: 8px;
-                        y: 8px;
-                        width: parent.width - 16px;
-                        height: 44px;
-                        border-radius: 5px;
-                        background: Theme.panels[i];
-                        Rectangle { x: 5px; y: 5px; width: parent.width * 0.24; height: 34px; border-radius: 3px; background: Theme.raised[i]; }
-                        Rectangle { x: parent.width * 0.36; y: 10px; width: parent.width * 0.42; height: 3px; border-radius: 1.5px; background: Theme.accent; }
-                        Rectangle { x: parent.width * 0.36; y: 18px; width: parent.width * 0.54; height: 18px; border-radius: 3px; background: Theme.raised[i]; }
-                    }
+            // Blue checkmark circle badge on active theme (exact match to Screenshot 8 Ocean card)
+            if root.selected: Rectangle {
+                width: 18px;
+                height: 18px;
+                x: parent.width - self.width - 6px;
+                y: 6px;
+                border-radius: 9px;
+                background: Theme.cta-start;
+                LineIcon {
+                    symbol: "check";
+                    icon-size: 11px;
+                    ink: #FFFFFF;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+        }
 
-                    Text {
-                        y: 55px;
-                        height: 22px;
-                        width: parent.width;
-                        text: title;
-                        font-size: 11px;
-                        font-weight: Theme.preset == i ? 600 : 400;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        color: Theme.preset == i ? Theme.accent : Theme.text-secondary;
-                    }
+        Text {
+            text: root.label;
+            color: root.selected ? Theme.text-primary : Theme.text-secondary;
+            font-size: 12px;
+            font-weight: root.selected ? 600 : 400;
+            horizontal-alignment: center;
+        }
+    }
+}
 
-                    thumb-ta := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            Theme.preset = i;
-                            Live.save();
+component AppearanceSliderRow inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <float> value: 0.7; // 0.0..1.0
+    callback changed-val(float);
+
+    height: 30px;
+    spacing: 12px;
+
+    Text {
+        width: 162px;
+        text: root.label;
+        color: Theme.text-primary;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+        height: 28px;
+        y: (parent.height - self.height) / 2;
+
+        rail := Rectangle {
+            x: 6px;
+            y: 12px;
+            height: 4px;
+            width: parent.width - 12px;
+            border-radius: 2px;
+            background: Theme.surface-hover;
+
+            Rectangle {
+                x: 0px;
+                height: 4px;
+                width: rail.width * clamp(root.value, 0.0, 1.0);
+                border-radius: 2px;
+                background: @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%);
+            }
+
+            Rectangle {
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                y: -4px;
+                x: rail.width * clamp(root.value, 0.0, 1.0) - 6px;
+                background: Theme.cta-end;
+                border-width: 2px;
+                border-color: #FFFFFF;
+            }
+        }
+
+        Slider {
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            minimum: 0;
+            maximum: 100;
+            value: round(clamp(root.value, 0.0, 1.0) * 100);
+            changed(v) => {
+                root.value = v / 100.0;
+                root.changed-val(root.value);
+            }
+        }
+    }
+}
+
+// Concept Screenshot 8: Настройки (2-column split ~62% / 38%)
+export component SettingsPage inherits Flickable {
+    in property <int> refresh-interval-ms: 1000;
+    in property <string> config-path: "—";
+    in property <string> app-version: "1.0.0";
+    in property <string> self-rss-text: "—";
+
+    callback set-reduced-motion(bool);
+    callback set-refresh-interval(int);
+    callback open-ai();
+
+    property <string> name-draft: Theme.user-name;
+    property <bool> autostart: true;
+    property <bool> minimize-tray: true;
+    property <bool> auto-updates: true;
+    property <bool> show-about: false;
+    property <float> radius-norm: clamp((Theme.corner-radius-px - 6.0) / 14.0, 0.0, 1.0);
+    property <float> opacity-norm: clamp((Theme.panel-opacity - 0.55) / 0.40, 0.0, 1.0);
+
+    content-width: self.width;
+    content-height: max(self.height, body.preferred-height);
+
+    body := HorizontalLayout {
+        width: root.width;
+        height: max(root.height, self.preferred-height);
+        spacing: 16px;
+
+        // ====================================================================
+        // LEFT COLUMN (~62%): Персонализация
+        // ====================================================================
+        MotionSurface {
+            horizontal-stretch: 62;
+            vertical-stretch: 1;
+            inner-padding: 20px;
+            content-spacing: 16px;
+
+            Text { text: "Персонализация"; color: Theme.text-primary; font-size: 17px; font-weight: 600; }
+
+            // Имя пользователя
+            VerticalLayout {
+                vertical-stretch: 0;
+                spacing: 6px;
+                Text { text: "Имя пользователя"; color: Theme.text-secondary; font-size: 13px; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    NexusInput {
+                        horizontal-stretch: 1;
+                        text <=> root.name-draft;
+                        placeholder-text: "Введите имя...";
+                        accepted => {
+                            if (root.name-draft != "") { Theme.user-name = root.name-draft; }
                         }
+                    }
+                    NexusButton {
+                        text: "Изменить имя";
+                        width: 134px;
+                        clicked => {
+                            if (root.name-draft != "") { Theme.user-name = root.name-draft; }
+                        }
+                    }
+                }
+                Text { text: "Имя используется в приветствиях NEXUS."; color: Theme.text-tertiary; font-size: 11px; }
+            }
+
+            // Тема оформления (Exact 4 visual mini-window preview cards)
+            VerticalLayout {
+                vertical-stretch: 0;
+                spacing: 8px;
+                Text { text: "Тема оформления"; color: Theme.text-secondary; font-size: 13px; }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    ThemePreviewTile {
+                        label: "Crimson";
+                        bg-top: #3F101B;
+                        bg-bottom: #12090C;
+                        accent-bar: #F43F5E;
+                        panel-tint: #261218CC;
+                        selected: Theme.preset == 0;
+                        clicked => { Theme.preset = 0; Live.save(); }
+                    }
+                    ThemePreviewTile {
+                        label: "Violet";
+                        bg-top: #2E1A4A;
+                        bg-bottom: #0E0B1A;
+                        accent-bar: #A855F7;
+                        panel-tint: #201634CC;
+                        selected: Theme.preset == 1;
+                        clicked => { Theme.preset = 1; Live.save(); }
+                    }
+                    ThemePreviewTile {
+                        label: "Ocean";
+                        bg-top: #0E3150;
+                        bg-bottom: #0B121D;
+                        accent-bar: #22D3EE;
+                        panel-tint: #152438CC;
+                        selected: Theme.preset == 2;
+                        clicked => { Theme.preset = 2; Live.save(); }
+                    }
+                    ThemePreviewTile {
+                        label: "Monochrome";
+                        bg-top: #4B5563;
+                        bg-bottom: #181A1F;
+                        accent-bar: #CBD5E1;
+                        panel-tint: #272A30CC;
+                        selected: Theme.preset == 3;
+                        clicked => { Theme.preset = 3; Live.save(); }
                     }
                 }
             }
 
-            // Accent Color Circles + Reduced Motion Row
-            HorizontalLayout {
-                spacing: 14px;
+            // Режим оформления (3-way Segmented Toggle: Тёмный | Светлый | Системный)
+            VerticalLayout {
+                vertical-stretch: 0;
+                spacing: 8px;
+                Text { text: "Режим оформления"; color: Theme.text-secondary; font-size: 13px; }
 
-                HorizontalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 8px;
-                    height: 30px;
+                Rectangle {
+                    height: 38px;
+                    border-radius: Theme.radius-sm;
+                    background: Theme.input-bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
 
-                    Text {
-                        text: "Акцентный цвет";
-                        color: Theme.text-secondary;
-                        font-size: 13px;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                    }
+                    HorizontalLayout {
+                        padding: 3px;
+                        spacing: 4px;
+                        for mode[i] in ["Тёмный", "Светлый", "Как в системе"]: Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: max(5px, Theme.radius-sm - 2px);
+                            background: Theme.theme-mode == i
+                                ? @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%)
+                                : (m-ta.has-hover ? Theme.surface-hover : transparent);
+                            drop-shadow-blur: Theme.theme-mode == i ? 12px : 0px;
+                            drop-shadow-color: Theme.theme-mode == i ? Theme.cta-end.with-alpha(0.4) : transparent;
 
-                    for ink[i] in Theme.accents: Rectangle {
-                        width: 28px;
-                        height: 28px;
-                        y: 1px;
-                        border-radius: 14px;
-                        border-width: Theme.tint == i ? 2px : 1px;
-                        border-color: Theme.tint == i ? ink : (dot-ta.has-hover ? Theme.border-hairline : transparent);
-                        animate border-color { duration: Theme.anim-fast; }
-
-                        Rectangle {
-                            width: 18px;
-                            height: 18px;
-                            x: 5px;
-                            y: 5px;
-                            border-radius: 9px;
-                            background: ink;
-                        }
-
-                        dot-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                Theme.tint = i;
-                                Live.save();
+                            m-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Theme.theme-mode = i; }
+                            }
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: mode;
+                                color: Theme.theme-mode == i ? #05131E : Theme.text-secondary;
+                                font-size: 12px;
+                                font-weight: Theme.theme-mode == i ? 700 : 500;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
                             }
                         }
                     }
                 }
+            }
 
-                Rectangle { width: 1px; height: 22px; y: 4px; background: Theme.border; }
+            // Акцентный цвет (Exact 6 Large Swatches matching Screenshot 8)
+            VerticalLayout {
+                vertical-stretch: 0;
+                spacing: 10px;
+                Text { text: "Акцентный цвет"; color: Theme.text-secondary; font-size: 13px; }
 
                 HorizontalLayout {
-                    spacing: 10px;
-                    height: 30px;
+                    spacing: 16px;
+                    alignment: start;
+
+                    for swatch[i] in Theme.accents: Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: transparent;
+                        border-width: Theme.tint == i ? 2px : 0px;
+                        border-color: Theme.tint == i ? Theme.text-primary : transparent;
+
+                        sw-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Theme.tint = i; Live.save(); }
+                        }
+
+                        Rectangle {
+                            width: 30px;
+                            height: 30px;
+                            x: 5px;
+                            y: 5px;
+                            border-radius: 15px;
+                            background: swatch;
+                            border-width: 1px;
+                            border-color: #FFFFFF35;
+                        }
+                    }
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; background: transparent; }
+        }
+
+        // ====================================================================
+        // RIGHT COLUMN (~38%): Внешний вид + Основные настройки + О программе
+        // ====================================================================
+        VerticalLayout {
+            horizontal-stretch: 38;
+            min-width: 300px;
+            spacing: 14px;
+
+            // Card 1: Внешний вид
+            MotionSurface {
+                vertical-stretch: 0;
+                inner-padding: 16px;
+                content-spacing: 10px;
+
+                Text { text: "Внешний вид"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+
+                AppearanceSliderRow {
+                    label: "Интенсивность размытия";
+                    value: Theme.blur-intensity;
+                    changed-val(v) => { Theme.blur-intensity = v; }
+                }
+                AppearanceSliderRow {
+                    label: "Скругление углов";
+                    value: root.radius-norm;
+                    changed-val(v) => { Theme.corner-radius-px = 6.0 + v * 14.0; }
+                }
+                AppearanceSliderRow {
+                    label: "Прозрачность панелей";
+                    value: root.opacity-norm;
+                    changed-val(v) => { Theme.panel-opacity = 0.55 + v * 0.40; }
+                }
+
+                HorizontalLayout {
+                    height: 28px;
                     Text {
-                        text: "Уменьшить движение";
-                        color: Theme.text-secondary;
-                        font-size: 13px;
+                        horizontal-stretch: 1;
+                        text: "Анимации интерфейса";
+                        color: Theme.text-primary;
+                        font-size: 12px;
                         vertical-alignment: center;
                     }
                     NexusSwitch {
-                        y: 4px;
-                        checked <=> root.reduced-motion;
-                        toggled(v) => { root.reduced-motion-toggled(v); }
+                        checked: !Theme.reduced-motion;
+                        y: (parent.height - self.height) / 2;
+                        toggled(enabled) => { root.set-reduced-motion(!enabled); }
                     }
                 }
             }
-        }
 
-        // Row 2: Telemetry Slider + Startup Section
-        HorizontalLayout {
-            spacing: 12px;
-
+            // Card 2: Основные настройки
             MotionSurface {
-                horizontal-stretch: 1;
-                inner-padding: 15px;
+                vertical-stretch: 0;
+                inner-padding: 16px;
                 content-spacing: 10px;
 
-                SectionHeader {
-                    title: "Телеметрия Linux";
-                    symbol: "monitor";
-                    right-text: ["0,5 с", "1,0 с", "2,0 с", "5,0 с"][root.interval-step];
-                }
-
-                // Clean NeoGlass Interval Slider
-                Rectangle {
-                    height: 34px;
-                    interval-rail := Rectangle {
-                        x: 8px;
-                        y: 15px;
-                        width: parent.width - 16px;
-                        height: 4px;
-                        border-radius: 2px;
-                        background: Theme.surface-hover;
-
-                        Rectangle {
-                            x: 0px;
-                            height: 4px;
-                            width: interval-rail.width * (root.interval-step / 3.0);
-                            border-radius: 2px;
-                            background: Theme.accent;
-                            animate width { duration: Theme.anim-fast; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
-
-                            Rectangle {
-                                width: 14px;
-                                height: 14px;
-                                border-radius: 7px;
-                                y: -5px;
-                                x: parent.width - 7px;
-                                background: Theme.text-primary;
-                                border-width: 3px;
-                                border-color: Theme.accent;
-                            }
-                        }
-                    }
-
-                    Slider {
-                        width: 100%;
-                        height: 100%;
-                        opacity: 0;
-                        minimum: 0;
-                        maximum: 3;
-                        step: 1;
-                        value: root.interval-step;
-                        released(v) => {
-                            root.interval-selected([500, 1000, 2000, 5000][clamp(round(v), 0, 3)]);
-                        }
-                    }
-                }
+                Text { text: "Основные настройки"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
 
                 HorizontalLayout {
-                    for lbl in ["0,5 с", "1 с", "2 с", "5 с"]: Text {
-                        horizontal-stretch: 1;
-                        text: lbl;
-                        color: Theme.text-tertiary;
-                        font-size: 10px;
-                        horizontal-alignment: center;
-                    }
+                    height: 26px;
+                    Text { horizontal-stretch: 1; text: "Запускать NEXUS вместе с системой"; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                    NexusSwitch { checked <=> root.autostart; y: (parent.height - self.height) / 2; }
                 }
-            }
-
-            MotionSurface {
-                horizontal-stretch: 1;
-                inner-padding: 15px;
-                content-spacing: 10px;
-
-                SectionHeader { title: "Сессия Hyprland и запуск"; symbol: "home"; }
-
+                HorizontalLayout {
+                    height: 26px;
+                    Text { horizontal-stretch: 1; text: "Сворачивать в системный трей"; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                    NexusSwitch { checked <=> root.minimize-tray; y: (parent.height - self.height) / 2; }
+                }
+                HorizontalLayout {
+                    height: 26px;
+                    Text { horizontal-stretch: 1; text: "Передавать телеметрию в ИИ"; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                    NexusSwitch { checked <=> Live.attach; y: (parent.height - self.height) / 2; toggled(_) => { Live.save(); } }
+                }
                 HorizontalLayout {
                     spacing: 10px;
-                    Label { text: "Стартовая вкладка"; }
+                    Text { horizontal-stretch: 1; text: "Язык интерфейса"; color: Theme.text-primary; font-size: 12px; vertical-alignment: center; }
                     NexusSelect {
-                        width: 184px;
-                        model: ["Главная", "Мониторинг", "Аудиостудия", "Конвертер", "Медиа", "Автоматизации", "Профили", "NEXUS", "Настройки"];
-                        current-index <=> Live.startup;
-                        selected(_) => { Live.save(); }
+                        width: 118px;
+                        height: 32px;
+                        model: ["Русский"];
+                        current-index: 0;
+                    }
+                }
+            }
+
+            // Card 3: О программе NEXUS
+            MotionSurface {
+                vertical-stretch: 1;
+                inner-padding: 16px;
+                content-spacing: 10px;
+
+                Text { text: "О программе NEXUS"; color: Theme.text-primary; font-size: 16px; font-weight: 600; }
+
+                HorizontalLayout {
+                    spacing: 12px;
+
+                    NexusLogo { size: 38px; y: (parent.height - self.height) / 2; }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text { text: "Версия: " + root.app-version; color: Theme.text-secondary; font-size: 12px; }
+                        Text { text: "NEXUS — Ваш центр управления Linux / Hyprland"; color: Theme.text-primary; font-size: 12px; wrap: word-wrap; }
+                    }
+
+                    NexusButton {
+                        text: root.show-about ? "Скрыть" : "О программе";
+                        width: 106px;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.show-about = !root.show-about; }
                     }
                 }
 
-                Text {
-                    text: "Конфигурация сохраняется атомарно в изолированном профиле XDG.";
+                if root.show-about: Text {
+                    text: "Конфиг: " + root.config-path + "  •  RSS: " + root.self-rss-text;
                     color: Theme.text-tertiary;
                     font-size: 11px;
-                    wrap: word-wrap;
+                    overflow: elide;
                 }
+
+                Rectangle { vertical-stretch: 1; background: transparent; }
             }
-        }
-
-        // Row 3: NEXUS AI Settings (Ollama + BYOK)
-        MotionSurface {
-            inner-padding: 15px;
-            content-spacing: 10px;
-
-            SectionHeader { title: "NEXUS (ИИ)"; symbol: "chat"; right-text: Live.feedback; }
-
-            HorizontalLayout {
-                spacing: 16px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 8px;
-                    Label { text: "Локальная модель · Ollama"; }
-                    NexusSelect {
-                        model: Live.models;
-                        current-index <=> Live.model-index;
-                        enabled: !Live.busy && Live.models.length > 1;
-                        selected(name) => {
-                            Live.preferred = self.current-index == 0 ? "" : name;
-                            Live.save();
-                        }
-                    }
-                }
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 10px;
-                    HorizontalLayout {
-                        Label { text: "Передавать телеметрию в Ollama"; }
-                        NexusSwitch { checked <=> Live.attach; toggled(_) => { Live.save(); } }
-                    }
-                    HorizontalLayout {
-                        Label { text: "Добавлять топ-5 процессов"; }
-                        NexusSwitch { enabled: Live.attach; checked <=> Live.include-processes; toggled(_) => { Live.save(); } }
-                    }
-                }
-            }
-
-            Rectangle { height: 1px; background: Theme.border; }
-
-            HorizontalLayout {
-                Label { text: Live.cloud-ready ? "BYOK · " + Live.remote-model : "BYOK · API-ключ не задан"; }
-                NexusButton {
-                    text: root.expanded ? "Свернуть" : "Настроить BYOK";
-                    outline: true;
-                    clicked => {
-                        root.expanded = !root.expanded;
-                        Live.feedback = "";
-                    }
-                }
-            }
-            if root.expanded: ProviderPanel {}
-        }
-
-        // Row 4: About (Linux / Hyprland)
-        MotionSurface {
-            inner-padding: 14px;
-            content-spacing: 6px;
-            SectionHeader {
-                title: "О приложении";
-                symbol: "settings";
-                right-text: "NEXUS Desktop · Linux / Hyprland · v" + root.app-version;
-            }
-            Label { text: "Конфиг: " + root.config-path; }
         }
     }
 }

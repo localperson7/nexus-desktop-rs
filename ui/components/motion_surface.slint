@@ -1,18 +1,19 @@
 import { Theme } from "../theme.slint";
 
-// 1:1 port of qml/components/MotionSurface.qml + GlassCard.qml:
-// 1px top specular highlight, 22px accent hairline, inner 2px hover micro-glow,
-// subtle -1px hover lift and interactive press feedback (all disabled under Reduced Motion).
+// Frosted dark glass card matching the NEXUS concept screenshots:
+// translucent panel allowing ambient radial glow bleed-through, crisp 1px specular border,
+// optional glowing cyan/accent border highlight, subtle interactive hover lift.
 export component MotionSurface inherits Rectangle {
     in property <bool> interactive: false;
     in property <bool> active: false;
-    in property <length> inner-padding: 18px;
-    in property <length> content-spacing: 12px;
+    in property <bool> glow-border: false;
+    in property <length> inner-padding: 16px;
+    in property <length> content-spacing: 10px;
     callback clicked();
 
-    property <bool> highlighted: root.active || touch.has-hover;
-    property <length> lift: (touch.has-hover && !Theme.reduced-motion)
-        ? (root.interactive && touch.pressed ? 0.5px : -1px)
+    property <bool> highlighted: root.active || root.glow-border || touch.has-hover;
+    property <length> lift: (root.interactive && touch.has-hover && !Theme.reduced-motion)
+        ? (touch.pressed ? 0.5px : -1px)
         : 0px;
     animate lift { duration: Theme.anim-fast; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
 
@@ -25,41 +26,22 @@ export component MotionSurface inherits Rectangle {
         height: parent.height;
         border-radius: Theme.radius-md;
         background: (root.interactive && touch.has-hover) ? Theme.surface-hover : Theme.surface;
-        border-width: 1px;
-        border-color: root.highlighted ? Theme.border-accent-soft : Theme.border;
+        border-width: root.glow-border || root.active ? 1.5px : 1px;
+        border-color: (root.glow-border || root.active)
+            ? Theme.cta-start
+            : (root.interactive && touch.has-hover ? Theme.border-accent-soft : Theme.border);
+        drop-shadow-blur: (root.glow-border || root.active) ? 14px : 0px;
+        drop-shadow-color: (root.glow-border || root.active) ? Theme.accent.with-alpha(0.35) : transparent;
         animate border-color { duration: Theme.anim-fast; }
         animate background { duration: Theme.anim-fast; }
 
-        // 1px top inner specular highlight + 22px left accent hairline
+        // Crisp 1px top specular glass edge highlight
         Rectangle {
             x: parent.border-radius;
             y: 1px;
             width: max(0px, parent.width - 2 * parent.border-radius);
             height: 1px;
             background: Theme.border-specular;
-
-            Rectangle {
-                x: 0px;
-                y: 0px;
-                width: min(22px, parent.width);
-                height: 1px;
-                background: root.highlighted ? Theme.accent : Theme.border-hairline;
-                animate background { duration: Theme.anim-fast; }
-            }
-        }
-
-        // Inner 2px micro-glow bevel on hover / active
-        Rectangle {
-            x: 2px;
-            y: 2px;
-            width: max(0px, parent.width - 4px);
-            height: max(0px, parent.height - 4px);
-            border-radius: max(0px, parent.border-radius - 2px);
-            background: transparent;
-            border-width: 2px;
-            border-color: Theme.accent-glow;
-            opacity: root.highlighted ? 1.0 : 0.0;
-            animate opacity { duration: Theme.anim-fast; }
         }
     }
 

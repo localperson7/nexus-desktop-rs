@@ -155,14 +155,18 @@ pub fn apply_telemetry_metrics(app: &AppWindow, snap: &TelemetrySnapshot) {
     // Memory & NEXUS own RSS (/proc/self/statm)
     app.set_ram_usage(snap.memory.usage_percent.unwrap_or(-1.0));
     app.set_ram_usage_text(format_opt_percent(snap.memory.usage_percent).into());
+    let ram_avail = snap.memory.total_bytes.saturating_sub(snap.memory.used_bytes);
+    app.set_ram_total_text(format!("{} Установлено", format_gib(snap.memory.total_bytes)).into());
     app.set_ram_detail_text(
         format!(
-            "{} / {}",
+            "Используется: {} • Доступно: {}",
             format_gib(snap.memory.used_bytes),
-            format_gib(snap.memory.total_bytes)
+            format_gib(ram_avail)
         )
         .into(),
     );
+    app.set_uptime_text(crate::telemetry::uptime_label().into());
+    app.set_date_time_text(crate::telemetry::local_datetime_label().into());
     let swap_text = if snap.memory.swap_total_bytes > 0 {
         format!(
             "Swap: {} / {}",
@@ -260,8 +264,22 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
         app.set_active_profile(cfg.active_profile.clone().into());
         app.set_refresh_interval_ms(cfg.refresh_interval_ms as i32);
     }
-    app.set_app_version(env!("CARGO_PKG_VERSION").into());
+    app.set_app_version("1.0.0".into());
     app.set_os_kernel_text(crate::telemetry::os_kernel_label().into());
+    app.set_uptime_text(crate::telemetry::uptime_label().into());
+    app.set_date_time_text(crate::telemetry::local_datetime_label().into());
+    let default_user = std::env::var("USER")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| {
+            let mut ch = s.chars();
+            match ch.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + ch.as_str(),
+                None => s,
+            }
+        })
+        .unwrap_or_else(|| "Пользователь".to_string());
+    app.global::<Theme>().set_user_name(default_user.into());
     app.set_config_path(
         AppConfig::default_path()
             .map(|p| p.display().to_string())

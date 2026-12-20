@@ -1,41 +1,79 @@
 export global Theme {
     in-out property <bool> reduced-motion: false;
 
-    in-out property <int> preset;
-    in-out property <int> tint: 4;
-    out property <[color]> backgrounds: [#0D1014,#0e1013,#070a0f,#080e18,#0f0a0c,#0d0a14,#121212];
-    out property <[color]> panels: [#181D23,#17191c,#111a26,#102136,#231519,#20172f,#1e1e1e];
-    out property <[color]> raised: [#21282f,#1c2026,#152030,#162b42,#2a181e,#261b3e,#262626];
-    out property <[color]> accents: [#00D2FF,#3B82F6,#F43F5E,#A855F7,#67C9A8,#F59E0B,#E2E8F0];
-    // Exact NeoGlass + Emerald reference palette (from ThemeController.cpp)
-    out property <color> bg: backgrounds[preset];
-    out property <color> sidebar-bg: panels[preset];
-    out property <color> surface: panels[preset];
-    out property <color> surface-elevated: raised[preset];
-    out property <color> surface-hover: #2A333B;
-    out property <color> border: #D6E7F220;
-    out property <color> border-specular: #F7F7F812;
-    out property <color> border-hairline: #F7F7F829;
-    out property <color> border-accent-soft: accent.with-alpha(0.4);
+    // 4 Exact Concept Themes: 0=Crimson, 1=Violet, 2=Ocean (default), 3=Monochrome
+    in-out property <int> preset: 2;
+    // 6 Exact Accent Swatches: 0=Blue, 1=Red, 2=Purple, 3=Cyan, 4=Green, 5=White
+    in-out property <int> tint: 0;
+    // 0=Тёмный, 1=Светлый, 2=Системный (dark on Hyprland)
+    in-out property <int> theme-mode: 0;
 
-    // Typography tokens
-    out property <color> text-primary: #F7F7F8;
-    out property <color> text-secondary: #B8B8C1;
-    out property <color> text-tertiary: #9797A2;
+    // Live Appearance Sliders (Settings -> Внешний вид)
+    in-out property <float> blur-intensity: 0.72;
+    in-out property <float> corner-radius-px: 14.0;
+    in-out property <float> panel-opacity: 0.82;
+    in-out property <string> user-name: "Пользователь";
 
-    // Brand & status tokens
-    out property <color> accent: accents[tint];
-    out property <color> accent-muted: accent.with-alpha(0.15);
-    out property <color> accent-glow: accent.with-alpha(0.067);
-    out property <color> success: #67C9A8;
+    out property <bool> light: theme-mode == 1;
+
+    out property <[color]> dark-bgs: [#100A0D, #0E0B18, #0D1219, #101114];
+    out property <[color]> dark-panels: [#1D1318, #191529, #171E2A, #1B1D22];
+    out property <[color]> dark-raised: [#271A21, #231D38, #1F2837, #24272E];
+    out property <[color]> glow-primary-list: [#EF4444, #A855F7, #0EA5E9, #94A3B8];
+    out property <[color]> glow-secondary-list: [#B91C1C, #6366F1, #00E5FF, #64748B];
+
+    // 6 Accent Swatches matching Settings screenshot
+    out property <[color]> accents: [#1E88E5, #EF4444, #A855F7, #22C3C8, #22C55E, #F1F5F9];
+    out property <[color]> cta-starts: [#158BFF, #E11D48, #8B5CF6, #06B6D4, #10B981, #CBD5E1];
+    out property <[color]> cta-ends: [#00E5FF, #FB7185, #C084FC, #38BDF8, #34D399, #F8FAFC];
+
+    // Core Colors
+    out property <color> bg: light ? #EEF2F7 : dark-bgs[clamp(preset, 0, 3)];
+    out property <color> sidebar-bg: light
+        ? #FFFFFFD8
+        : dark-panels[clamp(preset, 0, 3)].with-alpha(clamp(panel-opacity + 0.04, 0.55, 0.98));
+    out property <color> surface: light
+        ? #FFFFFFD6
+        : dark-panels[clamp(preset, 0, 3)].with-alpha(clamp(panel-opacity, 0.50, 0.96));
+    out property <color> surface-elevated: light
+        ? #E4EBF3CC
+        : dark-raised[clamp(preset, 0, 3)].with-alpha(clamp(panel-opacity + 0.04, 0.55, 0.96));
+    out property <color> surface-hover: light ? #DCE6F2 : #283345;
+    out property <color> input-bg: light ? #F4F7FB : #0F151ECC;
+
+    out property <color> border: light ? #0F172A1E : #FFFFFF1F;
+    out property <color> border-strong: light ? #0F172A32 : #FFFFFF30;
+    out property <color> border-specular: light ? #FFFFFFAA : #FFFFFF26;
+    out property <color> border-hairline: light ? #0EA5E966 : #38BDF855;
+    out property <color> border-accent-soft: accent.with-alpha(0.65);
+
+    // Ambient Radial Glows (scale with blur-intensity)
+    out property <color> glow-primary: glow-primary-list[clamp(preset, 0, 3)].with-alpha(light ? 0.14 : (0.14 + 0.24 * blur-intensity));
+    out property <color> glow-secondary: glow-secondary-list[clamp(preset, 0, 3)].with-alpha(light ? 0.10 : (0.10 + 0.20 * blur-intensity));
+
+    // Typography
+    out property <color> text-primary: light ? #0F172A : #F1F5F9;
+    out property <color> text-secondary: light ? #475569 : #9AA6B8;
+    out property <color> text-tertiary: light ? #64748B : #6E7C91;
+
+    // Brand & Semantic Tokens
+    out property <color> accent: accents[clamp(tint, 0, 5)];
+    out property <color> cta-start: cta-starts[clamp(tint, 0, 5)];
+    out property <color> cta-end: cta-ends[clamp(tint, 0, 5)];
+    out property <color> accent-muted: accent.with-alpha(light ? 0.14 : 0.18);
+    out property <color> accent-glow: accent.with-alpha(light ? 0.10 : 0.22);
+    out property <color> cyan: #22D3EE;
+    out property <color> blue: #2B9BFF;
+    out property <color> violet: #818CF8;
+    out property <color> success: #22C55E;
     out property <color> warning: #F59E0B;
     out property <color> danger: #EF4444;
-    out property <color> slate-led: #8796A6;
+    out property <color> slate-led: #64748B;
 
-    // Geometry tokens
-    out property <length> radius-sm: 8px;
-    out property <length> radius-md: 12px;
-    out property <length> radius-lg: 16px;
+    // Geometry Tokens
+    out property <length> radius-sm: max(6px, (corner-radius-px - 4.0) * 1px);
+    out property <length> radius-md: clamp(corner-radius-px, 6.0, 22.0) * 1px;
+    out property <length> radius-lg: (clamp(corner-radius-px, 6.0, 22.0) + 4.0) * 1px;
 
     // Motion durations (strictly 0ms when Reduced Motion is active)
     out property <duration> anim-fast: reduced-motion ? 0ms : 120ms;

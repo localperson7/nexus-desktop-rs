@@ -328,9 +328,9 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            theme: 0,
+            theme: 2,
             automation: Default::default(),
-            accent: 4,
+            accent: 0,
             start: 0,
             local_model: String::new(),
             context: false,

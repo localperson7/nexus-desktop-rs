@@ -1,15 +1,14 @@
 import { Theme } from "../theme.slint";
 
-// 1:1 port of qml/components/MetricGauge.qml + LiveReading.qml:
-// 270° track, 41 precision ticks (major quarters / mid 5% / minor 2.5%),
-// smooth 220ms OutCubic arc & numeric interpolation, precision needle + white tip bead,
-// honest "—" when unavailable (never fakes 0%).
+// Concept-faithful 360° circular ring/donut gauge (Dashboard "Системные ресурсы"):
+// label above ring, dark slate ring track, luminous colored rounded arc with soft under-halo,
+// crisp centered "%" reading (honest "—" when unavailable).
 export component CircularGauge inherits Rectangle {
     in property <string> label: "ЦП";
     in property <float> value: -1.0;        // 0.0..100.0, negative means unavailable ("—")
     in property <string> suffix: "%";
     in property <string> sub-text: "";
-    in property <color> gauge-color: Theme.accent;
+    in property <color> gauge-color: Theme.blue;
 
     property <bool> available: root.value >= 0.0;
     property <float> target-val: root.available ? clamp(root.value, 0.0, 100.0) : 0.0;
@@ -19,224 +18,104 @@ export component CircularGauge inherits Rectangle {
         easing: cubic-bezier(0.33, 1.0, 0.68, 1.0);
     }
 
-    property <angle> start-deg: 135deg;
-    property <angle> sweep-deg: 270deg * clamp(root.animated-val / 100.0, 0.001, 0.999);
+    property <angle> start-deg: -90deg;
+    property <angle> sweep-deg: 360deg * clamp(root.animated-val / 100.0, 0.001, 0.998);
     property <angle> end-deg: root.start-deg + root.sweep-deg;
 
-    min-width: 112px;
-    min-height: 114px;
-    preferred-width: 124px;
-    preferred-height: 124px;
+    min-width: 74px;
+    min-height: 98px;
     background: transparent;
 
-    dial := Rectangle {
-        property <length> side: min(parent.width, parent.height);
-        width: side;
-        height: side;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        background: transparent;
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        spacing: 8px;
+        alignment: center;
 
-        // Background 270° track arc (radius 38 in 100x100 viewbox)
-        Path {
-            width: parent.width;
-            height: parent.height;
-            viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-            stroke: Theme.surface-hover;
-            stroke-width: 5px;
-            stroke-line-cap: round;
-            fill: transparent;
+        Text {
+            text: root.label;
+            color: Theme.text-secondary;
+            font-size: 12px;
+            font-weight: 500;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
 
-            MoveTo { x: 50 + 38 * cos(135deg); y: 50 + 38 * sin(135deg); }
-            ArcTo {
-                radius-x: 38; radius-y: 38;
-                x: 50 + 38 * cos(405deg); y: 50 + 38 * sin(405deg);
-                large-arc: true; sweep: true;
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 68px;
+            background: transparent;
+
+            dial := Rectangle {
+                property <length> side: min(parent.width, parent.height);
+                width: side;
+                height: side;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                background: transparent;
+
+            // Full 360° subtle dark ring track
+            Path {
+                width: parent.width;
+                height: parent.height;
+                viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+                stroke: Theme.light ? #CBD5E1 : #2C3646;
+                stroke-width: 7.5px;
+                fill: transparent;
+
+                MoveTo { x: 50; y: 12; }
+                ArcTo { radius-x: 38; radius-y: 38; x: 50; y: 88; large-arc: false; sweep: true; }
+                ArcTo { radius-x: 38; radius-y: 38; x: 50; y: 12; large-arc: false; sweep: true; }
             }
-        }
 
-        // Precision 41-tick hardware scale (0..40 across 270°, matching MetricGauge.qml)
-        // Major quarter marks (0%, 25%, 50%, 75%, 100%)
-        Path {
-            width: parent.width; height: parent.height;
-            viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-            stroke: Theme.text-secondary; stroke-width: 1px; fill: transparent;
+            // Soft luminous halo behind active arc
+            if root.available && root.animated-val > 0.4: Path {
+                width: parent.width;
+                height: parent.height;
+                viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+                stroke: root.gauge-color.with-alpha(0.28);
+                stroke-width: 12px;
+                stroke-line-cap: round;
+                fill: transparent;
 
-            MoveTo { x: 50 + 43 * cos(135deg); y: 50 + 43 * sin(135deg); }
-            LineTo { x: 50 + 48 * cos(135deg); y: 50 + 48 * sin(135deg); }
-            MoveTo { x: 50 + 43 * cos(202.5deg); y: 50 + 43 * sin(202.5deg); }
-            LineTo { x: 50 + 48 * cos(202.5deg); y: 50 + 48 * sin(202.5deg); }
-            MoveTo { x: 50 + 43 * cos(270deg); y: 50 + 43 * sin(270deg); }
-            LineTo { x: 50 + 48 * cos(270deg); y: 50 + 48 * sin(270deg); }
-            MoveTo { x: 50 + 43 * cos(337.5deg); y: 50 + 43 * sin(337.5deg); }
-            LineTo { x: 50 + 48 * cos(337.5deg); y: 50 + 48 * sin(337.5deg); }
-            MoveTo { x: 50 + 43 * cos(405deg); y: 50 + 43 * sin(405deg); }
-            LineTo { x: 50 + 48 * cos(405deg); y: 50 + 48 * sin(405deg); }
-        }
-
-        // Medium 5% ticks (60% textSecondary)
-        Path {
-            width: parent.width; height: parent.height;
-            viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-            stroke: #B8B8C199; stroke-width: 1px; fill: transparent;
-
-            MoveTo { x: 50 + 43 * cos(148.5deg); y: 50 + 43 * sin(148.5deg); }
-            LineTo { x: 50 + 46 * cos(148.5deg); y: 50 + 46 * sin(148.5deg); }
-            MoveTo { x: 50 + 43 * cos(162deg); y: 50 + 43 * sin(162deg); }
-            LineTo { x: 50 + 46 * cos(162deg); y: 50 + 46 * sin(162deg); }
-            MoveTo { x: 50 + 43 * cos(175.5deg); y: 50 + 43 * sin(175.5deg); }
-            LineTo { x: 50 + 46 * cos(175.5deg); y: 50 + 46 * sin(175.5deg); }
-            MoveTo { x: 50 + 43 * cos(189deg); y: 50 + 43 * sin(189deg); }
-            LineTo { x: 50 + 46 * cos(189deg); y: 50 + 46 * sin(189deg); }
-
-            MoveTo { x: 50 + 43 * cos(216deg); y: 50 + 43 * sin(216deg); }
-            LineTo { x: 50 + 46 * cos(216deg); y: 50 + 46 * sin(216deg); }
-            MoveTo { x: 50 + 43 * cos(229.5deg); y: 50 + 43 * sin(229.5deg); }
-            LineTo { x: 50 + 46 * cos(229.5deg); y: 50 + 46 * sin(229.5deg); }
-            MoveTo { x: 50 + 43 * cos(243deg); y: 50 + 43 * sin(243deg); }
-            LineTo { x: 50 + 46 * cos(243deg); y: 50 + 46 * sin(243deg); }
-            MoveTo { x: 50 + 43 * cos(256.5deg); y: 50 + 43 * sin(256.5deg); }
-            LineTo { x: 50 + 46 * cos(256.5deg); y: 50 + 46 * sin(256.5deg); }
-
-            MoveTo { x: 50 + 43 * cos(283.5deg); y: 50 + 43 * sin(283.5deg); }
-            LineTo { x: 50 + 46 * cos(283.5deg); y: 50 + 46 * sin(283.5deg); }
-            MoveTo { x: 50 + 43 * cos(297deg); y: 50 + 43 * sin(297deg); }
-            LineTo { x: 50 + 46 * cos(297deg); y: 50 + 46 * sin(297deg); }
-            MoveTo { x: 50 + 43 * cos(310.5deg); y: 50 + 43 * sin(310.5deg); }
-            LineTo { x: 50 + 46 * cos(310.5deg); y: 50 + 46 * sin(310.5deg); }
-            MoveTo { x: 50 + 43 * cos(324deg); y: 50 + 43 * sin(324deg); }
-            LineTo { x: 50 + 46 * cos(324deg); y: 50 + 46 * sin(324deg); }
-
-            MoveTo { x: 50 + 43 * cos(351deg); y: 50 + 43 * sin(351deg); }
-            LineTo { x: 50 + 46 * cos(351deg); y: 50 + 46 * sin(351deg); }
-            MoveTo { x: 50 + 43 * cos(364.5deg); y: 50 + 43 * sin(364.5deg); }
-            LineTo { x: 50 + 46 * cos(364.5deg); y: 50 + 46 * sin(364.5deg); }
-            MoveTo { x: 50 + 43 * cos(378deg); y: 50 + 43 * sin(378deg); }
-            LineTo { x: 50 + 46 * cos(378deg); y: 50 + 46 * sin(378deg); }
-            MoveTo { x: 50 + 43 * cos(391.5deg); y: 50 + 43 * sin(391.5deg); }
-            LineTo { x: 50 + 46 * cos(391.5deg); y: 50 + 46 * sin(391.5deg); }
-        }
-
-        // Intermediate 2.5% micro-ticks (32% textSecondary)
-        Path {
-            width: parent.width; height: parent.height;
-            viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-            stroke: #B8B8C152; stroke-width: 1px; fill: transparent;
-
-            MoveTo { x: 50 + 43 * cos(141.75deg); y: 50 + 43 * sin(141.75deg); }
-            LineTo { x: 50 + 44.5 * cos(141.75deg); y: 50 + 44.5 * sin(141.75deg); }
-            MoveTo { x: 50 + 43 * cos(155.25deg); y: 50 + 43 * sin(155.25deg); }
-            LineTo { x: 50 + 44.5 * cos(155.25deg); y: 50 + 44.5 * sin(155.25deg); }
-            MoveTo { x: 50 + 43 * cos(168.75deg); y: 50 + 43 * sin(168.75deg); }
-            LineTo { x: 50 + 44.5 * cos(168.75deg); y: 50 + 44.5 * sin(168.75deg); }
-            MoveTo { x: 50 + 43 * cos(182.25deg); y: 50 + 43 * sin(182.25deg); }
-            LineTo { x: 50 + 44.5 * cos(182.25deg); y: 50 + 44.5 * sin(182.25deg); }
-            MoveTo { x: 50 + 43 * cos(195.75deg); y: 50 + 43 * sin(195.75deg); }
-            LineTo { x: 50 + 44.5 * cos(195.75deg); y: 50 + 44.5 * sin(195.75deg); }
-
-            MoveTo { x: 50 + 43 * cos(209.25deg); y: 50 + 43 * sin(209.25deg); }
-            LineTo { x: 50 + 44.5 * cos(209.25deg); y: 50 + 44.5 * sin(209.25deg); }
-            MoveTo { x: 50 + 43 * cos(222.75deg); y: 50 + 43 * sin(222.75deg); }
-            LineTo { x: 50 + 44.5 * cos(222.75deg); y: 50 + 44.5 * sin(222.75deg); }
-            MoveTo { x: 50 + 43 * cos(236.25deg); y: 50 + 43 * sin(236.25deg); }
-            LineTo { x: 50 + 44.5 * cos(236.25deg); y: 50 + 44.5 * sin(236.25deg); }
-            MoveTo { x: 50 + 43 * cos(249.75deg); y: 50 + 43 * sin(249.75deg); }
-            LineTo { x: 50 + 44.5 * cos(249.75deg); y: 50 + 44.5 * sin(249.75deg); }
-            MoveTo { x: 50 + 43 * cos(263.25deg); y: 50 + 43 * sin(263.25deg); }
-            LineTo { x: 50 + 44.5 * cos(263.25deg); y: 50 + 44.5 * sin(263.25deg); }
-
-            MoveTo { x: 50 + 43 * cos(276.75deg); y: 50 + 43 * sin(276.75deg); }
-            LineTo { x: 50 + 44.5 * cos(276.75deg); y: 50 + 44.5 * sin(276.75deg); }
-            MoveTo { x: 50 + 43 * cos(290.25deg); y: 50 + 43 * sin(290.25deg); }
-            LineTo { x: 50 + 44.5 * cos(290.25deg); y: 50 + 44.5 * sin(290.25deg); }
-            MoveTo { x: 50 + 43 * cos(303.75deg); y: 50 + 43 * sin(303.75deg); }
-            LineTo { x: 50 + 44.5 * cos(303.75deg); y: 50 + 44.5 * sin(303.75deg); }
-            MoveTo { x: 50 + 43 * cos(317.25deg); y: 50 + 43 * sin(317.25deg); }
-            LineTo { x: 50 + 44.5 * cos(317.25deg); y: 50 + 44.5 * sin(317.25deg); }
-            MoveTo { x: 50 + 43 * cos(330.75deg); y: 50 + 43 * sin(330.75deg); }
-            LineTo { x: 50 + 44.5 * cos(330.75deg); y: 50 + 44.5 * sin(330.75deg); }
-
-            MoveTo { x: 50 + 43 * cos(344.25deg); y: 50 + 43 * sin(344.25deg); }
-            LineTo { x: 50 + 44.5 * cos(344.25deg); y: 50 + 44.5 * sin(344.25deg); }
-            MoveTo { x: 50 + 43 * cos(357.75deg); y: 50 + 43 * sin(357.75deg); }
-            LineTo { x: 50 + 44.5 * cos(357.75deg); y: 50 + 44.5 * sin(357.75deg); }
-            MoveTo { x: 50 + 43 * cos(371.25deg); y: 50 + 43 * sin(371.25deg); }
-            LineTo { x: 50 + 44.5 * cos(371.25deg); y: 50 + 44.5 * sin(371.25deg); }
-            MoveTo { x: 50 + 43 * cos(384.75deg); y: 50 + 43 * sin(384.75deg); }
-            LineTo { x: 50 + 44.5 * cos(384.75deg); y: 50 + 44.5 * sin(384.75deg); }
-            MoveTo { x: 50 + 43 * cos(398.25deg); y: 50 + 43 * sin(398.25deg); }
-            LineTo { x: 50 + 44.5 * cos(398.25deg); y: 50 + 44.5 * sin(398.25deg); }
-        }
-
-        // Animated value arc (only rendered when telemetry is available)
-        if root.available && root.animated-val > 0.2: Path {
-            width: parent.width; height: parent.height;
-            viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-            stroke: root.gauge-color;
-            stroke-width: 5px;
-            stroke-line-cap: round;
-            fill: transparent;
-
-            MoveTo { x: 50 + 38 * cos(root.start-deg); y: 50 + 38 * sin(root.start-deg); }
-            ArcTo {
-                radius-x: 38; radius-y: 38;
-                x: 50 + 38 * cos(root.end-deg); y: 50 + 38 * sin(root.end-deg);
-                large-arc: root.sweep-deg > 180deg;
-                sweep: true;
+                MoveTo { x: 50 + 38 * cos(root.start-deg); y: 50 + 38 * sin(root.start-deg); }
+                ArcTo {
+                    radius-x: 38; radius-y: 38;
+                    x: 50 + 38 * cos(root.end-deg); y: 50 + 38 * sin(root.end-deg);
+                    large-arc: root.sweep-deg > 180deg; sweep: true;
+                }
             }
-        }
 
-        // Precision indicator needle (matching MetricGauge.qml lines 81-87)
-        if root.available: Path {
-            width: parent.width; height: parent.height;
-            viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-            stroke: root.gauge-color;
-            stroke-width: 2px;
-            stroke-line-cap: round;
-            fill: transparent;
+            // Main colored donut arc
+            if root.available && root.animated-val > 0.4: Path {
+                width: parent.width;
+                height: parent.height;
+                viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+                stroke: root.gauge-color;
+                stroke-width: 7.5px;
+                stroke-line-cap: round;
+                fill: transparent;
 
-            MoveTo { x: 50 + 31 * cos(root.end-deg); y: 50 + 31 * sin(root.end-deg); }
-            LineTo { x: 50 + 38 * cos(root.end-deg); y: 50 + 38 * sin(root.end-deg); }
-        }
-
-        // White tip bead at live arc head (matching MetricGauge.qml lines 88-91)
-        if root.available: Rectangle {
-            width: 4px;
-            height: 4px;
-            border-radius: 2px;
-            background: Theme.text-primary;
-            x: parent.width * (0.5 + 0.38 * cos(root.end-deg)) - 2px;
-            y: parent.height * (0.5 + 0.38 * sin(root.end-deg)) - 2px;
-        }
-
-        // Center interpolated numeric readout
-        VerticalLayout {
-            width: parent.width;
-            height: parent.height;
-            alignment: center;
-            spacing: 2px;
-
-            Text {
-                text: root.label;
-                color: Theme.text-secondary;
-                font-size: 11px;
-                font-weight: 500;
-                horizontal-alignment: center;
+                MoveTo { x: 50 + 38 * cos(root.start-deg); y: 50 + 38 * sin(root.start-deg); }
+                ArcTo {
+                    radius-x: 38; radius-y: 38;
+                    x: 50 + 38 * cos(root.end-deg); y: 50 + 38 * sin(root.end-deg);
+                    large-arc: root.sweep-deg > 180deg; sweep: true;
+                }
             }
 
             Text {
+                width: parent.width;
+                height: parent.height;
                 text: root.available ? (round(root.animated-val) + root.suffix) : "—";
                 color: Theme.text-primary;
-                font-size: 18px;
+                font-size: 16px;
                 font-weight: 700;
                 horizontal-alignment: center;
+                vertical-alignment: center;
             }
-
-            if root.sub-text != "": Text {
-                text: root.sub-text;
-                color: Theme.text-tertiary;
-                font-size: 10px;
-                horizontal-alignment: center;
             }
         }
     }

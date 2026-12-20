@@ -22,22 +22,22 @@ export component NavItem inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 12px;
+        padding-left: 12px;
+        padding-right: 10px;
         padding-top: root.press-offset;
-        spacing: 12px;
+        spacing: 10px;
 
         LineIcon {
             symbol: root.symbol;
-            icon-size: 18px;
-            ink: root.active ? Theme.accent : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
+            icon-size: 17px;
+            ink: root.active ? Theme.cta-end : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
             y: (parent.height - self.height) / 2;
         }
 
         Text {
             text: root.label;
             color: root.active ? Theme.text-primary : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
-            font-size: 13px;
+            font-size: 12.5px;
             font-weight: root.active ? 600 : 400;
             vertical-alignment: center;
             overflow: elide;

@@ -41,9 +41,9 @@ export component StatusBadge inherits Rectangle {
 
     height: 28px;
     border-radius: 14px;
-    background: root.live ? #67C9A813 : #8796A613;
+    background: Theme.surface-elevated;
     border-width: 1px;
-    border-color: root.live ? #67C9A838 : #8796A638;
+    border-color: root.live ? root.accent.with-alpha(0.32) : Theme.border;
     animate background { duration: Theme.anim-fast; }
     animate border-color { duration: Theme.anim-fast; }
 

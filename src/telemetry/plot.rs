@@ -82,42 +82,15 @@ pub fn render_history_plot_phase(
     let plot_w = w.saturating_sub(pad_x * 2).max(1);
     let plot_h = h.saturating_sub(pad_top + pad_bottom).max(1);
 
-    // 1. Minor divisions: 5s horizontally (12), 12.5% vertically (8) at 5.5% #B8B8C1
-    let minor_color = [184u8, 184, 193, 14];
-    for i in (1..12).step_by(2) {
-        let x = pad_x + (plot_w * i) / 12;
-        draw_vline(pixels, w, h, x, pad_top, pad_top + plot_h, minor_color);
-    }
-    for i in (1..8).step_by(2) {
-        let y = pad_top + (plot_h * i) / 8;
-        draw_hline(pixels, w, h, pad_x, pad_x + plot_w, y, minor_color);
-    }
-
-    // 2. Major gridlines: Theme.border = rgba(214, 231, 242, 32)
-    let major_color = [214u8, 231, 242, 32];
-    for i in 0..=4 {
-        let y = pad_top + (plot_h * i) / 4;
-        draw_hline(pixels, w, h, pad_x, pad_x + plot_w, y, major_color);
+    // 1. Subtle dashed horizontal & vertical gridlines (matching NEXUS concept charts)
+    let grid_color = [214u8, 231, 242, 26];
+    for i in 0..=5 {
+        let y = pad_top + (plot_h * i) / 5;
+        draw_dashed_hline(pixels, w, h, pad_x, pad_x + plot_w, y, grid_color);
     }
     for i in 1..6 {
         let x = pad_x + (plot_w * i) / 6;
-        draw_vline(pixels, w, h, x, pad_top, pad_top + plot_h, major_color);
-    }
-
-    // 3. Precision bottom scale ticks at 45% #B8B8C1
-    let tick_color = [184u8, 184, 193, 115];
-    for i in 0..=12 {
-        let x = pad_x + (plot_w * i) / 12;
-        let tick_len = if i % 2 == 0 { 4 } else { 2 };
-        draw_vline(
-            pixels,
-            w,
-            h,
-            x,
-            pad_top + plot_h,
-            (pad_top + plot_h + tick_len).min(h - 1),
-            tick_color,
-        );
+        draw_dashed_vline(pixels, w, h, x, pad_top, pad_top + plot_h, [214, 231, 242, 18]);
     }
 
     let cap = ring.capacity().max(2);
@@ -129,7 +102,6 @@ pub fn render_history_plot_phase(
     let eased = ease_out_cubic(phase);
     let len = samples.len();
     let step_x = plot_w as f32 / (cap - 1) as f32;
-    // Slide previous points smoothly from their prior slot into the current slot
     let shift_px = if len >= 2 {
         step_x * (1.0 - eased)
     } else {
@@ -167,91 +139,172 @@ pub fn render_history_plot_phase(
         pts
     };
 
-    // RAM trace (Theme.textSecondary #B8B8C1, 1.5px)
+    // RAM glowing spline area (Violet-Indigo #818CF8)
     let ram_pts = build_points(|s| s.ram);
-    draw_series(
+    draw_smooth_series(
         pixels,
         w,
         h,
-        ram_pts.into_iter(),
-        [184, 184, 193],
-        1.5,
-        false,
+        &ram_pts,
+        [129, 140, 248],
+        2.0,
+        pad_top,
         pad_top + plot_h,
+        56.0,
     );
 
-    // Optional GPU trace (Theme.warning #F59E0B, 1.75px)
+    // Optional GPU glowing spline area (Cyan #22D3EE)
     if show_gpu {
         let gpu_pts = build_points(|s| s.gpu);
-        draw_series(
+        draw_smooth_series(
             pixels,
             w,
             h,
-            gpu_pts.into_iter(),
-            [245, 158, 11],
-            1.75,
-            false,
+            &gpu_pts,
+            [34, 211, 238],
+            2.1,
+            pad_top,
             pad_top + plot_h,
+            62.0,
         );
     }
 
-    // CPU trace (Theme.accent #67C9A8, 2.25px + vertical gradient wash 19% -> 1.5%)
+    // CPU glowing spline area (Electric Blue #2B9BFF)
     let cpu_pts = build_points(|s| s.cpu);
-    draw_series(
+    draw_smooth_series(
         pixels,
         w,
         h,
-        cpu_pts.into_iter(),
-        [103, 201, 168],
-        2.25,
-        true,
+        &cpu_pts,
+        [43, 155, 255],
+        2.3,
+        pad_top,
         pad_top + plot_h,
+        68.0,
     );
 
     buf
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_series<I>(
+fn draw_dashed_hline(
     pixels: &mut [Rgba8Pixel],
     w: usize,
     h: usize,
-    points: I,
+    x0: usize,
+    x1: usize,
+    y: usize,
+    rgba: [u8; 4],
+) {
+    if y >= h {
+        return;
+    }
+    let end = x1.min(w - 1);
+    for x in x0..=end {
+        if (x / 3).is_multiple_of(2) {
+            blend_pixel(pixels, w, h, x, y, rgba);
+        }
+    }
+}
+
+fn draw_dashed_vline(
+    pixels: &mut [Rgba8Pixel],
+    w: usize,
+    h: usize,
+    x: usize,
+    y0: usize,
+    y1: usize,
+    rgba: [u8; 4],
+) {
+    if x >= w {
+        return;
+    }
+    let end = y1.min(h - 1);
+    for y in y0..=end {
+        if (y / 3).is_multiple_of(2) {
+            blend_pixel(pixels, w, h, x, y, rgba);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_smooth_series(
+    pixels: &mut [Rgba8Pixel],
+    w: usize,
+    h: usize,
+    points: &[Option<(f32, f32)>],
     rgb: [u8; 3],
     thickness: f32,
-    fill_under: bool,
+    min_y: usize,
     baseline_y: usize,
-) where
-    I: Iterator<Item = Option<(f32, f32)>>,
-{
-    let mut prev: Option<(f32, f32)> = None;
+    fill_alpha: f32,
+) {
+    // Split into contiguous valid runs so None gaps are never bridged
+    let mut run: Vec<(f32, f32)> = Vec::new();
     let mut last_valid: Option<(f32, f32)> = None;
 
-    for pt in points {
-        match (prev, pt) {
-            (Some(a), Some(b)) => {
-                if fill_under {
-                    fill_trapezoid_gradient(pixels, w, h, a, b, baseline_y, rgb);
-                }
-                draw_aa_segment(pixels, w, h, a, b, thickness, rgb);
-                last_valid = Some(b);
-            }
-            (None, Some(b)) => {
-                last_valid = Some(b);
-            }
-            _ => {}
+    let flush = |pixels: &mut [Rgba8Pixel], run: &[(f32, f32)]| {
+        if run.len() < 2 {
+            return;
         }
-        prev = pt;
+        let mut dense: Vec<(f32, f32)> = Vec::with_capacity(run.len() * 6);
+        let lo = min_y as f32;
+        let hi = baseline_y as f32;
+        for i in 0..(run.len() - 1) {
+            let p0 = run[i.saturating_sub(1)];
+            let p1 = run[i];
+            let p2 = run[i + 1];
+            let p3 = run[(i + 2).min(run.len() - 1)];
+            let steps = 6usize;
+            for s in 0..steps {
+                let t = s as f32 / steps as f32;
+                let t2 = t * t;
+                let t3 = t2 * t;
+                let x = p1.0 + t * (p2.0 - p1.0);
+                let y = 0.5
+                    * ((2.0 * p1.1)
+                        + (-p0.1 + p2.1) * t
+                        + (2.0 * p0.1 - 5.0 * p1.1 + 4.0 * p2.1 - p3.1) * t2
+                        + (-p0.1 + 3.0 * p1.1 - 3.0 * p2.1 + p3.1) * t3);
+                dense.push((x, y.clamp(lo, hi)));
+            }
+        }
+        dense.push(*run.last().unwrap());
+
+        for seg in dense.windows(2) {
+            fill_trapezoid_gradient_alpha(pixels, w, h, seg[0], seg[1], baseline_y, rgb, fill_alpha);
+        }
+        // Soft luminous outer aura
+        for seg in dense.windows(2) {
+            draw_aa_segment_alpha(pixels, w, h, seg[0], seg[1], thickness + 3.4, rgb, 0.24);
+        }
+        // Crisp bright main curve
+        for seg in dense.windows(2) {
+            draw_aa_segment_alpha(pixels, w, h, seg[0], seg[1], thickness, rgb, 1.0);
+        }
+    };
+
+    for pt in points {
+        match pt {
+            Some(p) => {
+                run.push(*p);
+                last_valid = Some(*p);
+            }
+            None => {
+                flush(pixels, &run);
+                run.clear();
+            }
+        }
     }
+    flush(pixels, &run);
 
     if let Some((hx, hy)) = last_valid {
-        // Subtle glow halo + crisp 2.5px head marker (matching HistoryPlot.qml)
-        draw_circle(pixels, w, h, hx, hy, 5.0, [rgb[0], rgb[1], rgb[2], 46]);
+        draw_circle(pixels, w, h, hx, hy, 5.5, [rgb[0], rgb[1], rgb[2], 64]);
         draw_circle(pixels, w, h, hx, hy, 2.5, [rgb[0], rgb[1], rgb[2], 255]);
     }
 }
 
-fn fill_trapezoid_gradient(
+#[allow(clippy::too_many_arguments)]
+fn fill_trapezoid_gradient_alpha(
     pixels: &mut [Rgba8Pixel],
     w: usize,
     h: usize,
@@ -259,6 +312,7 @@ fn fill_trapezoid_gradient(
     b: (f32, f32),
     baseline_y: usize,
     rgb: [u8; 3],
+    top_alpha: f32,
 ) {
     let x0 = a.0.min(b.0).floor().max(0.0) as usize;
     let x1 = a.0.max(b.0).ceil().min((w - 1) as f32) as usize;
@@ -273,14 +327,14 @@ fn fill_trapezoid_gradient(
         let span = (base_f - top_y).max(1.0);
         for y in y_start..=y_end {
             let frac = ((y as f32 - top_y) / span).clamp(0.0, 1.0);
-            // Matches HistoryPlot.qml linear gradient: 0.19 at top -> 0.015 at baseline
-            let alpha = ((1.0 - frac) * 44.6 + 3.8) as u8;
+            let alpha = ((1.0 - frac).powf(1.35) * top_alpha + 2.0) as u8;
             blend_pixel(pixels, w, h, x, y, [rgb[0], rgb[1], rgb[2], alpha]);
         }
     }
 }
 
-fn draw_aa_segment(
+#[allow(clippy::too_many_arguments)]
+fn draw_aa_segment_alpha(
     pixels: &mut [Rgba8Pixel],
     w: usize,
     h: usize,
@@ -288,6 +342,7 @@ fn draw_aa_segment(
     b: (f32, f32),
     thickness: f32,
     rgb: [u8; 3],
+    opacity: f32,
 ) {
     let radius = thickness * 0.5;
     let min_x = (a.0.min(b.0) - radius - 1.0).floor().max(0.0) as usize;
@@ -319,7 +374,7 @@ fn draw_aa_segment(
                     h,
                     x,
                     y,
-                    [rgb[0], rgb[1], rgb[2], (cov * 255.0) as u8],
+                    [rgb[0], rgb[1], rgb[2], (cov * 255.0 * opacity) as u8],
                 );
             }
         }
@@ -351,40 +406,6 @@ fn draw_circle(
                 blend_pixel(pixels, w, h, x, y, [rgba[0], rgba[1], rgba[2], a]);
             }
         }
-    }
-}
-
-fn draw_hline(
-    pixels: &mut [Rgba8Pixel],
-    w: usize,
-    h: usize,
-    x0: usize,
-    x1: usize,
-    y: usize,
-    rgba: [u8; 4],
-) {
-    if y >= h {
-        return;
-    }
-    for x in x0..=x1.min(w - 1) {
-        blend_pixel(pixels, w, h, x, y, rgba);
-    }
-}
-
-fn draw_vline(
-    pixels: &mut [Rgba8Pixel],
-    w: usize,
-    h: usize,
-    x: usize,
-    y0: usize,
-    y1: usize,
-    rgba: [u8; 4],
-) {
-    if x >= w {
-        return;
-    }
-    for y in y0..=y1.min(h - 1) {
-        blend_pixel(pixels, w, h, x, y, rgba);
     }
 }
 
