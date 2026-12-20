@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
-import { CircularGauge } from "../components/circular_gauge.slint";
+import { NexusCoreOrb } from "../components/nexus_core_orb.slint";
+import { Fold } from "../components/fold.slint";
 import { SectionHeader } from "../components/section_header.slint";
 import { NexusButton } from "../components/nexus_button.slint";
 import { StatusBadge } from "../components/status_badge.slint";
@@ -12,7 +13,7 @@ export component IntelligencePage inherits Flickable {
     callback refresh-ollama();
 
     property <bool> preview-pulling: false;
-    property <float> preview-progress: 0.0;
+    property <bool> byok-details-open: false;
 
     content-width: self.width;
     content-height: max(self.height, body.preferred-height);
@@ -33,6 +34,7 @@ export component IntelligencePage inherits Flickable {
                 }
                 StatusBadge {
                     text: root.ollama-status-text;
+                    symbol: "chat";
                     live: root.ollama-available;
                     y: (parent.height - self.height) / 2;
                 }
@@ -49,25 +51,25 @@ export component IntelligencePage inherits Flickable {
             spacing: 16px;
             vertical-stretch: 1;
 
-            // Local Qwen onboarding preview card
+            // Local Qwen onboarding preview card with 1:1 NexusCoreOrb
             MotionSurface {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
 
-                SectionHeader { title: "Локально · Qwen"; right-text: "Предпросмотр R-02"; }
+                SectionHeader { title: "Локально · Qwen"; symbol: "download"; right-text: "Предпросмотр"; }
 
                 HorizontalLayout {
                     spacing: 18px;
                     vertical-stretch: 1;
 
-                    CircularGauge {
-                        width: 132px;
-                        height: 132px;
-                        label: "QWEN";
-                        value: root.preview-pulling ? 64.0 : -1.0;
-                        value-text: root.preview-pulling ? "64%" : "7B";
-                        sub-text: root.preview-pulling ? "ПРЕВЬЮ" : "~4.7 ГБ";
-                        gauge-color: Theme.accent;
+                    NexusCoreOrb {
+                        width: 140px;
+                        height: 140px;
+                        progress: root.preview-pulling ? 0.64 : 0.0;
+                        active: root.preview-pulling;
+                        preview: true;
+                        center-label: "QWEN";
+                        sub-label: "7B";
                         y: (parent.height - self.height) / 2;
                     }
 
@@ -77,14 +79,14 @@ export component IntelligencePage inherits Flickable {
                         alignment: center;
 
                         Text {
-                            text: "qwen2.5:7b / qwen2.5-coder:7b";
+                            text: "qwen2.5:7b / qwen2.5-coder:7b  (~4.7 ГБ)";
                             color: Theme.text-primary;
                             font-size: 14px;
                             font-weight: 600;
                         }
                         Text {
                             text: root.preview-pulling
-                                ? "Демо-состояние интерфейса загрузки (без сетевого трафика). Потоковый /api/pull подключается в R-02."
+                                ? "Демо-состояние интерфейса загрузки (без сетевого трафика). Скорость — · Осталось —"
                                 : "Установка локальной модели Qwen в один клик без терминала. Сейчас активна честная проверка статуса Ollama.";
                             color: Theme.text-secondary;
                             font-size: 12px;
@@ -93,7 +95,7 @@ export component IntelligencePage inherits Flickable {
                         HorizontalLayout {
                             spacing: 10px;
                             NexusButton {
-                                text: root.preview-pulling ? "Сбросить превью" : "Превью загрузки";
+                                text: root.preview-pulling ? "Отмена" : "Превью загрузки";
                                 primary: !root.preview-pulling;
                                 outline: root.preview-pulling;
                                 clicked => { root.preview-pulling = !root.preview-pulling; }
@@ -103,12 +105,12 @@ export component IntelligencePage inherits Flickable {
                 }
             }
 
-            // BYOK preview shell
+            // BYOK preview shell with smooth Fold
             MotionSurface {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
 
-                SectionHeader { title: "Свой ключ · BYOK"; right-text: "Предпросмотр R-02"; }
+                SectionHeader { title: "Свой ключ · BYOK"; symbol: "key"; right-text: "Предпросмотр"; }
 
                 VerticalLayout {
                     spacing: 12px;
@@ -121,21 +123,38 @@ export component IntelligencePage inherits Flickable {
                         wrap: word-wrap;
                     }
 
-                    Rectangle {
-                        height: 36px;
-                        border-radius: Theme.radius-sm;
-                        background: Theme.bg;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        HorizontalLayout {
-                            padding-left: 12px;
-                            padding-right: 12px;
-                            Text {
-                                text: "Хранилище ключей: системный keyring (запланировано в R-02)";
-                                color: Theme.text-tertiary;
-                                font-size: 12px;
-                                vertical-alignment: center;
-                                overflow: elide;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        NexusButton {
+                            text: root.byok-details-open ? "Скрыть детали хранения" : "Детали безопасности";
+                            outline: true;
+                            clicked => { root.byok-details-open = !root.byok-details-open; }
+                        }
+                    }
+
+                    Fold {
+                        expanded: root.byok-details-open;
+
+                        Rectangle {
+                            border-radius: Theme.radius-sm;
+                            background: Theme.bg;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 4px;
+                                Text {
+                                    text: "Сырые API-ключи никогда не записываются в settings.json или nexus.ini.";
+                                    color: Theme.text-primary;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: "Целевой бэкенд: системный keyring (Secret Service / KWallet).";
+                                    color: Theme.text-tertiary;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
                             }
                         }
                     }

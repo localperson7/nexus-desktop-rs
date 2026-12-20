@@ -39,28 +39,51 @@ impl HistoryRing {
     }
 }
 
-/// Renders an anti-aliased precision hardware load history chart into a Slint RGBA buffer.
-/// Includes minor/major technical gridlines, scale ticks, soft emerald gradient fill under CPU,
-/// and separate curves for RAM and (optional) GPU without faking `None` gaps as 0%.
+/// Standard OutCubic easing curve matching Qt `Easing.OutCubic`.
+#[inline]
+pub fn ease_out_cubic(t: f32) -> f32 {
+    let clamped = t.clamp(0.0, 1.0);
+    let inv = 1.0 - clamped;
+    1.0 - inv * inv * inv
+}
+
+/// Renders the live load history plot at `phase = 1.0` (settled state).
 pub fn render_history_plot(
     ring: &HistoryRing,
     width: u32,
     height: u32,
     show_gpu: bool,
 ) -> SharedPixelBuffer<Rgba8Pixel> {
+    render_history_plot_phase(ring, width, height, show_gpu, 1.0)
+}
+
+/// 1:1 port of `qml/components/HistoryPlot.qml`:
+/// - Minor divisions (12x8) at 5.5% textSecondary (#B8B8C1)
+/// - Major gridlines (6x4) at Theme.border (#D6E7F2 @ 32/255)
+/// - Precision bottom scale ticks (13 ticks, 4px major / 2px minor) at 45% textSecondary
+/// - Smooth OutCubic head & horizontal shift interpolation across `phase` in 0.0..=1.0
+/// - Soft emerald vertical gradient wash under CPU curve (19% -> 1.5%) + glowing head dots
+/// - Never interpolates across `None` telemetry gaps.
+pub fn render_history_plot_phase(
+    ring: &HistoryRing,
+    width: u32,
+    height: u32,
+    show_gpu: bool,
+    phase: f32,
+) -> SharedPixelBuffer<Rgba8Pixel> {
     let w = width.max(32) as usize;
     let h = height.max(32) as usize;
     let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(w as u32, h as u32);
     let pixels = buf.make_mut_slice();
 
-    let pad_x = 6usize;
-    let pad_top = 6usize;
+    let pad_x = 5usize;
+    let pad_top = 5usize;
     let pad_bottom = 8usize;
     let plot_w = w.saturating_sub(pad_x * 2).max(1);
     let plot_h = h.saturating_sub(pad_top + pad_bottom).max(1);
 
-    // 1. Minor gridlines (12 horizontal divisions, 8 vertical divisions)
-    let minor_color = [161u8, 161, 170, 14];
+    // 1. Minor divisions: 5s horizontally (12), 12.5% vertically (8) at 5.5% #B8B8C1
+    let minor_color = [184u8, 184, 193, 14];
     for i in (1..12).step_by(2) {
         let x = pad_x + (plot_w * i) / 12;
         draw_vline(pixels, w, h, x, pad_top, pad_top + plot_h, minor_color);
@@ -70,8 +93,8 @@ pub fn render_history_plot(
         draw_hline(pixels, w, h, pad_x, pad_x + plot_w, y, minor_color);
     }
 
-    // 2. Major gridlines (6 vertical, 4 horizontal)
-    let major_color = [39u8, 39, 42, 185];
+    // 2. Major gridlines: Theme.border = rgba(214, 231, 242, 32)
+    let major_color = [214u8, 231, 242, 32];
     for i in 0..=4 {
         let y = pad_top + (plot_h * i) / 4;
         draw_hline(pixels, w, h, pad_x, pad_x + plot_w, y, major_color);
@@ -81,8 +104,8 @@ pub fn render_history_plot(
         draw_vline(pixels, w, h, x, pad_top, pad_top + plot_h, major_color);
     }
 
-    // 3. Precision bottom scale ticks
-    let tick_color = [161u8, 161, 170, 115];
+    // 3. Precision bottom scale ticks at 45% #B8B8C1
+    let tick_color = [184u8, 184, 193, 115];
     for i in 0..=12 {
         let x = pad_x + (plot_w * i) / 12;
         let tick_len = if i % 2 == 0 { 4 } else { 2 };
@@ -103,59 +126,84 @@ pub fn render_history_plot(
         return buf;
     }
 
-    let map_point = |idx: usize, val: f32| -> (f32, f32) {
-        // Right-aligned rolling timeline (newest sample at right edge)
-        let offset = cap.saturating_sub(samples.len());
-        let slot = offset + idx;
-        let x = pad_x as f32 + (slot as f32 / (cap - 1) as f32) * plot_w as f32;
-        let clamped = val.clamp(0.0, 100.0);
-        let y = pad_top as f32 + (1.0 - clamped / 100.0) * plot_h as f32;
-        (x, y)
+    let eased = ease_out_cubic(phase);
+    let len = samples.len();
+    let step_x = plot_w as f32 / (cap - 1) as f32;
+    // Slide previous points smoothly from their prior slot into the current slot
+    let shift_px = if len >= 2 {
+        step_x * (1.0 - eased)
+    } else {
+        0.0
     };
 
-    // RAM trace (muted slate)
+    let build_points = |extract: fn(&HistorySample) -> Option<f32>| -> Vec<Option<(f32, f32)>> {
+        let offset_slots = cap.saturating_sub(len);
+        let mut pts = Vec::with_capacity(len);
+        for (i, sample) in samples.iter().enumerate() {
+            let is_head = i + 1 == len;
+            let raw_val = if is_head && len >= 2 && eased < 1.0 {
+                match (extract(&samples[len - 2]), extract(sample)) {
+                    (Some(prior), Some(last)) => Some(prior + eased * (last - prior)),
+                    (_, last) => last,
+                }
+            } else {
+                extract(sample)
+            };
+
+            let pt = raw_val.map(|val| {
+                let slot = offset_slots + i;
+                let base_x = pad_x as f32 + (slot as f32 / (cap - 1) as f32) * plot_w as f32;
+                let x = if is_head {
+                    base_x
+                } else {
+                    (base_x + shift_px).min(pad_x as f32 + plot_w as f32)
+                };
+                let clamped = val.clamp(0.0, 100.0);
+                let y = pad_top as f32 + (1.0 - clamped / 100.0) * plot_h as f32;
+                (x, y)
+            });
+            pts.push(pt);
+        }
+        pts
+    };
+
+    // RAM trace (Theme.textSecondary #B8B8C1, 1.5px)
+    let ram_pts = build_points(|s| s.ram);
     draw_series(
         pixels,
         w,
         h,
-        samples
-            .iter()
-            .enumerate()
-            .map(|(i, s)| s.ram.map(|v| map_point(i, v))),
-        [161, 161, 170],
-        1.4,
+        ram_pts.into_iter(),
+        [184, 184, 193],
+        1.5,
         false,
         pad_top + plot_h,
     );
 
-    // Optional GPU trace (amber)
+    // Optional GPU trace (Theme.warning #F59E0B, 1.75px)
     if show_gpu {
+        let gpu_pts = build_points(|s| s.gpu);
         draw_series(
             pixels,
             w,
             h,
-            samples
-                .iter()
-                .enumerate()
-                .map(|(i, s)| s.gpu.map(|v| map_point(i, v))),
+            gpu_pts.into_iter(),
             [245, 158, 11],
-            1.6,
+            1.75,
             false,
             pad_top + plot_h,
         );
     }
 
-    // CPU trace (muted emerald #67C9A8 with soft vertical gradient fill)
+    // CPU trace (Theme.accent #67C9A8, 2.25px + vertical gradient wash 19% -> 1.5%)
+    let cpu_pts = build_points(|s| s.cpu);
     draw_series(
         pixels,
         w,
         h,
-        samples
-            .iter()
-            .enumerate()
-            .map(|(i, s)| s.cpu.map(|v| map_point(i, v))),
+        cpu_pts.into_iter(),
         [103, 201, 168],
-        2.1,
+        2.25,
         true,
         pad_top + plot_h,
     );
@@ -197,7 +245,8 @@ fn draw_series<I>(
     }
 
     if let Some((hx, hy)) = last_valid {
-        draw_circle(pixels, w, h, hx, hy, 4.5, [rgb[0], rgb[1], rgb[2], 52]);
+        // Subtle glow halo + crisp 2.5px head marker (matching HistoryPlot.qml)
+        draw_circle(pixels, w, h, hx, hy, 5.0, [rgb[0], rgb[1], rgb[2], 46]);
         draw_circle(pixels, w, h, hx, hy, 2.5, [rgb[0], rgb[1], rgb[2], 255]);
     }
 }
@@ -224,8 +273,8 @@ fn fill_trapezoid_gradient(
         let span = (base_f - top_y).max(1.0);
         for y in y_start..=y_end {
             let frac = ((y as f32 - top_y) / span).clamp(0.0, 1.0);
-            // Smooth vertical wash: ~20% at curve down to ~1.5% at baseline
-            let alpha = ((1.0 - frac) * 48.0 + 4.0) as u8;
+            // Matches HistoryPlot.qml linear gradient: 0.19 at top -> 0.015 at baseline
+            let alpha = ((1.0 - frac) * 44.6 + 3.8) as u8;
             blend_pixel(pixels, w, h, x, y, [rgb[0], rgb[1], rgb[2], alpha]);
         }
     }
@@ -371,7 +420,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn renders_history_with_gaps_without_panicking() {
+    fn renders_history_with_gaps_and_phases_without_panicking() {
         let mut ring = HistoryRing::new(60);
         ring.push(HistorySample {
             cpu: Some(25.0),
@@ -389,9 +438,18 @@ mod tests {
             gpu: Some(18.0),
         });
 
-        let buf = render_history_plot(&ring, 480, 180, true);
-        assert_eq!(buf.width(), 480);
-        assert_eq!(buf.height(), 180);
-        assert!(buf.as_slice().iter().any(|p| p.a > 0));
+        for phase in [0.0f32, 0.5, 1.0] {
+            let buf = render_history_plot_phase(&ring, 480, 180, true, phase);
+            assert_eq!(buf.width(), 480);
+            assert_eq!(buf.height(), 180);
+            assert!(buf.as_slice().iter().any(|p| p.a > 0));
+        }
+    }
+
+    #[test]
+    fn ease_out_cubic_bounds() {
+        assert!((ease_out_cubic(0.0) - 0.0).abs() < 1e-6);
+        assert!(ease_out_cubic(0.5) > 0.8);
+        assert!((ease_out_cubic(1.0) - 1.0).abs() < 1e-6);
     }
 }

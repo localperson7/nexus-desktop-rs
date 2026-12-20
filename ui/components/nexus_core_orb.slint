@@ -1,0 +1,197 @@
+import { Theme } from "../theme.slint";
+import { LineIcon } from "line_icon.slint";
+
+// 1:1 port of qml/components/NexusCoreOrb.qml:
+// recessed obsidian chamber, precision calibration bezel, smooth animated emerald ring,
+// subtle rotating orbital scanner & breathing core aura (strictly disabled under Reduced Motion).
+export component NexusCoreOrb inherits Rectangle {
+    in property <float> progress: 0.0;      // 0.0..1.0
+    in property <bool> active: false;
+    in property <bool> completed: false;
+    in property <bool> preview: false;
+    in property <string> center-label: "QWEN";
+    in property <string> sub-label: "7B";
+    in property <color> accent-color: Theme.accent;
+
+    property <bool> should-animate: root.active && !Theme.reduced-motion;
+    property <float> display-progress: clamp(root.progress, 0.0, 1.0);
+    animate display-progress {
+        duration: Theme.anim-fast;
+        easing: cubic-bezier(0.33, 1.0, 0.68, 1.0);
+    }
+
+    property <angle> start-deg: -90deg;
+    property <angle> sweep-deg: 360deg * clamp(root.display-progress, 0.001, 0.999);
+    property <angle> end-deg: root.start-deg + root.sweep-deg;
+
+    // 3200ms continuous orbital rotation & 2400ms core breath (evaluated ONLY when should-animate)
+    property <angle> orbit-start: root.should-animate
+        ? (-90deg + mod(animation-tick() / 1ms, 3200) * 0.1125deg)
+        : -90deg;
+    property <float> breath: root.should-animate
+        ? (0.5 + 0.5 * sin((animation-tick() / 1ms) * 0.15deg))
+        : 0.0;
+
+    width: 140px;
+    height: 140px;
+    background: transparent;
+
+    // Outer recessed chamber disc
+    Rectangle {
+        width: parent.width * 0.86;
+        height: parent.height * 0.86;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+
+    // 24-tick hardware bezel (cardinal major + intermediate ticks)
+    Path {
+        width: parent.width; height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        stroke: #B8B8C1B0; stroke-width: 1.2px; fill: transparent;
+
+        MoveTo { x: 50; y: 4; } LineTo { x: 50; y: 9; }
+        MoveTo { x: 96; y: 50; } LineTo { x: 91; y: 50; }
+        MoveTo { x: 50; y: 96; } LineTo { x: 50; y: 91; }
+        MoveTo { x: 4; y: 50; } LineTo { x: 9; y: 50; }
+    }
+
+    Path {
+        width: parent.width; height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        stroke: #B8B8C148; stroke-width: 1px; fill: transparent;
+
+        MoveTo { x: 50 + 41 * cos(30deg); y: 50 + 41 * sin(30deg); } LineTo { x: 50 + 44.5 * cos(30deg); y: 50 + 44.5 * sin(30deg); }
+        MoveTo { x: 50 + 41 * cos(60deg); y: 50 + 41 * sin(60deg); } LineTo { x: 50 + 44.5 * cos(60deg); y: 50 + 44.5 * sin(60deg); }
+        MoveTo { x: 50 + 41 * cos(120deg); y: 50 + 41 * sin(120deg); } LineTo { x: 50 + 44.5 * cos(120deg); y: 50 + 44.5 * sin(120deg); }
+        MoveTo { x: 50 + 41 * cos(150deg); y: 50 + 41 * sin(150deg); } LineTo { x: 50 + 44.5 * cos(150deg); y: 50 + 44.5 * sin(150deg); }
+        MoveTo { x: 50 + 41 * cos(210deg); y: 50 + 41 * sin(210deg); } LineTo { x: 50 + 44.5 * cos(210deg); y: 50 + 44.5 * sin(210deg); }
+        MoveTo { x: 50 + 41 * cos(240deg); y: 50 + 41 * sin(240deg); } LineTo { x: 50 + 44.5 * cos(240deg); y: 50 + 44.5 * sin(240deg); }
+        MoveTo { x: 50 + 41 * cos(300deg); y: 50 + 41 * sin(300deg); } LineTo { x: 50 + 44.5 * cos(300deg); y: 50 + 44.5 * sin(300deg); }
+        MoveTo { x: 50 + 41 * cos(330deg); y: 50 + 41 * sin(330deg); } LineTo { x: 50 + 44.5 * cos(330deg); y: 50 + 44.5 * sin(330deg); }
+    }
+
+    // Track ring
+    Path {
+        width: parent.width; height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        stroke: Theme.surface-hover; stroke-width: 4.5px; fill: transparent;
+
+        MoveTo { x: 50; y: 13; }
+        ArcTo { radius-x: 37; radius-y: 37; x: 50; y: 87; large-arc: false; sweep: true; }
+        ArcTo { radius-x: 37; radius-y: 37; x: 50; y: 13; large-arc: false; sweep: true; }
+    }
+
+    // Subtle rotating orbital scanner arc (active & !Reduced Motion)
+    if root.should-animate: Path {
+        width: parent.width; height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        stroke: #67C9A88C; stroke-width: 1.5px; stroke-line-cap: round; fill: transparent;
+
+        MoveTo { x: 50 + 42.5 * cos(root.orbit-start); y: 50 + 42.5 * sin(root.orbit-start); }
+        ArcTo {
+            radius-x: 42.5; radius-y: 42.5;
+            x: 50 + 42.5 * cos(root.orbit-start + 44deg);
+            y: 50 + 42.5 * sin(root.orbit-start + 44deg);
+            large-arc: false; sweep: true;
+        }
+    }
+
+    // Inner NEXUS Core chamber with breathing emerald aura
+    Rectangle {
+        width: parent.width * 0.56;
+        height: parent.height * 0.56;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: (root.active || root.completed) ? #67C9A86B : #67C9A829;
+        animate border-color { duration: Theme.anim-fast; }
+
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            border-radius: self.width / 2;
+            background: root.accent-color;
+            opacity: root.active ? (0.12 + 0.08 * root.breath) : (root.completed ? 0.18 : 0.06);
+        }
+    }
+
+    // Soft under-halo behind progress arc
+    if root.display-progress > 0.004: Path {
+        width: parent.width; height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        stroke: #67C9A826; stroke-width: 8.5px; stroke-line-cap: round; fill: transparent;
+
+        MoveTo { x: 50 + 37 * cos(root.start-deg); y: 50 + 37 * sin(root.start-deg); }
+        ArcTo {
+            radius-x: 37; radius-y: 37;
+            x: 50 + 37 * cos(root.end-deg); y: 50 + 37 * sin(root.end-deg);
+            large-arc: root.sweep-deg > 180deg; sweep: true;
+        }
+    }
+
+    // Primary smooth progress ring
+    if root.display-progress > 0.004: Path {
+        width: parent.width; height: parent.height;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
+        stroke: root.accent-color; stroke-width: 4.5px; stroke-line-cap: round; fill: transparent;
+
+        MoveTo { x: 50 + 37 * cos(root.start-deg); y: 50 + 37 * sin(root.start-deg); }
+        ArcTo {
+            radius-x: 37; radius-y: 37;
+            x: 50 + 37 * cos(root.end-deg); y: 50 + 37 * sin(root.end-deg);
+            large-arc: root.sweep-deg > 180deg; sweep: true;
+        }
+    }
+
+    // White precision tip bead
+    if root.display-progress > 0.004 && root.display-progress < 0.995: Rectangle {
+        width: 5px;
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.text-primary;
+        x: parent.width * (0.5 + 0.37 * cos(root.end-deg)) - 2.5px;
+        y: parent.height * (0.5 + 0.37 * sin(root.end-deg)) - 2.5px;
+    }
+
+    // Center readout
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        alignment: center;
+        spacing: 2px;
+
+        if root.completed && !root.active: HorizontalLayout {
+            alignment: center;
+            LineIcon { symbol: "check"; icon-size: 16px; ink: root.accent-color; }
+        }
+
+        Text {
+            text: root.active
+                ? (round(root.display-progress * 100) + "%")
+                : (root.completed ? "100%" : root.center-label);
+            color: root.completed ? root.accent-color : Theme.text-primary;
+            font-size: root.active ? 20px : 15px;
+            font-weight: 600;
+            letter-spacing: (root.active || root.completed) ? 0px : 1.5px;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: root.active
+                ? (root.preview ? "ПРЕВЬЮ" : "PULL")
+                : (root.completed ? (root.preview ? "ПРЕВЬЮ" : "ГОТОВО") : root.sub-label);
+            color: (root.active || root.completed) ? root.accent-color : Theme.text-tertiary;
+            font-size: 9px;
+            font-weight: 500;
+            letter-spacing: 1px;
+            horizontal-alignment: center;
+        }
+    }
+}

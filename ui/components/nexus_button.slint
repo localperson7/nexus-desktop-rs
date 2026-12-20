@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 
+// 1:1 port of qml/components/NeoButton.qml with smooth color + tactile press transition.
 export component NexusButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary: false;
@@ -8,31 +9,48 @@ export component NexusButton inherits Rectangle {
     callback clicked();
 
     height: 34px;
-    border-radius: Theme.radius-sm;
+    background: transparent;
     opacity: root.enabled ? 1.0 : 0.45;
-    background: root.primary
-        ? (ta.pressed ? #56B595 : ta.has-hover ? #78D6B7 : Theme.accent)
-        : root.outline
-            ? (ta.has-hover ? Theme.surface-hover : transparent)
-            : (ta.has-hover ? Theme.surface-hover : Theme.surface-elevated);
-    border-width: 1px;
-    border-color: root.primary ? transparent : (root.outline ? Theme.accent : Theme.border);
-    animate background { duration: Theme.anim-fast; }
+
+    property <length> press-offset: (ta.pressed && root.enabled && !Theme.reduced-motion) ? 1px : 0px;
+    animate press-offset { duration: Theme.anim-fast; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
+
+    Rectangle {
+        x: 0px;
+        y: root.press-offset;
+        width: parent.width;
+        height: parent.height;
+        border-radius: Theme.radius-sm;
+        background: root.primary
+            ? (ta.pressed ? #56B595 : ta.has-hover ? #7CD6B8 : Theme.accent)
+            : root.outline
+                ? (ta.has-hover ? Theme.surface-hover : transparent)
+                : (ta.has-hover ? Theme.surface-hover : Theme.surface-elevated);
+        border-width: 1px;
+        border-color: root.primary ? transparent : (root.outline ? Theme.accent : Theme.border);
+        animate background { duration: Theme.anim-fast; }
+        animate border-color { duration: Theme.anim-fast; }
+    }
 
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
-        clicked => { root.clicked(); }
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
     }
 
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: root.press-offset;
         alignment: center;
 
         Text {
             text: root.text;
-            color: root.primary ? #09090B : (root.outline ? Theme.accent : Theme.text-primary);
+            color: root.primary ? #0C0F14 : (root.outline ? Theme.accent : Theme.text-primary);
             font-size: 12px;
             font-weight: root.primary ? 600 : 500;
             vertical-alignment: center;

@@ -1,5 +1,7 @@
 import { Theme } from "../theme.slint";
+import { LineIcon } from "line_icon.slint";
 
+// 1:1 port of qml/components/StatusLed.qml (12x12 halo, 6x6 core, 2300ms smooth 1.0 <-> 0.58 pulse)
 export component StatusLed inherits Rectangle {
     in property <bool> live: false;
     in property <color> led-color: live ? Theme.success : Theme.slate-led;
@@ -13,7 +15,7 @@ export component StatusLed inherits Rectangle {
         height: 12px;
         border-radius: 6px;
         background: root.led-color;
-        opacity: root.live ? 0.16 : 0.08;
+        opacity: root.live ? 0.14 : 0.07;
     }
 
     Rectangle {
@@ -23,32 +25,44 @@ export component StatusLed inherits Rectangle {
         height: 6px;
         border-radius: 3px;
         background: root.led-color;
+        // 1150ms half-period (2300ms full cycle): 1.0 <-> 0.58, strictly static when !live or Reduced Motion
         opacity: (root.live && !Theme.reduced-motion)
-            ? (0.72 + 0.28 * sin((animation-tick() / 1ms) * 0.16deg))
+            ? (0.79 + 0.21 * cos((animation-tick() / 1ms) * 0.1565deg))
             : 1.0;
     }
 }
 
+// 1:1 port of qml/components/StatusBadge.qml (compact translucent pill + StatusLed + LineIcon + label)
 export component StatusBadge inherits Rectangle {
     in property <string> text: "";
+    in property <string> symbol: "";
     in property <bool> live: false;
     in property <color> accent: live ? Theme.success : Theme.slate-led;
 
     height: 28px;
     border-radius: 14px;
-    background: root.live ? #67C9A814 : #8796A614;
+    background: root.live ? #67C9A813 : #8796A613;
     border-width: 1px;
-    border-color: root.live ? #67C9A840 : #8796A638;
+    border-color: root.live ? #67C9A838 : #8796A638;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
 
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 12px;
-        spacing: 7px;
+        spacing: 6px;
         alignment: center;
 
         StatusLed {
             live: root.live;
             led-color: root.accent;
+            y: (parent.height - self.height) / 2;
+        }
+
+        if root.symbol != "": LineIcon {
+            symbol: root.symbol;
+            ink: root.accent;
+            icon-size: 14px;
             y: (parent.height - self.height) / 2;
         }
 

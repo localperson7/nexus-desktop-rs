@@ -1,11 +1,21 @@
 import { Theme } from "../theme.slint";
+import { LineIcon } from "line_icon.slint";
 
+// 1:1 port of HomePage.qml Section header: crisp LineIcon + title + thin technical hairline divider.
 export component SectionHeader inherits HorizontalLayout {
     in property <string> title;
+    in property <string> symbol: "";
     in property <string> right-text: "";
 
-    spacing: 10px;
+    spacing: 8px;
     alignment: stretch;
+
+    if root.symbol != "": LineIcon {
+        symbol: root.symbol;
+        icon-size: 16px;
+        ink: Theme.text-secondary;
+        y: (parent.height - self.height) / 2;
+    }
 
     Text {
         text: root.title;

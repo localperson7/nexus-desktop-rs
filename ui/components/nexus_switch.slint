@@ -1,33 +1,37 @@
 import { Theme } from "../theme.slint";
 
+// 1:1 port of qml/components/NexusSwitch.qml (40x22 track, 16x16 knob, 120ms OutCubic).
 export component NexusSwitch inherits Rectangle {
     in-out property <bool> checked: false;
+    in property <bool> enabled: true;
     callback toggled(bool);
 
-    width: 42px;
-    height: 24px;
-    border-radius: 12px;
-    background: root.checked ? Theme.accent : Theme.surface-elevated;
-    border-width: 1px;
-    border-color: root.checked ? Theme.accent : Theme.border;
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    opacity: root.enabled ? 1.0 : 0.5;
+    background: root.checked ? Theme.accent : (ta.has-hover ? #696970 : #515158);
     animate background { duration: Theme.anim-fast; }
-    animate border-color { duration: Theme.anim-fast; }
 
     Rectangle {
-        width: 18px;
-        height: 18px;
-        border-radius: 9px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
         x: root.checked ? 21px : 3px;
         y: 3px;
-        background: root.checked ? #09090B : Theme.text-primary;
-        animate x { duration: Theme.anim-fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        background: root.checked ? #0B0C0D : #FAFAFA;
+        animate x { duration: Theme.anim-fast; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
+        animate background { duration: Theme.anim-fast; }
     }
 
-    TouchArea {
-        mouse-cursor: pointer;
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
         clicked => {
-            root.checked = !root.checked;
-            root.toggled(root.checked);
+            if (root.enabled) {
+                root.checked = !root.checked;
+                root.toggled(root.checked);
+            }
         }
     }
 }

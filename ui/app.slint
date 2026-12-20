@@ -1,6 +1,8 @@
 import { Theme } from "theme.slint";
 import { CoreReading, StorageItem, ProcessRow } from "types.slint";
+import { LineIcon } from "components/line_icon.slint";
 import { NavItem } from "components/nav_item.slint";
+import { PageFrame } from "components/page_frame.slint";
 import { StatusBadge, StatusLed } from "components/status_badge.slint";
 import { HomePage } from "pages/home_page.slint";
 import { MonitorPage } from "pages/monitor_page.slint";
@@ -76,17 +78,9 @@ export component AppWindow inherits Window {
     callback set-reduced-motion(bool);
     callback set-refresh-interval(int);
 
-    // Smooth page entrance state
-    property <float> page-reveal: 1.0;
-    animate page-reveal { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-
     function go(idx: int) {
         if (root.active-page != idx) {
             root.active-page = idx;
-            if (!Theme.reduced-motion) {
-                root.page-reveal = 0.72;
-                root.page-reveal = 1.0;
-            }
         }
     }
 
@@ -118,6 +112,14 @@ export component AppWindow inherits Window {
         return Theme.reduced-motion ? "Без анимаций" : "NEXUS";
     }
 
+    pure function header-status-symbol(idx: int) -> string {
+        if (idx == 0 || idx == 1) { return "monitor"; }
+        if (idx == 2 || idx == 3 || idx == 4 || idx == 5) { return "preview"; }
+        if (idx == 6) { return "layers"; }
+        if (idx == 7) { return "chat"; }
+        return "settings";
+    }
+
     pure function header-status-live(idx: int) -> bool {
         if (idx == 0 || idx == 1) { return root.monitoring-active; }
         if (idx == 6) { return true; }
@@ -129,13 +131,12 @@ export component AppWindow inherits Window {
         spacing: 0px;
 
         // ====================================================================
-        // LEFT SIDEBAR
+        // LEFT SIDEBAR (214px, 1:1 port of qml/App.qml)
         // ====================================================================
         Rectangle {
-            width: 220px;
+            width: 214px;
             background: Theme.sidebar-bg;
 
-            // Right hairline divider
             Rectangle {
                 x: parent.width - 1px;
                 y: 0px;
@@ -152,13 +153,13 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-top: 4px;
-                    padding-bottom: 20px;
+                    padding-bottom: 18px;
                     spacing: 8px;
 
                     Text {
                         text: "NEXUS";
                         color: Theme.accent;
-                        font-size: 22px;
+                        font-size: 23px;
                         font-weight: 700;
                         letter-spacing: 2px;
                         vertical-alignment: center;
@@ -182,26 +183,26 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // Navigation Stack with Smooth Sliding Emerald Active Indicator
+                // Navigation Stack with Smooth Sliding Emerald Indicator (pitch: 40px + 4px = 44px)
                 Rectangle {
                     vertical-stretch: 1;
                     background: transparent;
 
-                    // Sliding indicator pill (pitch: 38px height + 4px spacing = 42px)
                     Rectangle {
                         x: 0px;
-                        y: root.active-page * 42px;
+                        y: root.active-page * 44px;
                         width: parent.width;
-                        height: 38px;
+                        height: 40px;
                         border-radius: Theme.radius-sm;
                         background: Theme.accent-muted;
-                        border-width: 1px;
-                        border-color: #67C9A836;
-                        animate y { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                        animate y {
+                            duration: Theme.anim-normal;
+                            easing: cubic-bezier(0.33, 1.0, 0.68, 1.0);
+                        }
 
                         Rectangle {
                             x: 2px;
-                            y: 8px;
+                            y: 9px;
                             width: 3px;
                             height: 22px;
                             border-radius: 1.5px;
@@ -213,45 +214,44 @@ export component AppWindow inherits Window {
                         spacing: 4px;
                         alignment: start;
 
-                        NavItem { label: "Главная"; icon-code: "⌂"; active: root.active-page == 0; clicked => { root.go(0); } }
-                        NavItem { label: "Мониторинг"; icon-code: "∿"; active: root.active-page == 1; clicked => { root.go(1); } }
-                        NavItem { label: "Аудиостудия"; icon-code: "♫"; active: root.active-page == 2; clicked => { root.go(2); } }
-                        NavItem { label: "Конвертер"; icon-code: "⇄"; active: root.active-page == 3; clicked => { root.go(3); } }
-                        NavItem { label: "Медиа"; icon-code: "▶"; active: root.active-page == 4; clicked => { root.go(4); } }
-                        NavItem { label: "Автоматизации"; icon-code: "⚡"; active: root.active-page == 5; clicked => { root.go(5); } }
-                        NavItem { label: "Профили"; icon-code: "◈"; active: root.active-page == 6; clicked => { root.go(6); } }
-                        NavItem { label: "Интеллект"; icon-code: "✦"; active: root.active-page == 7; clicked => { root.go(7); } }
-                        NavItem { label: "Настройки"; icon-code: "⚙"; active: root.active-page == 8; clicked => { root.go(8); } }
+                        NavItem { label: "Главная"; symbol: "home"; active: root.active-page == 0; clicked => { root.go(0); } }
+                        NavItem { label: "Мониторинг"; symbol: "monitor"; active: root.active-page == 1; clicked => { root.go(1); } }
+                        NavItem { label: "Аудиостудия"; symbol: "sound"; active: root.active-page == 2; clicked => { root.go(2); } }
+                        NavItem { label: "Конвертер"; symbol: "convert"; active: root.active-page == 3; clicked => { root.go(3); } }
+                        NavItem { label: "Медиа"; symbol: "media"; active: root.active-page == 4; clicked => { root.go(4); } }
+                        NavItem { label: "Автоматизации"; symbol: "flow"; active: root.active-page == 5; clicked => { root.go(5); } }
+                        NavItem { label: "Профили"; symbol: "layers"; active: root.active-page == 6; clicked => { root.go(6); } }
+                        NavItem { label: "Интеллект"; symbol: "chat"; active: root.active-page == 7; clicked => { root.go(7); } }
+                        NavItem { label: "Настройки"; symbol: "settings"; active: root.active-page == 8; clicked => { root.go(8); } }
                     }
                 }
             }
         }
 
         // ====================================================================
-        // MAIN WORKSPACE + BOTTOM STATUS BAR
+        // MAIN CONTENT AREA + BOTTOM STATUS BAR
         // ====================================================================
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 0px;
 
-            // Main padded viewport
             VerticalLayout {
                 vertical-stretch: 1;
                 padding-left: 24px;
                 padding-right: 24px;
-                padding-top: 18px;
-                padding-bottom: 14px;
+                padding-top: 16px;
+                padding-bottom: 10px;
                 spacing: 16px;
 
-                // Top Header Bar with compact right-aligned hardware status pill
+                // Top Header Bar with compact top-right status pill (PageFrame.qml parity)
                 HorizontalLayout {
                     spacing: 12px;
-                    height: 34px;
+                    height: 32px;
 
                     Text {
                         text: root.page-title(root.active-page);
                         color: Theme.text-primary;
-                        font-size: 22px;
+                        font-size: 24px;
                         font-weight: 600;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
@@ -259,128 +259,143 @@ export component AppWindow inherits Window {
 
                     StatusBadge {
                         text: root.header-status-text(root.active-page);
+                        symbol: root.header-status-symbol(root.active-page);
                         live: root.header-status-live(root.active-page);
                         y: (parent.height - self.height) / 2;
                     }
                 }
 
-                // Active Page Host (fills 100% remaining height cleanly)
+                // Interruptible Fade + 10px Slide PageFrame Stack (PageFrame.qml 1:1 parity)
                 Rectangle {
                     vertical-stretch: 1;
                     background: transparent;
                     clip: true;
-                    opacity: root.page-reveal;
 
-                    if root.active-page == 0: HomePage {
-                        width: parent.width;
-                        height: parent.height;
-                        cpu-usage: root.cpu-usage;
-                        cpu-usage-text: root.cpu-usage-text;
-                        cpu-model: root.cpu-model;
-                        cpu-temp-text: root.cpu-temp-text;
-                        cpu-freq-text: root.cpu-freq-text;
-                        gpu-available: root.gpu-available;
-                        gpu-usage: root.gpu-usage;
-                        gpu-usage-text: root.gpu-usage-text;
-                        gpu-name: root.gpu-name;
-                        gpu-vram-text: root.gpu-vram-text;
-                        gpu-temp-text: root.gpu-temp-text;
-                        gpu-power-text: root.gpu-power-text;
-                        ram-usage: root.ram-usage;
-                        ram-usage-text: root.ram-usage-text;
-                        ram-detail-text: root.ram-detail-text;
-                        disk-usage: root.disk-usage;
-                        disk-usage-text: root.disk-usage-text;
-                        disk-detail-text: root.disk-detail-text;
-                        history-image: root.history-image;
-                        top-processes: root.processes;
-                        ollama-available: root.ollama-available;
-                        ollama-status-text: root.ollama-status-text;
-                        navigate-to(idx) => { root.go(idx); }
+                    PageFrame {
+                        selected: root.active-page == 0;
+                        HomePage {
+                            width: parent.width;
+                            height: parent.height;
+                            cpu-usage: root.cpu-usage;
+                            cpu-usage-text: root.cpu-usage-text;
+                            cpu-model: root.cpu-model;
+                            cpu-temp-text: root.cpu-temp-text;
+                            cpu-freq-text: root.cpu-freq-text;
+                            gpu-available: root.gpu-available;
+                            gpu-usage: root.gpu-usage;
+                            gpu-usage-text: root.gpu-usage-text;
+                            gpu-name: root.gpu-name;
+                            gpu-vram-text: root.gpu-vram-text;
+                            gpu-temp-text: root.gpu-temp-text;
+                            gpu-power-text: root.gpu-power-text;
+                            ram-usage: root.ram-usage;
+                            ram-usage-text: root.ram-usage-text;
+                            ram-detail-text: root.ram-detail-text;
+                            disk-usage: root.disk-usage;
+                            disk-usage-text: root.disk-usage-text;
+                            disk-detail-text: root.disk-detail-text;
+                            history-image: root.history-image;
+                            top-processes: root.processes;
+                            ollama-available: root.ollama-available;
+                            ollama-status-text: root.ollama-status-text;
+                            navigate-to(idx) => { root.go(idx); }
+                        }
                     }
 
-                    if root.active-page == 1: MonitorPage {
-                        width: parent.width;
-                        height: parent.height;
-                        monitoring-active: root.monitoring-active;
-                        cpu-usage: root.cpu-usage;
-                        cpu-usage-text: root.cpu-usage-text;
-                        cpu-model: root.cpu-model;
-                        cpu-meta-text: root.cpu-meta-text;
-                        cpu-temp-text: root.cpu-temp-text;
-                        gpu-available: root.gpu-available;
-                        gpu-usage: root.gpu-usage;
-                        gpu-usage-text: root.gpu-usage-text;
-                        gpu-name: root.gpu-name;
-                        gpu-vram-text: root.gpu-vram-text;
-                        gpu-temp-text: root.gpu-temp-text;
-                        gpu-power-text: root.gpu-power-text;
-                        ram-usage: root.ram-usage;
-                        ram-usage-text: root.ram-usage-text;
-                        ram-detail-text: root.ram-detail-text;
-                        swap-detail-text: root.swap-detail-text;
-                        disk-usage: root.disk-usage;
-                        disk-usage-text: root.disk-usage-text;
-                        disk-detail-text: root.disk-detail-text;
-                        history-image: root.history-image;
-                        cpu-cores: root.cpu-cores;
-                        storage-items: root.storage-items;
-                        processes: root.processes;
-                        toggle-monitoring => { root.toggle-monitoring(); }
-                        force-refresh => { root.force-refresh(); }
+                    PageFrame {
+                        selected: root.active-page == 1;
+                        MonitorPage {
+                            width: parent.width;
+                            height: parent.height;
+                            monitoring-active: root.monitoring-active;
+                            cpu-usage: root.cpu-usage;
+                            cpu-usage-text: root.cpu-usage-text;
+                            cpu-model: root.cpu-model;
+                            cpu-meta-text: root.cpu-meta-text;
+                            cpu-temp-text: root.cpu-temp-text;
+                            gpu-available: root.gpu-available;
+                            gpu-usage: root.gpu-usage;
+                            gpu-usage-text: root.gpu-usage-text;
+                            gpu-name: root.gpu-name;
+                            gpu-vram-text: root.gpu-vram-text;
+                            gpu-temp-text: root.gpu-temp-text;
+                            gpu-power-text: root.gpu-power-text;
+                            ram-usage: root.ram-usage;
+                            ram-usage-text: root.ram-usage-text;
+                            ram-detail-text: root.ram-detail-text;
+                            swap-detail-text: root.swap-detail-text;
+                            disk-usage: root.disk-usage;
+                            disk-usage-text: root.disk-usage-text;
+                            disk-detail-text: root.disk-detail-text;
+                            history-image: root.history-image;
+                            cpu-cores: root.cpu-cores;
+                            storage-items: root.storage-items;
+                            processes: root.processes;
+                            toggle-monitoring => { root.toggle-monitoring(); }
+                            force-refresh => { root.force-refresh(); }
+                        }
                     }
 
-                    if root.active-page == 2: AudioPreviewPage {
-                        width: parent.width;
-                        height: parent.height;
+                    PageFrame {
+                        selected: root.active-page == 2;
+                        AudioPreviewPage { width: parent.width; height: parent.height; }
                     }
 
-                    if root.active-page == 3: ConverterPreviewPage {
-                        width: parent.width;
-                        height: parent.height;
+                    PageFrame {
+                        selected: root.active-page == 3;
+                        ConverterPreviewPage { width: parent.width; height: parent.height; }
                     }
 
-                    if root.active-page == 4: MediaPreviewPage {
-                        width: parent.width;
-                        height: parent.height;
+                    PageFrame {
+                        selected: root.active-page == 4;
+                        MediaPreviewPage { width: parent.width; height: parent.height; }
                     }
 
-                    if root.active-page == 5: AutomationsPreviewPage {
-                        width: parent.width;
-                        height: parent.height;
+                    PageFrame {
+                        selected: root.active-page == 5;
+                        AutomationsPreviewPage { width: parent.width; height: parent.height; }
                     }
 
-                    if root.active-page == 6: ProfilesPage {
-                        width: parent.width;
-                        height: parent.height;
-                        active-profile: root.active-profile;
-                        select-profile(name) => { root.select-profile(name); }
+                    PageFrame {
+                        selected: root.active-page == 6;
+                        ProfilesPage {
+                            width: parent.width;
+                            height: parent.height;
+                            active-profile: root.active-profile;
+                            select-profile(name) => { root.select-profile(name); }
+                        }
                     }
 
-                    if root.active-page == 7: IntelligencePage {
-                        width: parent.width;
-                        height: parent.height;
-                        ollama-available: root.ollama-available;
-                        ollama-status-text: root.ollama-status-text;
-                        ollama-models-summary: root.ollama-models-summary;
-                        refresh-ollama => { root.refresh-ollama(); }
+                    PageFrame {
+                        selected: root.active-page == 7;
+                        IntelligencePage {
+                            width: parent.width;
+                            height: parent.height;
+                            ollama-available: root.ollama-available;
+                            ollama-status-text: root.ollama-status-text;
+                            ollama-models-summary: root.ollama-models-summary;
+                            refresh-ollama => { root.refresh-ollama(); }
+                        }
                     }
 
-                    if root.active-page == 8: SettingsPage {
-                        width: parent.width;
-                        height: parent.height;
-                        reduced-motion: Theme.reduced-motion;
-                        refresh-interval-ms: root.refresh-interval-ms;
-                        config-path: root.config-path;
-                        app-version: root.app-version;
-                        reduced-motion-toggled(v) => { root.set-reduced-motion(v); }
-                        interval-selected(ms) => { root.set-refresh-interval(ms); }
+                    PageFrame {
+                        selected: root.active-page == 8;
+                        SettingsPage {
+                            width: parent.width;
+                            height: parent.height;
+                            reduced-motion: Theme.reduced-motion;
+                            refresh-interval-ms: root.refresh-interval-ms;
+                            config-path: root.config-path;
+                            app-version: root.app-version;
+                            reduced-motion-toggled(v) => { root.set-reduced-motion(v); }
+                            interval-selected(ms) => { root.set-refresh-interval(ms); }
+                        }
                     }
                 }
             }
 
             // ================================================================
-            // BOTTOM STATUS BAR (Active Profile · /proc/self RSS · Ollama)
+            // BOTTOM STATUS BAR (1:1 port of qml/components/DesktopStatus.qml)
             // ================================================================
             Rectangle {
                 height: 34px;
@@ -397,10 +412,17 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     padding-left: 24px;
                     padding-right: 24px;
-                    spacing: 12px;
+                    spacing: 8px;
+
+                    LineIcon {
+                        symbol: "layers";
+                        icon-size: 15px;
+                        ink: Theme.text-secondary;
+                        y: (parent.height - self.height) / 2;
+                    }
 
                     Text {
-                        text: "◈  " + root.active-profile;
+                        text: root.active-profile;
                         color: Theme.text-secondary;
                         font-size: 12px;
                         vertical-alignment: center;
@@ -413,6 +435,13 @@ export component AppWindow inherits Window {
                         height: 14px;
                         y: (parent.height - self.height) / 2;
                         background: Theme.border;
+                    }
+
+                    LineIcon {
+                        symbol: "memory";
+                        icon-size: 15px;
+                        ink: Theme.text-secondary;
+                        y: (parent.height - self.height) / 2;
                     }
 
                     Text {
@@ -429,18 +458,16 @@ export component AppWindow inherits Window {
                         background: Theme.border;
                     }
 
-                    HorizontalLayout {
-                        spacing: 7px;
-                        StatusLed {
-                            live: root.ollama-available;
-                            y: (parent.height - self.height) / 2;
-                        }
-                        Text {
-                            text: root.ollama-status-text;
-                            color: Theme.text-secondary;
-                            font-size: 12px;
-                            vertical-alignment: center;
-                        }
+                    StatusLed {
+                        live: root.ollama-available;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    Text {
+                        text: root.ollama-status-text;
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        vertical-alignment: center;
                     }
                 }
             }

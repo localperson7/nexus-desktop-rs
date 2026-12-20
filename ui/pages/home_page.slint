@@ -54,7 +54,7 @@ export component HomePage inherits Flickable {
                 min-width: 280px;
                 vertical-stretch: 1;
 
-                SectionHeader { title: "Ресурсы"; }
+                SectionHeader { title: "Ресурсы"; symbol: "memory"; }
 
                 GridLayout {
                     spacing: 10px;
@@ -64,14 +64,12 @@ export component HomePage inherits Flickable {
                         CircularGauge {
                             label: "ЦП";
                             value: root.cpu-usage;
-                            value-text: root.cpu-usage-text;
                             sub-text: root.cpu-temp-text;
                             gauge-color: Theme.accent;
                         }
                         CircularGauge {
                             label: "ГП";
                             value: root.gpu-usage;
-                            value-text: root.gpu-usage-text;
                             sub-text: root.gpu-temp-text;
                             gauge-color: Theme.warning;
                         }
@@ -80,13 +78,11 @@ export component HomePage inherits Flickable {
                         CircularGauge {
                             label: "ОЗУ";
                             value: root.ram-usage;
-                            value-text: root.ram-usage-text;
                             gauge-color: Theme.text-secondary;
                         }
                         CircularGauge {
                             label: "Диск";
                             value: root.disk-usage;
-                            value-text: root.disk-usage-text;
                             gauge-color: Theme.accent;
                         }
                     }
@@ -97,7 +93,7 @@ export component HomePage inherits Flickable {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
 
-                SectionHeader { title: "Нагрузка"; right-text: "За минуту"; }
+                SectionHeader { title: "Нагрузка"; symbol: "monitor"; right-text: "За минуту"; }
 
                 HistoryPlot {
                     vertical-stretch: 1;
@@ -120,7 +116,7 @@ export component HomePage inherits Flickable {
                 min-width: 280px;
                 vertical-stretch: 1;
 
-                SectionHeader { title: "Система"; right-text: root.cpu-freq-text; }
+                SectionHeader { title: "Система"; symbol: "layers"; right-text: root.cpu-freq-text; }
 
                 VerticalLayout {
                     spacing: 10px;
@@ -189,7 +185,7 @@ export component HomePage inherits Flickable {
 
                 HorizontalLayout {
                     spacing: 12px;
-                    SectionHeader { horizontal-stretch: 1; title: "Активные процессы"; }
+                    SectionHeader { horizontal-stretch: 1; title: "Активные процессы"; symbol: "bolt"; }
                     NexusButton {
                         text: "Все процессы";
                         clicked => { root.navigate-to(1); }

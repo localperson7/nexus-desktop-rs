@@ -1,19 +1,107 @@
 use crate::config::AppConfig;
 use crate::intelligence::{OllamaStatus, spawn_ollama_poller};
-use crate::telemetry::plot::render_history_plot;
+use crate::telemetry::plot::{HistoryRing, render_history_plot, render_history_plot_phase};
 use crate::telemetry::{
     TelemetryControls, TelemetrySnapshot, format_gib, format_opt_mib, format_opt_percent,
     format_opt_temp, format_opt_watts, spawn_telemetry_loop,
 };
-use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 slint::include_modules!();
 
-pub fn apply_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
+thread_local! {
+    static UI_PLOT_ANIMATOR: RefCell<Option<Rc<RefCell<PlotAnimator>>>> = const { RefCell::new(None) };
+}
+
+struct PlotAnimator {
+    timer: Timer,
+    ring: HistoryRing,
+    show_gpu: bool,
+    started_at: Instant,
+}
+
+impl PlotAnimator {
+    const SWEEP_MS: f32 = 220.0;
+
+    fn new() -> Rc<RefCell<Self>> {
+        Rc::new(RefCell::new(Self {
+            timer: Timer::default(),
+            ring: HistoryRing::new(60),
+            show_gpu: false,
+            started_at: Instant::now(),
+        }))
+    }
+
+    fn snap_now(animator: &Rc<RefCell<Self>>, window: &AppWindow) {
+        let st = animator.borrow();
+        st.timer.stop();
+        let buf = render_history_plot(&st.ring, 720, 220, st.show_gpu);
+        window.set_history_image(Image::from_rgba8(buf));
+    }
+
+    fn start_or_snap(
+        animator: &Rc<RefCell<Self>>,
+        window: &AppWindow,
+        ring: HistoryRing,
+        show_gpu: bool,
+    ) {
+        let reduced = window.global::<Theme>().get_reduced_motion();
+        let can_animate = !reduced && ring.samples().len() >= 2;
+        {
+            let mut st = animator.borrow_mut();
+            st.timer.stop();
+            st.ring = ring;
+            st.show_gpu = show_gpu;
+            st.started_at = Instant::now();
+            let initial_phase = if can_animate { 0.0 } else { 1.0 };
+            let buf = render_history_plot_phase(&st.ring, 720, 220, st.show_gpu, initial_phase);
+            window.set_history_image(Image::from_rgba8(buf));
+        }
+
+        if !can_animate {
+            return;
+        }
+
+        let weak = window.as_weak();
+        let anim_ref = Rc::clone(animator);
+        animator.borrow().timer.start(
+            TimerMode::Repeated,
+            Duration::from_millis(16),
+            move || {
+                let Some(win) = weak.upgrade() else {
+                    anim_ref.borrow().timer.stop();
+                    return;
+                };
+                let reduced_now = win.global::<Theme>().get_reduced_motion();
+                let (buf, done) = {
+                    let st = anim_ref.borrow();
+                    let elapsed = st.started_at.elapsed().as_secs_f32() * 1000.0;
+                    let phase = if reduced_now {
+                        1.0
+                    } else {
+                        (elapsed / Self::SWEEP_MS).clamp(0.0, 1.0)
+                    };
+                    (
+                        render_history_plot_phase(&st.ring, 720, 220, st.show_gpu, phase),
+                        phase >= 1.0,
+                    )
+                };
+                win.set_history_image(Image::from_rgba8(buf));
+                if done {
+                    anim_ref.borrow().timer.stop();
+                }
+            },
+        );
+    }
+}
+
+pub fn apply_telemetry_metrics(app: &AppWindow, snap: &TelemetrySnapshot) {
     app.set_monitoring_active(snap.active);
 
     // CPU
@@ -123,8 +211,10 @@ pub fn apply_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
         })
         .collect();
     app.set_processes(ModelRc::from(Rc::new(VecModel::from(proc_rows))));
+}
 
-    // Anti-aliased live load history plot image
+pub fn apply_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
+    apply_telemetry_metrics(app, snap);
     let buf = render_history_plot(&snap.history, 720, 220, snap.gpu.available);
     app.set_history_image(Image::from_rgba8(buf));
 }
@@ -163,12 +253,11 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
     );
 
     // Seed initial empty plot image so frame 0 already shows crisp technical gridlines
-    let initial_plot = render_history_plot(
-        &crate::telemetry::plot::HistoryRing::new(60),
-        720,
-        220,
-        false,
-    );
+    let plot_animator = PlotAnimator::new();
+    UI_PLOT_ANIMATOR.with(|slot| {
+        *slot.borrow_mut() = Some(Rc::clone(&plot_animator));
+    });
+    let initial_plot = render_history_plot(&HistoryRing::new(60), 720, 220, false);
     app.set_history_image(Image::from_rgba8(initial_plot));
 
     let initial_interval = config
@@ -224,6 +313,7 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
     {
         let config = Arc::clone(&config);
         let weak = app.as_weak();
+        let plot_anim = Rc::clone(&plot_animator);
         app.on_set_reduced_motion(move |enabled: bool| {
             if let Ok(mut cfg) = config.lock() {
                 cfg.reduced_motion = enabled;
@@ -231,6 +321,9 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
             }
             if let Some(window) = weak.upgrade() {
                 window.global::<Theme>().set_reduced_motion(enabled);
+                if enabled {
+                    PlotAnimator::snap_now(&plot_anim, &window);
+                }
             }
         });
     }
@@ -258,7 +351,17 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
         let weak = app.as_weak();
         spawn_telemetry_loop(&runtime_handle, Arc::clone(&controls), move |snapshot| {
             let _ = weak.upgrade_in_event_loop(move |window| {
-                apply_telemetry(&window, &snapshot);
+                apply_telemetry_metrics(&window, &snapshot);
+                UI_PLOT_ANIMATOR.with(|slot| {
+                    if let Some(anim) = slot.borrow().as_ref() {
+                        PlotAnimator::start_or_snap(
+                            anim,
+                            &window,
+                            snapshot.history,
+                            snapshot.gpu.available,
+                        );
+                    }
+                });
             });
         });
     }
@@ -282,5 +385,10 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
         });
     }
 
-    app.run()
+    let result = app.run();
+    plot_animator.borrow().timer.stop();
+    UI_PLOT_ANIMATOR.with(|slot| {
+        *slot.borrow_mut() = None;
+    });
+    result
 }

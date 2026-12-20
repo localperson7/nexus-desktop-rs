@@ -10,7 +10,7 @@ component MetricBar inherits Rectangle {
     in property <color> bar-color: Theme.accent;
 
     property <float> ratio: root.percent >= 0.0 ? clamp(root.percent, 0.0, 100.0) / 100.0 : 0.0;
-    animate ratio { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    animate ratio { duration: Theme.anim-normal; easing: cubic-bezier(0.33, 1.0, 0.68, 1.0); }
 
     height: 6px;
     border-radius: 3px;
@@ -184,7 +184,7 @@ export component MonitorPage inherits Flickable {
             vertical-stretch: 1;
             min-height: 220px;
 
-            SectionHeader { title: "История нагрузки"; right-text: "1 Гц"; }
+            SectionHeader { title: "История нагрузки"; symbol: "monitor"; right-text: "1 Гц"; }
             HistoryPlot {
                 vertical-stretch: 1;
                 plot-image: root.history-image;
@@ -206,7 +206,7 @@ export component MonitorPage inherits Flickable {
 
                 MotionSurface {
                     vertical-stretch: 1;
-                    SectionHeader { title: "Логические ядра ЦП"; right-text: root.cpu-cores.length + " потоков"; }
+                    SectionHeader { title: "Логические ядра ЦП"; symbol: "memory"; right-text: root.cpu-cores.length + " потоков"; }
 
                     Flickable {
                         vertical-stretch: 1;
@@ -249,7 +249,7 @@ export component MonitorPage inherits Flickable {
                 }
 
                 MotionSurface {
-                    SectionHeader { title: "Накопители"; right-text: root.storage-items.length + " шт."; }
+                    SectionHeader { title: "Накопители"; symbol: "disk"; right-text: root.storage-items.length + " шт."; }
 
                     VerticalLayout {
                         spacing: 8px;
@@ -272,7 +272,7 @@ export component MonitorPage inherits Flickable {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
 
-                SectionHeader { title: "Топ процессов"; right-text: "По загрузке ЦП"; }
+                SectionHeader { title: "Топ процессов"; symbol: "bolt"; right-text: "По загрузке ЦП"; }
 
                 HorizontalLayout {
                     padding-left: 6px;
