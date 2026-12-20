@@ -925,6 +925,15 @@ mod tests {
             .into(),
         );
         live.set_tools_status("yt-dlp · FFmpeg готовы".into());
+        live.set_otp_dbus(true);
+        live.set_otp_code("482910".into());
+        live.set_otp_source("Уведомление · Telegram".into());
+        live.set_clean(true);
+        live.set_layout(true);
+        live.set_rules("kitty=0,code=0,telegram=1".into());
+        live.set_has_picked_color(true);
+        live.set_picked_hex("#00E5FF".into());
+        live.set_picked_color(slint::Color::from_rgb_u8(0, 229, 255));
         app.show().unwrap();
         for (width, height) in [(960, 640), (1280, 720), (1920, 1080)] {
             app.window()
