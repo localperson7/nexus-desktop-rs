@@ -1,4 +1,5 @@
-import { LineEdit, ComboBox } from "std-widgets.slint";
+import { NexusInput } from "../components/nexus_input.slint";
+import { NexusSelect } from "../components/nexus_select.slint";
 import { Theme } from "../theme.slint";
 import { Live, Preset } from "../live.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
@@ -40,13 +41,13 @@ export component ProfilesPage inherits VerticalLayout {
         height: 156px; inner-padding: 14px; content-spacing: 10px;
         HorizontalLayout {
             spacing: 8px;
-            name := LineEdit { placeholder-text: "Имя профиля"; }
-            desc := LineEdit { placeholder-text: "Короткое описание"; horizontal-stretch: 2; }
+            name := NexusInput { placeholder-text: "Имя профиля"; }
+            desc := NexusInput { placeholder-text: "Короткое описание"; horizontal-stretch: 2; }
         }
         HorizontalLayout {
             spacing: 10px;
-            audio := ComboBox { model: ["Система", "Игра", "Тихий", "Наушники", "Студия"]; current-index: 0; }
-            focus := ComboBox { model: ["Работа", "Игра", "Код", "Отдых", "Эфир"]; current-index: 0; }
+            audio := NexusSelect { model: ["Система", "Игра", "Тихий", "Наушники", "Студия"]; current-index: 0; }
+            focus := NexusSelect { model: ["Работа", "Игра", "Код", "Отдых", "Эфир"]; current-index: 0; }
             Tag { label: "Не беспокоить"; }
             quiet := NexusSwitch { y: (parent.height - self.height) / 2; }
             Tag { label: "Без анимаций"; }

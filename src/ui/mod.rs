@@ -15,6 +15,7 @@ use tokio::sync::Notify;
 
 slint::include_modules!();
 mod live;
+mod preferences;
 
 thread_local! {
     static UI_PLOT_ANIMATOR: RefCell<Option<Rc<RefCell<PlotAnimator>>>> = const { RefCell::new(None) };
@@ -222,7 +223,7 @@ pub fn apply_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
 
 pub fn apply_ollama_status(app: &AppWindow, status: &OllamaStatus) {
     app.set_ollama_available(status.available);
-    app.global::<Live>().set_model_name(status.selected().unwrap_or_default().into());
+    preferences::models(app,status);
     app.global::<Live>().set_no_models(status.available && status.models.is_empty());
     app.set_ollama_status_text(status.short_label().into());
 
@@ -301,20 +302,27 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
 
     let smoke = std::env::var_os("NEXUS_SMOKE_EXIT_MS").is_some();
     live::profiles(&app, config.clone(), AppConfig::save);
+    preferences::wire(&app, config.clone(), AppConfig::save);
     if !smoke {
-        live::connect(&app, &runtime_handle, ollama_notify.clone());
+        live::connect(&app, &runtime_handle, ollama_notify.clone(), config.clone());
     }
+    app.set_active_page(app.global::<Live>().get_startup());
 
     {
         let config = Arc::clone(&config);
         let weak = app.as_weak();
         let plot_anim = Rc::clone(&plot_animator);
         app.on_set_reduced_motion(move |enabled: bool| {
-            if let Ok(mut cfg) = config.lock() {
-                cfg.reduced_motion = enabled;
-                let _ = cfg.save();
-            }
             if let Some(window) = weak.upgrade() {
+                let mut cfg = config.lock().unwrap();
+                let mut next = cfg.clone();
+                next.reduced_motion = enabled;
+                if let Err(e) = next.save() {
+                    window.global::<Theme>().set_reduced_motion(cfg.reduced_motion);
+                    window.global::<Live>().set_feedback(format!("Не сохранено: {e}").into());
+                    return;
+                }
+                *cfg = next;
                 window.global::<Theme>().set_reduced_motion(enabled);
                 if enabled {
                     PlotAnimator::snap_now(&plot_anim, &window);
@@ -329,13 +337,17 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
         let weak = app.as_weak();
         app.on_set_refresh_interval(move |ms: i32| {
             let clamped = (ms as u64).clamp(500, 5000);
-            controls.interval_ms.store(clamped, Ordering::Relaxed);
-            controls.force_refresh.notify_one();
-            if let Ok(mut cfg) = config.lock() {
-                cfg.refresh_interval_ms = clamped;
-                let _ = cfg.save();
-            }
             if let Some(window) = weak.upgrade() {
+                let mut cfg = config.lock().unwrap();
+                let mut next = cfg.clone();
+                next.refresh_interval_ms = clamped;
+                if let Err(e) = next.save() {
+                    window.global::<Live>().set_feedback(format!("Не сохранено: {e}").into());
+                    return;
+                }
+                *cfg = next;
+                controls.interval_ms.store(clamped, Ordering::Relaxed);
+                controls.force_refresh.notify_one();
                 window.set_refresh_interval_ms(clamped as i32);
             }
         });

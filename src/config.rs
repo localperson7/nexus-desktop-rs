@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default)]
+    pub options: Options,
+    #[serde(default)]
     pub reduced_motion: bool,
     #[serde(default = "default_profile")]
     pub active_profile: String,
@@ -28,6 +30,7 @@ impl Default for AppConfig {
             reduced_motion: false,
             active_profile: default_profile(),
             custom_profiles: Vec::new(),
+            options: Options::default(),
             refresh_interval_ms: default_refresh_ms(),
         }
     }
@@ -254,6 +257,7 @@ mod tests {
             active_profile: "Игровой".to_string(),
             refresh_interval_ms: 500,
             custom_profiles: Vec::new(),
+            options: Options::default(),
         };
         cfg.save_to(&path).expect("save config");
         let loaded = AppConfig::load_from(&path);
@@ -304,4 +308,69 @@ mod tests {
         assert_eq!(c.active_profile, "Игровой");
         assert!(!c.reduced_motion);
     }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    pub theme: i32,
+    pub accent: i32,
+    pub start: i32,
+    pub local_model: String,
+    pub context: bool,
+    pub processes: bool,
+    pub cloud: bool,
+    pub endpoint: String,
+    pub key: String,
+    pub model: String,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            theme: 0,
+            accent: 4,
+            start: 0,
+            local_model: String::new(),
+            context: false,
+            processes: false,
+            cloud: false,
+            endpoint: "https://api.openai.com/v1".into(),
+            key: String::new(),
+            model: String::new(),
+        }
+    }
+}
+impl std::fmt::Debug for Options {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Options (private)")
+    }
+}
+#[test]
+fn options_roundtrip() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("nexus-rs/settings.json");
+    let c = AppConfig {
+        options: Options {
+            theme: 5,
+            accent: 1,
+            start: 7,
+            local_model: "local".into(),
+            context: true,
+            processes: true,
+            cloud: true,
+            endpoint: "https://example.invalid/v1".into(),
+            model: "test".into(),
+            key: "mock-secret".into(),
+        },
+        refresh_interval_ms: 2000,
+        ..Default::default()
+    };
+    c.save_to(&path).unwrap();
+    assert_eq!(AppConfig::load_from(&path), c);
+    assert_eq!(
+        fs::metadata(path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert!(!format!("{c:?}").contains("mock-secret"));
 }

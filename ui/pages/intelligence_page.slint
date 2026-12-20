@@ -1,17 +1,19 @@
-import { LineEdit } from "std-widgets.slint";
+import { NexusInput } from "../components/nexus_input.slint";
+import { NexusCoreOrb } from "../components/nexus_core_orb.slint";
+import { ProviderPanel } from "../components/provider_panel.slint";
 import { Live } from "../live.slint";
 import { StatusBadge } from "../components/status_badge.slint";
 import { Theme } from "../theme.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { NexusButton } from "../components/nexus_button.slint";
-import { SectionHeader } from "../components/section_header.slint";
 
-export component IntelligencePage inherits VerticalLayout {
+
+export component IntelligencePage inherits Rectangle {
     in property <bool> ollama-available;
     in property <string> ollama-status-text;
     in property <string> ollama-models-summary;
     callback refresh-ollama();
-    property <bool> ready: root.ollama-available && Live.model-name != "" && !Live.busy;
+    property <bool> ready: (Live.cloud ? Live.cloud-ready : (root.ollama-available && Live.model-name != "")) && !Live.busy;
     function submit() {
         if (root.ready && edit.text != "") {
             Live.send(edit.text);
@@ -19,18 +21,53 @@ export component IntelligencePage inherits VerticalLayout {
         }
     }
     MotionSurface {
+        width: min(root.width, 1024px); height: parent.height;
+        inner-padding: 16px; content-spacing: 10px;
         HorizontalLayout {
-            spacing: 10px;
-            SectionHeader { title: "Локальный чат"; symbol: "chat"; horizontal-stretch: 1; }
-            if Live.model-name != "": StatusBadge {
-                text: Live.model-name; live: root.ollama-available;
-                max-width: 216px; y: 3px;
+            height: 68px; spacing: 10px;
+            NexusCoreOrb {
+                width: 68px; height: 68px; center-label: "N"; sub-label: "";
+                progress: Live.pulling ? Live.progress : root.ready || Live.busy ? 1 : 0;
+                active: Live.pulling;
             }
-            if Live.no-models: NexusButton { text: "Скачать Qwen"; primary: true; enabled: !Live.busy; clicked => { Live.pull(); } }
-            NexusButton { text: "Обновить"; clicked => { root.refresh-ollama(); } }
+            StatusBadge {
+                y: 20px; horizontal-stretch: 1; max-width: 300px;
+                text: Live.cloud ? (Live.cloud-ready ? Live.remote-model : "Нужен ключ")
+                     : Live.model-name != "" ? Live.model-name : "Локальная модель";
+                live: !Live.cloud && root.ollama-available;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            NexusButton {
+                y: 17px; width: 106px; text: "Локально"; primary: !Live.cloud; enabled: !Live.busy;
+                clicked => { if (Live.cloud) { Live.cloud = false; Live.save(); } Live.setup = false; edit.text = ""; }
+            }
+            NexusButton {
+                y: 17px; width: 80px; text: "BYOK"; primary: Live.cloud; enabled: !Live.busy;
+                clicked => { if (!Live.cloud) { Live.cloud = true; Live.save(); edit.text = ""; } }
+            }
+            NexusButton {
+                y: 17px; width: 110px; enabled: !Live.busy;
+                text: Live.cloud ? (Live.setup ? "Закрыть" : "API-ключ") : "Обновить";
+                clicked => { if (Live.cloud) { Live.setup = !Live.setup; Live.feedback = ""; } else { root.refresh-ollama(); } }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        if Live.setup && Live.cloud: ProviderPanel {}
+        if Live.no-models && !Live.cloud && !Live.pulling: HorizontalLayout {
+            Text { text: "Локальных моделей нет  ·  qwen3:4b"; color: Theme.text-secondary; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+            NexusButton { text: "Скачать Qwen"; primary: true; enabled: !Live.busy; clicked => { Live.pull(); } }
+        }
+        if Live.pulling: Rectangle {
+            height: 5px; border-radius: 3px; background: Theme.surface-hover;
+            Rectangle {
+                x: 0px; width: max(5px,parent.width * Live.progress); height: 5px; border-radius: 3px; background: Theme.accent;
+                opacity: Theme.reduced-motion ? 1 : 0.85 + 0.15 * cos(animation-tick()/1ms * 0.25deg);
+                animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.33,1,0.68,1); }
+            }
         }
         Rectangle {
             vertical-stretch: 1;
+
             Flickable {
                 width: 100%; height: 100%;
                 content-width: self.width;
@@ -55,17 +92,30 @@ export component IntelligencePage inherits VerticalLayout {
                     }
                 }
             }
-            if Live.messages.length == 0: Text {
+            if Live.messages.length == 0 && !Live.setup: Text {
                 width: parent.width; height: parent.height;
                 horizontal-alignment: center; vertical-alignment: center;
                 color: Theme.text-secondary; wrap: word-wrap;
-                text: root.ready ? "Задайте вопрос локальной модели" : root.ollama-models-summary;
+                text: Live.cloud ? (Live.cloud-ready ? "Сообщения будут отправлены на " + Live.endpoint : "Настройте API-ключ")
+                     : root.ready ? "Задайте вопрос локальной модели" : root.ollama-models-summary;
             }
         }
-        Text { text: Live.chat-state == "" ? root.ollama-status-text : Live.chat-state; color: Live.busy ? Theme.accent : Theme.text-secondary; overflow: elide; }
+
+        Text {
+            text: Live.chat-state != "" ? Live.chat-state : Live.cloud ? "BYOK · Диагностика ниже остаётся на компьютере" : "Локальная диагностика";
+            color: Live.busy ? Theme.accent : Theme.text-secondary;
+            font-size: 12px; overflow: elide;
+        }
         HorizontalLayout {
-            spacing: 10px;
-            edit := LineEdit { horizontal-stretch: 1; placeholder-text: "Сообщение"; accepted => { root.submit(); } }
+            height: 34px; spacing: 6px;
+            for title[i] in ["Нагрузка ПК", "Температура ГП", "Перед игрой", "Сводка системы"]: NexusButton {
+                text: title; enabled: !Live.busy;
+                clicked => { Live.diagnose(i); }
+            }
+        }
+        HorizontalLayout {
+            height: 36px; spacing: 10px;
+            edit := NexusInput { horizontal-stretch: 1; placeholder-text: Live.cloud ? "Сообщение внешней модели" : "Спросить NEXUS"; accepted => { root.submit(); } }
             NexusButton { text: "Отправить"; primary: true; enabled: root.ready && edit.text != ""; clicked => { root.submit(); } }
         }
     }

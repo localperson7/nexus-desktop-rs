@@ -1,0 +1,32 @@
+import { Theme } from "../theme.slint";
+import { Live } from "../live.slint";
+import { NexusInput } from "nexus_input.slint";
+import { NexusButton } from "nexus_button.slint";
+
+export component ProviderPanel inherits VerticalLayout {
+    spacing: 9px;
+    height: 174px;
+    Text {
+        height: 38px; vertical-alignment: center;
+        text: "BYOK · Внешний сервер получит сообщения этого чата. Ключ хранится в settings.json без шифрования (0600).";
+        color: Theme.text-secondary; font-size: 12px; wrap: word-wrap;
+    }
+    url := NexusInput { text: Live.endpoint; placeholder-text: "https://…/v1"; }
+    HorizontalLayout {
+        spacing: 10px;
+        model := NexusInput { text: Live.remote-model; placeholder-text: "Модель"; horizontal-stretch: 1; }
+        key := NexusInput { masked: true; placeholder-text: Live.cloud-ready ? "Новый ключ" : "API-ключ"; horizontal-stretch: 1; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        if Live.cloud-ready: NexusButton {
+            text: "Удалить ключ"; enabled: !Live.busy;
+            clicked => { key.text = ""; Live.forget(); }
+        }
+        Text { text: Live.feedback; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; color: Theme.text-secondary; font-size: 12px; }
+        NexusButton {
+            text: "Сохранить"; primary: true; enabled: !Live.busy && key.text != "";
+            clicked => { Live.credentials(url.text,key.text,model.text); key.text = ""; }
+        }
+    }
+}

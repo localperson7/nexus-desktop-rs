@@ -1,0 +1,64 @@
+import { Theme } from "../theme.slint";
+import { LineIcon } from "line_icon.slint";
+
+export component NexusSelect inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index: -1;
+    in property <bool> enabled: true;
+    in property <string> placeholder: "Нет устройств";
+    out property <string> current-value: current-index >= 0 && current-index < model.length ? model[current-index] : "";
+    callback selected(string);
+    forward-focus: focus;
+    height: 36px; min-width: 86px;
+    background: touch.has-hover && root.enabled ? Theme.surface-hover : Theme.surface-elevated;
+    border-radius: Theme.radius-sm; border-width: 1px;
+    border-color: focus.has-focus ? Theme.accent : Theme.border;
+    animate background { duration: Theme.anim-fast; easing: cubic-bezier(0.33,1,0.68,1); }
+    opacity: root.enabled ? 1 : 0.6;
+    Rectangle { x: 8px; y: 1px; width: parent.width - 16px; height: 1px; background: Theme.border-specular; }
+    Text {
+        x: 11px; width: parent.width - 42px; height: parent.height;
+        text: root.current-value == "" ? root.placeholder : root.current-value;
+        color: Theme.text-primary; font-size: 13px; vertical-alignment: center; overflow: elide;
+    }
+    LineIcon { symbol: "chevron"; x: parent.width - 27px; y: 9px; }
+    function choose(i:int) {
+        if (i >= 0 && i < root.model.length) {
+            root.current-index = i;
+            root.selected(root.model[i]);
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == Key.DownArrow) { root.choose(root.current-index + 1); return accept; }
+            if (e.text == Key.UpArrow) { root.choose(root.current-index - 1); return accept; }
+            if (e.text == Key.Return || e.text == " ") { menu.show(); return accept; }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled && root.model.length > 0;
+        mouse-cursor: pointer;
+        clicked => { focus.focus(); menu.show(); }
+    }
+    menu := PopupWindow {
+        close-policy: close-on-click-outside;
+        x: 0px; y: root.height + 4px;
+        width: root.width; height: min(248px, root.model.length * 34px + 10px);
+        Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.radius-sm; border-width: 1px; border-color: Theme.border-hairline;
+            Flickable {
+                x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 10px;
+                content-height: root.model.length * 34px; content-width: self.width;
+                for label[i] in root.model: Rectangle {
+                    y: i * 34px; width: parent.width; height: 34px; border-radius: 5px;
+                    background: root.current-index == i ? Theme.accent-muted : hit.has-hover ? Theme.surface-hover : transparent;
+                    Text { x: 7px; width: parent.width - 14px; height: parent.height; text: label; color: i == root.current-index ? Theme.accent : Theme.text-primary; font-size: 13px; overflow: elide; vertical-alignment: center; }
+                    hit := TouchArea { mouse-cursor: pointer; clicked => { root.choose(i); menu.close(); } }
+                }
+            }
+        }
+    }
+}

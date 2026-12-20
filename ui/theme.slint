@@ -1,16 +1,22 @@
 export global Theme {
     in-out property <bool> reduced-motion: false;
 
+    in-out property <int> preset;
+    in-out property <int> tint: 4;
+    out property <[color]> backgrounds: [#0D1014,#0e1013,#070a0f,#080e18,#0f0a0c,#0d0a14,#121212];
+    out property <[color]> panels: [#181D23,#17191c,#111a26,#102136,#231519,#20172f,#1e1e1e];
+    out property <[color]> raised: [#21282f,#1c2026,#152030,#162b42,#2a181e,#261b3e,#262626];
+    out property <[color]> accents: [#00D2FF,#3B82F6,#F43F5E,#A855F7,#67C9A8,#F59E0B,#E2E8F0];
     // Exact NeoGlass + Emerald reference palette (from ThemeController.cpp)
-    out property <color> bg: #0D1014;
-    out property <color> sidebar-bg: #181D23;
-    out property <color> surface: #181D23;
-    out property <color> surface-elevated: #21282F;
+    out property <color> bg: backgrounds[preset];
+    out property <color> sidebar-bg: panels[preset];
+    out property <color> surface: panels[preset];
+    out property <color> surface-elevated: raised[preset];
     out property <color> surface-hover: #2A333B;
     out property <color> border: #D6E7F220;
     out property <color> border-specular: #F7F7F812;
     out property <color> border-hairline: #F7F7F829;
-    out property <color> border-accent-soft: #67C9A866;
+    out property <color> border-accent-soft: accent.with-alpha(0.4);
 
     // Typography tokens
     out property <color> text-primary: #F7F7F8;
@@ -18,9 +24,9 @@ export global Theme {
     out property <color> text-tertiary: #9797A2;
 
     // Brand & status tokens
-    out property <color> accent: #67C9A8;
-    out property <color> accent-muted: #67C9A826;
-    out property <color> accent-glow: #67C9A811;
+    out property <color> accent: accents[tint];
+    out property <color> accent-muted: accent.with-alpha(0.15);
+    out property <color> accent-glow: accent.with-alpha(0.067);
     out property <color> success: #67C9A8;
     out property <color> warning: #F59E0B;
     out property <color> danger: #EF4444;

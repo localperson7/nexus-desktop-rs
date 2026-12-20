@@ -120,12 +120,16 @@ mod tests {
     }
 }
 
+pub fn local(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    !name.is_empty() && !name.ends_with(":cloud") && !name.contains("-cloud")
+}
 pub const PULL_MODEL: &str = "qwen3:4b";
 impl OllamaStatus {
     pub fn selected(&self) -> Option<&str> {
         self.models
             .iter()
-            .filter(|m| !m.is_empty() && !m.ends_with(":cloud") && !m.contains("-cloud"))
+            .filter(|m| local(m))
             .min_by_key(|m| !m.to_lowercase().starts_with("qwen"))
             .map(String::as_str)
     }
@@ -175,7 +179,7 @@ pub enum Request {
     Chat(String, Vec<Message>),
     Pull,
 }
-pub async fn stream(task: Request, publish: impl FnMut(String)) -> Result<(), String> {
+pub async fn stream(task: Request, publish: impl FnMut(String, Option<f32>)) -> Result<(), String> {
     stream_with(task, publish, async |url, body| {
         let client = reqwest::Client::builder()
             .no_proxy()
@@ -196,7 +200,7 @@ pub async fn stream(task: Request, publish: impl FnMut(String)) -> Result<(), St
 
 async fn stream_with(
     task: Request,
-    mut publish: impl FnMut(String),
+    mut publish: impl FnMut(String, Option<f32>),
     post: impl AsyncFnOnce(String, serde_json::Value) -> Result<reqwest::Response, String>,
 ) -> Result<(), String> {
     let pull = matches!(task, Request::Pull);
@@ -231,19 +235,22 @@ async fn stream_with(
             if pull {
                 let status = frame.status.unwrap_or_default();
                 done = status == "success";
-                let label = match (frame.completed, frame.total) {
+                match (frame.completed, frame.total) {
                     (Some(n), Some(total)) if total > 0 => {
-                        format!("Загрузка Qwen · {:.1}%", 100. * n as f64 / total as f64)
+                        let fraction = (n as f32 / total as f32).clamp(0., 1.);
+                        publish(
+                            format!("Загрузка Qwen · {:.1}%", fraction * 100.),
+                            Some(fraction),
+                        );
                     }
-                    _ => status,
-                };
-                publish(label);
+                    _ => publish(status, None),
+                }
             } else {
                 done = frame.done == Some(true);
                 if let Some(m) = frame.message
                     && !m.content.is_empty()
                 {
-                    publish(m.content)
+                    publish(m.content, None)
                 }
             }
         })?;
@@ -317,7 +324,7 @@ mod stream_tests {
         );
         stream_with(
             request,
-            |v| results.push(v),
+            |v, p| results.push((v, p)),
             async |url, body| {
                 assert_eq!(url, "http://127.0.0.1:11434/api/chat");
                 assert_eq!(body["messages"][0]["content"], "Привет");
@@ -331,11 +338,11 @@ mod stream_tests {
         )
         .await
         .unwrap();
-        assert_eq!(results, ["Ответ"]);
+        assert_eq!(results, [("Ответ".to_string(), None)]);
         results.clear();
         stream_with(
             Request::Pull,
-            |v| results.push(v),
+            |v, p| results.push((v, p)),
             async |url, body| {
                 assert_eq!(url, "http://127.0.0.1:11434/api/pull");
                 assert_eq!(body["model"], PULL_MODEL);
@@ -348,6 +355,39 @@ mod stream_tests {
         )
         .await
         .unwrap();
-        assert_eq!(results, ["Загрузка Qwen · 75.0%", "success"]);
+        assert_eq!(
+            results,
+            [
+                ("Загрузка Qwen · 75.0%".into(), Some(0.75)),
+                ("success".into(), None)
+            ]
+        );
     }
+}
+
+pub mod byok;
+
+pub async fn typewriter(text: &str, reduced: impl Fn() -> bool, mut emit: impl FnMut(String)) {
+    let mut chars = text.chars();
+    let step = (text.chars().count() / 240).clamp(1, 48);
+    while !chars.as_str().is_empty() {
+        if reduced() {
+            emit(chars.as_str().to_owned());
+            return;
+        }
+        emit(chars.by_ref().take(step).collect());
+        if !chars.as_str().is_empty() {
+            tokio::time::sleep(Duration::from_millis(18)).await
+        }
+    }
+}
+
+#[tokio::test]
+async fn unicode_and_motion() {
+    let mut pieces = vec![];
+    typewriter("Я🔥!", || false, |s| pieces.push(s)).await;
+    assert_eq!(pieces, ["Я", "🔥", "!"]);
+    pieces.clear();
+    typewriter("Я🔥!", || true, |s| pieces.push(s)).await;
+    assert_eq!(pieces, ["Я🔥!"]);
 }

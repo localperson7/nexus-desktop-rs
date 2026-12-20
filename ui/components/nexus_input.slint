@@ -1,0 +1,34 @@
+import { Theme } from "../theme.slint";
+
+export component NexusInput inherits Rectangle {
+    in-out property <string> text <=> field.text;
+    in property <string> placeholder-text;
+    in property <bool> masked;
+    callback accepted();
+    forward-focus: field;
+    height: 36px;
+    min-width: 68px;
+    clip: true;
+    background: #13181E;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: field.has-focus ? Theme.accent : Theme.border-hairline;
+    animate border-color { duration: Theme.anim-fast; easing: cubic-bezier(0.33,1,0.68,1); }
+    Rectangle { x: 8px; y: 1px; height: 1px; width: parent.width - 16px; background: Theme.border-specular; }
+    if field.has-focus: Rectangle {
+        border-width: 3px; border-color: Theme.accent-muted; border-radius: Theme.radius-sm;
+    }
+    if field.text == "": Text {
+        x: 12px; width: parent.width - 24px; height: parent.height;
+        text: root.placeholder-text; color: Theme.text-tertiary; font-size: 13px;
+        vertical-alignment: center; overflow: elide;
+    }
+    field := TextInput {
+        x: 12px; width: parent.width - 24px; height: parent.height;
+        font-size: 14px; vertical-alignment: center; single-line: true;
+        input-type: root.masked ? InputType.password : InputType.text;
+        color: Theme.text-primary; selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.bg;
+        accepted => { root.accepted(); }
+    }
+}

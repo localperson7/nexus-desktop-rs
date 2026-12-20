@@ -1,90 +1,139 @@
 import { Theme } from "../theme.slint";
+import { Live } from "../live.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { SectionHeader } from "../components/section_header.slint";
 import { NexusSwitch } from "../components/nexus_switch.slint";
+import { NexusSelect } from "../components/nexus_select.slint";
 import { NexusButton } from "../components/nexus_button.slint";
+import { ProviderPanel } from "../components/provider_panel.slint";
+
+component Label inherits Text {
+    color: Theme.text-secondary;
+    font-size: 13px;
+    vertical-alignment: center;
+    overflow: elide;
+    horizontal-stretch: 1;
+}
 
 export component SettingsPage inherits Flickable {
     in-out property <bool> reduced-motion: false;
     in property <int> refresh-interval-ms: 1000;
     in property <string> config-path: "—";
-    in property <string> app-version: "0.1.0";
-
+    in property <string> app-version;
     callback reduced-motion-toggled(bool);
     callback interval-selected(int);
-
     content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
+    content-height: max(self.height, body.preferred-height + 4px);
 
     body := VerticalLayout {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
-        spacing: 16px;
-
-        MotionSurface {
-            SectionHeader { title: "Интерфейс и движение"; }
-
-            HorizontalLayout {
-                spacing: 16px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 3px;
-                    Text { text: "Уменьшить движение (Reduced Motion)"; color: Theme.text-primary; font-size: 14px; font-weight: 500; }
-                    Text { text: "Отключает плавные переходы страниц, пульсацию индикаторов и интерполяцию шкал."; color: Theme.text-secondary; font-size: 12px; wrap: word-wrap; }
+        y: 2px; width: min(1080px,root.width); x: (root.width - self.width)/2; height: self.preferred-height;
+        spacing: 12px;
+        if root.height >= 820px: HorizontalLayout {
+            spacing: 10px; height: 100px;
+            for title[i] in ["NEXUS","Минимал","Кибер","Океан","Рубин","Аметист","Графит"]: Rectangle {
+                background: Theme.backgrounds[i];
+                border-width: 1px; border-color: Theme.preset == i ? Theme.accent : Theme.border-hairline;
+                border-radius: Theme.radius-md;
+                Rectangle {
+                    x: 10px; y: 10px; width: parent.width - 20px; height: 54px;
+                    border-radius: 6px; background: Theme.panels[i];
+                    Rectangle { x: 6px; y: 6px; width: parent.width * 0.22; height: 42px; border-radius: 4px; background: Theme.raised[i]; }
+                    Rectangle { x: parent.width * 0.42; y: 12px; width: parent.width * 0.36; height: 3px; background: Theme.accent; }
+                    Rectangle { x: parent.width * 0.42; y: 22px; width: parent.width * 0.46; height: 21px; border-radius: 3px; background: Theme.raised[i]; }
                 }
-                NexusSwitch {
-                    checked <=> root.reduced-motion;
-                    y: (parent.height - self.height) / 2;
-                    toggled(val) => { root.reduced-motion-toggled(val); }
-                }
+                Text { y: 68px; height: 26px; width: parent.width; text: title; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; color: Theme.preset == i ? Theme.accent : Theme.text-secondary; }
+                TouchArea { mouse-cursor: pointer; clicked => { Theme.preset = i; Live.save(); } }
             }
         }
-
-        MotionSurface {
-            SectionHeader { title: "Телеметрия системы"; right-text: "Tokio async"; }
-
-            HorizontalLayout {
-                spacing: 16px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 3px;
-                    Text { text: "Частота обновления датчиков"; color: Theme.text-primary; font-size: 14px; font-weight: 500; }
-                    Text { text: "Фоновый сбор CPU, RAM, NVML GPU, дисков и процессов без блокировки UI."; color: Theme.text-secondary; font-size: 12px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 12px;
+            MotionSurface {
+                horizontal-stretch: 1; inner-padding: 15px;
+                SectionHeader { title: "Интерфейс и анимации"; symbol: "layers"; }
+                HorizontalLayout {
+                    Label { text: "Тема"; }
+                    NexusSelect {
+                        width: 172px; model: ["NEXUS","Минимал","Кибер","Океан","Рубин","Аметист","Графит"];
+                        current-index <=> Theme.preset;
+                        selected(_) => { Live.save(); }
+                    }
                 }
                 HorizontalLayout {
-                    spacing: 8px;
-                    height: 34px;
-                    y: (parent.height - self.height) / 2;
-                    NexusButton {
-                        text: "0.5 с";
-                        primary: root.refresh-interval-ms == 500;
-                        clicked => { root.interval-selected(500); }
+                    spacing: 7px; height: 26px;
+                    Label { text: "Акцент"; }
+                    for ink[i] in Theme.accents: Rectangle {
+                        width: 25px; height: 25px; border-radius: 13px;
+                        border-width: 1px; border-color: Theme.tint == i ? ink : transparent;
+                        Rectangle { width: 17px; height: 17px; border-radius: 9px; background: ink; }
+                        TouchArea { mouse-cursor: pointer; clicked => { Theme.tint = i; Live.save(); } }
                     }
-                    NexusButton {
-                        text: "1 с";
-                        primary: root.refresh-interval-ms == 1000;
-                        clicked => { root.interval-selected(1000); }
+                }
+                HorizontalLayout {
+                    Label { text: "Уменьшить движение"; }
+                    NexusSwitch { checked <=> root.reduced-motion; toggled(v) => { root.reduced-motion-toggled(v); } }
+                }
+            }
+            MotionSurface {
+                horizontal-stretch: 1; inner-padding: 15px;
+                SectionHeader { title: "Телеметрия"; symbol: "monitor"; }
+                HorizontalLayout {
+                    Label { text: "Обновление"; }
+                    NexusSelect {
+                        width: 136px; model: ["0,5 с","1 с","2 с","5 с"];
+                        current-index: root.refresh-interval-ms == 500 ? 0 : root.refresh-interval-ms == 1000 ? 1 : root.refresh-interval-ms == 2000 ? 2 : 3;
+                        selected(_) => { root.interval-selected([500,1000,2000,5000][self.current-index]); }
                     }
-                    NexusButton {
-                        text: "2 с";
-                        primary: root.refresh-interval-ms == 2000;
-                        clicked => { root.interval-selected(2000); }
+                }
+                SectionHeader { title: "Система и запуск"; symbol: "home"; }
+                HorizontalLayout {
+                    Label { text: "При запуске"; }
+                    NexusSelect {
+                        width: 184px; model: ["Главная","Мониторинг","Аудиостудия","Конвертер","Медиа","Автоматизации","Профили","NEXUS","Настройки"];
+                        current-index <=> Live.startup;
+                        selected(_) => { Live.save(); }
                     }
                 }
             }
         }
-
         MotionSurface {
-            vertical-stretch: 1;
-            SectionHeader { title: "О приложении"; right-text: "Rust + Slint"; }
-
-            VerticalLayout {
-                spacing: 8px;
-                Text { text: "NEXUS Desktop (nexus-desktop-rs) · v" + root.app-version; color: Theme.text-primary; font-size: 14px; font-weight: 600; }
-                Text { text: "Платформа: Linux · Wayland / Hyprland · FemtoVG GPU"; color: Theme.text-secondary; font-size: 12px; }
-                Text { text: "Файл настроек: " + root.config-path; color: Theme.text-tertiary; font-size: 12px; overflow: elide; }
-                Rectangle { vertical-stretch: 1; background: transparent; }
+            inner-padding: 15px;
+            SectionHeader { title: "NEXUS"; symbol: "chat"; right-text: Live.feedback; }
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    horizontal-stretch: 1; spacing: 10px;
+                    Label { text: "Локальная модель · Ollama"; }
+                    local := NexusSelect {
+                        model: Live.models;
+                        current-index <=> Live.model-index;
+                        enabled: !Live.busy && Live.models.length > 1;
+                        selected(name) => { Live.preferred = self.current-index == 0 ? "" : name; Live.save(); }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1; spacing: 12px;
+                    HorizontalLayout {
+                        Label { text: "Системные данные для Ollama"; }
+                        NexusSwitch { checked <=> Live.attach; toggled(_) => { Live.save(); } }
+                    }
+                    HorizontalLayout {
+                        Label { text: "Пять процессов"; }
+                        NexusSwitch { enabled: Live.attach; checked <=> Live.include-processes; toggled(_) => { Live.save(); } }
+                    }
+                }
             }
+            Rectangle { height: 1px; background: Theme.border; }
+            HorizontalLayout {
+                Label { text: Live.cloud-ready ? "BYOK · " + Live.remote-model : "BYOK · API-ключ не задан"; }
+                NexusButton { text: root.expanded ? "Свернуть" : "Настроить"; clicked => { root.expanded = !root.expanded; Live.feedback = ""; } }
+            }
+            if root.expanded: ProviderPanel {}
+        }
+        MotionSurface {
+            inner-padding: 15px;
+            SectionHeader { title: "О приложении"; symbol: "settings"; right-text: "NEXUS Desktop  ·  Linux  ·  " + root.app-version; }
+            Label { text: root.config-path; }
         }
     }
+    property <bool> expanded: root.height > 730px;
 }

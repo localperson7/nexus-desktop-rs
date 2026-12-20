@@ -14,6 +14,17 @@ fn error(bin: &str, e: std::io::Error) -> String {
         format!("{bin}: {e}")
     }
 }
+fn launch_command(bin: &str, home: Option<std::ffi::OsString>) -> Result<Command> {
+    let mut cmd = Command::new(bin);
+    if matches!(bin, "kitty" | "alacritty" | "foot" | "wezterm") {
+        let home = home
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .ok_or("Не задан домашний каталог")?;
+        cmd.current_dir(home);
+    }
+    Ok(cmd)
+}
 impl Runner for Linux {
     async fn run(&self, bin: &str, args: &[&str]) -> Result<String> {
         let seconds = if matches!(bin, "hyprshot" | "slurp") {
@@ -51,7 +62,7 @@ impl Runner for Linux {
             .to_string())
     }
     async fn launch(&self, bin: &str, args: &[&str]) -> Result<()> {
-        let mut child = Command::new(bin)
+        let mut child = launch_command(bin, std::env::var_os("HOME"))?
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -139,6 +150,24 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
 pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
+    #[test]
+    fn terminal_home() {
+        for bin in ["kitty", "alacritty", "foot", "wezterm"] {
+            let cmd = launch_command(bin, Some("/tmp/mock home".into())).unwrap();
+            assert_eq!(
+                cmd.as_std().get_current_dir(),
+                Some(std::path::Path::new("/tmp/mock home"))
+            );
+            assert!(launch_command(bin, None).is_err());
+        }
+        assert!(
+            launch_command("hyprlock", None)
+                .unwrap()
+                .as_std()
+                .get_current_dir()
+                .is_none()
+        );
+    }
     pub struct Mock(pub Mutex<Vec<(&'static str, &'static str)>>);
     impl Runner for Mock {
         async fn run(&self, bin: &str, args: &[&str]) -> Result<String> {

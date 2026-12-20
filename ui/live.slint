@@ -5,6 +5,24 @@ export struct Preset {
 export struct Entry { user: bool, body: string }
 export struct Channel { ids: [int], devices: [string], index: int, volume: int, muted: bool }
 export global Live {
+    in-out property <int> startup;
+    in-out property <bool> attach;
+    in-out property <bool> include-processes;
+    in-out property <[string]> models: ["Автовыбор"];
+    in-out property <int> model-index;
+    in-out property <string> preferred;
+    in-out property <string> endpoint;
+    in-out property <string> remote-model;
+    in-out property <string> feedback;
+    in-out property <bool> setup;
+    in-out property <bool> pulling;
+    in-out property <float> progress;
+    callback save();
+    callback credentials(string,string,string);
+    callback forget();
+    callback diagnose(int);
+    in-out property <bool> cloud;
+    in-out property <bool> cloud-ready;
     in-out property <[Preset]> profiles;
     in-out property <string> profile-error;
     in-out property <bool> editing;

@@ -188,7 +188,7 @@ export component HomePage inherits Flickable {
                         }
                         NexusButton {
                             horizontal-stretch: 1;
-                            text: "Интеллект";
+                            text: "NEXUS";
                             clicked => { root.navigate-to(7); }
                         }
                     }
@@ -250,7 +250,7 @@ export component HomePage inherits Flickable {
                 HorizontalLayout {
                     spacing: 10px;
                     Text {
-                        text: "NEXUS Интеллект · " + root.ollama-status-text;
+                        text: "NEXUS · " + root.ollama-status-text;
                         color: root.ollama-available ? Theme.accent : Theme.text-secondary;
                         font-size: 12px;
                         vertical-alignment: center;

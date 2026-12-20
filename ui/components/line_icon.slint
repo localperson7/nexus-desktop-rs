@@ -10,6 +10,12 @@ export component LineIcon inherits Rectangle {
     height: root.icon-size;
     background: transparent;
 
+    if root.symbol == "chevron": Path {
+        width: parent.width; height: parent.height;
+        viewbox-width: 20; viewbox-height: 20;
+        stroke: root.ink; stroke-width: 1.6px; fill: transparent; stroke-line-cap: round; stroke-line-join: round;
+        commands: "M4 7 L10 13 L16 7";
+    }
     if root.symbol == "home": Path {
         width: parent.width; height: parent.height;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 20; viewbox-height: 20;
