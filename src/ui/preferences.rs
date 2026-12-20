@@ -4,8 +4,9 @@ use slint::Model;
 fn apply(app: &AppWindow, o: &Options) {
     let l = app.global::<Live>();
     let theme = app.global::<Theme>();
-    theme.set_preset(o.theme.clamp(0, 6));
-    theme.set_tint(o.accent.clamp(0, 6));
+    let night = app.get_active_profile() == "Ночной";
+    theme.set_preset(if night { 2 } else { o.theme.clamp(0, 6) });
+    theme.set_tint(if night { 6 } else { o.accent.clamp(0, 6) });
     l.set_startup(o.start.clamp(0, 8));
     l.set_attach(o.context);
     l.set_include_processes(o.processes);
@@ -62,8 +63,10 @@ pub(super) fn wire(
         let mut config = cfg.lock().unwrap();
         let mut next = config.clone();
         let o = &mut next.options;
-        o.theme = theme.get_preset();
-        o.accent = theme.get_tint();
+        if app.get_active_profile() != "Ночной" {
+            o.theme = theme.get_preset();
+            o.accent = theme.get_tint();
+        }
         o.start = l.get_startup();
         o.context = l.get_attach();
         o.processes = l.get_include_processes();

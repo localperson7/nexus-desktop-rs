@@ -9,13 +9,27 @@ import { NexusButton } from "../components/nexus_button.slint";
 component Strip inherits MotionSurface {
     in property <Channel> channel;
     in property <bool> mic;
-    height: 162px;
+    height: 224px;
+    horizontal-stretch: 1;
+    property <float> position: root.channel.volume < 0 ? 0 : min(100,fader.value);
+    animate position { duration: root.adjusting ? 0ms : Theme.anim-fast; easing: cubic-bezier(0.33,1,0.68,1); }
     property <bool> adjusting;
     changed channel => {
         if (!root.adjusting) { fader.value = min(100,max(0,root.channel.volume)); }
         devices.current-index = root.channel.index;
     }
-    SectionHeader { symbol: "sound"; title: root.mic ? "Микрофон" : "Воспроизведение"; right-text: root.channel.volume < 0 ? "—" : (root.adjusting ? round(fader.value) : root.channel.volume) + "%"; }
+    HorizontalLayout {
+        height: 38px;
+        SectionHeader { symbol: "sound"; title: root.mic ? "Микрофон" : "Мастер"; horizontal-stretch: 1; }
+        Text { text: root.channel.volume < 0 ? "—" : round(root.channel.volume > 100 && !root.adjusting ? root.channel.volume : root.position) + "%"; font-size: 29px; font-weight: 600; color: root.channel.muted ? Theme.text-tertiary : Theme.accent; }
+    }
+    HorizontalLayout {
+        height: 24px; spacing: 3px;
+        for i in 36: Rectangle {
+            border-radius: 1px;
+            background: i * 100 < root.position * 36 && root.channel.volume >= 0 ? (root.channel.muted ? Theme.slate-led : Theme.accent) : Theme.surface-hover;
+        }
+    }
     devices := NexusSelect {
         height: 36px;
         enabled: root.channel.devices.length > 0;
@@ -57,7 +71,7 @@ component Strip inherits MotionSurface {
             }
         }
         NexusButton {
-            width: 152px; outline: root.channel.muted;
+            width: 114px; outline: root.channel.muted;
             text: root.channel.muted ? "Включить" : "Отключить";
             enabled: root.channel.volume >= 0;
             clicked => { Live.audio(root.mic, 1, 0); }
@@ -68,8 +82,11 @@ export component AudioPage inherits Flickable {
     content-width: self.width; content-height: body.preferred-height;
     body := VerticalLayout { width: root.width; height: self.preferred-height; y: 0px;
     spacing: 16px;
-    Strip { channel: Live.output; }
-    Strip { channel: Live.input; mic: true; }
+    HorizontalLayout {
+        spacing: 12px;
+        Strip { channel: Live.output; }
+        Strip { channel: Live.input; mic: true; }
+    }
     Text { text: Live.audio-state; color: Theme.text-secondary; font-size: 13px; wrap: word-wrap; }
     HorizontalLayout {
         spacing: 8px;
@@ -78,7 +95,8 @@ export component AudioPage inherits Flickable {
             clicked => { Live.preset(i); }
         }
     }
-    MotionSurface {
+    VerticalLayout {
+        spacing: 12px;
         SectionHeader { title: "Микшер приложений"; right-text: Live.mixer; symbol: "sound"; }
         for stream in Live.streams: HorizontalLayout {
             spacing: 10px; height: 34px;

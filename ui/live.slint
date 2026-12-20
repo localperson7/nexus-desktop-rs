@@ -6,6 +6,15 @@ export struct Preset {
 export struct Entry { user: bool, body: string }
 export struct Channel { ids: [int], devices: [string], index: int, volume: int, muted: bool }
 export global Live {
+    in-out property <bool> work-clean;
+    in-out property <bool> clean;
+    in-out property <bool> performance;
+    in-out property <bool> stream-mic;
+    in-out property <string> effect: "Системные действия — при выборе";
+    in-out property <string> clip-status;
+    callback clip(bool);
+    callback run-profile(bool);
+    callback apply-profile(string);
     in-out property <bool> quiet;
     in-out property <bool> alert;
     in-out property <string> source;

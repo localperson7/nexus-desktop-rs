@@ -28,7 +28,7 @@ export component ProfilesPage inherits VerticalLayout {
         spacing: 12px;
         Text {
             horizontal-stretch: 1; color: Theme.text-secondary; font-size: 12px;
-            text: "Профиль меняет анимации NEXUS. Звук и уведомления — подсказки.";
+            text: "При выборе меняется громкость системы. Ночной режим временно заменяет тему.";
             wrap: word-wrap; vertical-alignment: center;
         }
         NexusButton {
@@ -61,8 +61,18 @@ export component ProfilesPage inherits VerticalLayout {
         }
     }
     if !Live.editing: MotionSurface {
-        height: 76px; inner-padding: 12px; content-spacing: 6px; active: true;
+        height: 176px; inner-padding: 12px; content-spacing: 6px; active: true;
         Text { text: root.active-profile + "   ·   " + (Theme.reduced-motion ? "Без движения" : "Анимации включены"); color: Theme.accent; font-size: 14px; font-weight: 600; }
+        Text { text: Live.effect; color: Theme.accent; font-size: 13px; overflow: elide; }
+        HorizontalLayout {
+            spacing: 9px;
+            NexusSwitch { checked <=> Live.performance; toggled(_) => { Live.automate(); } }
+            Tag { label: "В игре отключать blur"; }
+            NexusSwitch { checked <=> Live.stream-mic; toggled(_) => { Live.automate(); } }
+            Tag { label: "На стриме включать микрофон"; }
+            NexusButton { text: "Применить"; clicked => { root.select-profile(root.active-profile); } }
+        }
+        HorizontalLayout { spacing: 9px; alignment: start; NexusSwitch { checked <=> Live.work-clean; toggled(_) => { Live.automate(); } } Text { text: "Рабочий и Фокус · читать буфер каждые 3 с для очистки ссылок"; color: Theme.text-secondary; font-size: 13px; vertical-alignment: center; } }
         Text { text: Live.details; color: Theme.text-secondary; font-size: 13px; overflow: elide; }
     }
     grid := Flickable {

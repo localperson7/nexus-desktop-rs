@@ -5,6 +5,12 @@ import { HistoryPlot } from "../components/history_plot.slint";
 import { SectionHeader } from "../components/section_header.slint";
 import { NexusButton } from "../components/nexus_button.slint";
 
+component Reading inherits Text {
+    in property <float> target;
+    property <float> value: max(0,root.target);
+    animate value { duration: Theme.anim-normal; easing: cubic-bezier(0.33,1,0.68,1); }
+    text: root.target < 0 ? "—" : round(root.value) + "%";
+}
 component MetricBar inherits Rectangle {
     in property <float> percent: -1.0;
     in property <color> bar-color: Theme.accent;
@@ -23,7 +29,13 @@ component MetricBar inherits Rectangle {
         height: parent.height;
         width: parent.width * root.ratio;
         border-radius: 3px;
+        visible: root.percent >= 0;
         background: root.bar-color;
+        if root.percent > 0: Rectangle {
+            x: max(0px,parent.width - 5px); width: 5px; border-radius: 3px;
+            background: Theme.text-primary;
+            opacity: Theme.reduced-motion ? 0.5 : 0.5 + 0.22 * cos(animation-tick()/1ms * 0.24deg);
+        }
     }
 }
 
@@ -104,7 +116,7 @@ export component MonitorPage inherits Flickable {
                 }
                 HorizontalLayout {
                     spacing: 10px;
-                    Text { text: root.cpu-usage-text; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+                    Reading { target: root.cpu-usage; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
@@ -125,7 +137,7 @@ export component MonitorPage inherits Flickable {
                 }
                 HorizontalLayout {
                     spacing: 10px;
-                    Text { text: root.gpu-usage-text; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+                    Reading { target: root.gpu-usage; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
@@ -146,7 +158,7 @@ export component MonitorPage inherits Flickable {
                 }
                 HorizontalLayout {
                     spacing: 10px;
-                    Text { text: root.ram-usage-text; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+                    Reading { target: root.ram-usage; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
@@ -167,7 +179,7 @@ export component MonitorPage inherits Flickable {
                 }
                 HorizontalLayout {
                     spacing: 10px;
-                    Text { text: root.disk-usage-text; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+                    Reading { target: root.disk-usage; color: Theme.text-primary; font-size: 24px; font-weight: 700; vertical-alignment: center; }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         alignment: center;
@@ -235,9 +247,9 @@ export component MonitorPage inherits Flickable {
                                     percent: core.usage;
                                     bar-color: core.usage > 85.0 ? Theme.warning : Theme.accent;
                                 }
-                                Text {
+                                Reading {
                                     width: 40px;
-                                    text: core.usage-text;
+                                    target: core.usage;
                                     color: Theme.text-primary;
                                     font-size: 11px;
                                     horizontal-alignment: right;

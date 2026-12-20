@@ -11,20 +11,23 @@ export component MediaPage inherits Flickable {
     JobPanel { download: true; }
     spacing: 14px;
     MotionSurface {
-        height: 166px; inner-padding: 12px; content-spacing: 6px;
+        height: 92px; inner-padding: 12px; content-spacing: 6px;
         HorizontalLayout {
             spacing: 12px;
+            VerticalLayout { spacing: 4px; horizontal-stretch: 1;
+            HorizontalLayout { spacing: 8px;
             LineIcon { symbol: "media"; ink: Theme.accent; }
             Text { text: Live.player == "" ? "MPRIS" : Live.player; color: Theme.text-secondary; font-size: 14px; overflow: elide; }
         }
-        Text { text: Live.title == "" ? (Live.player == "" ? "Нет активного плеера" : "Без названия") : Live.title; color: Theme.text-primary; font-size: 24px; font-weight: 600; overflow: elide; }
+        Text { text: Live.title == "" ? (Live.player == "" ? "Нет активного плеера" : "Без названия") : Live.title; color: Theme.text-primary; font-size: 16px; font-weight: 600; overflow: elide; }
         Text { text: Live.artist; color: Theme.text-secondary; font-size: 15px; overflow: elide; }
-        Rectangle { height: 1px; background: Theme.border; }
+        }
         HorizontalLayout {
             spacing: 12px; alignment: start;
             NexusButton { text: "Назад"; enabled: Live.player != ""; clicked => { Live.media(0); } }
             NexusButton { text: Live.playback == "Playing" ? "Пауза" : "Воспроизвести"; width: 164px; primary: true; enabled: Live.player != ""; clicked => { Live.media(1); } }
             NexusButton { text: "Далее"; enabled: Live.player != ""; clicked => { Live.media(2); } }
+        }
         }
     }
     Text { text: Live.media-state; color: Theme.text-secondary; font-size: 13px; wrap: word-wrap; }

@@ -6,7 +6,11 @@ use crate::{
 };
 use slint::Model;
 use tokio::runtime::Handle;
-pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) {
+pub(super) type Shutdown = (
+    tokio::sync::oneshot::Sender<()>,
+    tokio::task::JoinHandle<()>,
+);
+pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) -> Shutdown {
     let l = app.global::<Live>();
     l.on_extract(|s| {
         automations::single_code(s.as_str())
@@ -96,17 +100,26 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         });
     });
     let initial = config.lock().unwrap().options.automation.clone();
+    l.set_clean(initial.clean);
+    l.set_work_clean(initial.work_clean);
+    l.set_performance(initial.performance);
+    l.set_stream_mic(initial.stream_mic);
     l.set_layout(initial.layout);
     l.set_rules(initial.rules.clone().into());
     l.set_game(initial.game);
     l.set_night(initial.night);
     l.set_gpu(initial.gpu);
-    let (tx, rx) = tokio::sync::watch::channel(initial);
+    let (tx, rx) = tokio::sync::watch::channel((initial, app.get_active_profile().to_string()));
+    let profiles_tx = tx.clone();
     let weak = app.as_weak();
     l.on_automate(move || {
         let Some(app) = weak.upgrade() else { return };
         let l = app.global::<Live>();
         let r = Rules {
+            work_clean: l.get_work_clean(),
+            clean: l.get_clean(),
+            performance: l.get_performance(),
+            stream_mic: l.get_stream_mic(),
             layout: l.get_layout(),
             rules: l.get_rules().into(),
             game: l.get_game(),
@@ -123,20 +136,105 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         match next.save() {
             Ok(()) => {
                 *c = next;
-                tx.send_replace(r);
+                tx.send_modify(|state| state.0 = r);
                 l.set_auto_state("Сохранено".into())
             }
             Err(e) => l.set_auto_state(e.to_string().into()),
         }
     });
+    let w = app.as_weak();
+    let handle = rt.clone();
+    l.on_clip(move |url| {
+        let w = w.clone();
+        handle.spawn(async move {
+            let result = clip(url).await.unwrap_or_else(|e| e);
+            let _ =
+                w.upgrade_in_event_loop(move |a| a.global::<Live>().set_clip_status(result.into()));
+        });
+    });
+    let window = app.as_weak();
+    l.on_run_profile(move |gaming| {
+        if let Some(app) = window.upgrade() {
+            app.invoke_select_profile(
+                if gaming {
+                    "Игровой"
+                } else {
+                    "Ночной"
+                }
+                .into(),
+            );
+        }
+    });
+    let (send, mut recv) = tokio::sync::watch::channel(None::<(String, bool, bool)>);
+    let weak = app.as_weak();
+    l.on_apply_profile(move |name| {
+        let Some(a) = weak.upgrade() else { return };
+        let l = a.global::<Live>();
+        l.set_effect("Применение…".into());
+        profiles_tx.send_modify(|state| state.1 = name.to_string());
+        send.send_replace(Some((
+            name.to_string(),
+            l.get_performance(),
+            l.get_stream_mic(),
+        )));
+    });
+    let weak = app.as_weak();
+    let (stop, mut stopping) = tokio::sync::oneshot::channel();
+    let worker=rt.spawn(async move{
+        let mut saved=None;
+        loop{tokio::select!{biased; _=&mut stopping=>break, result=recv.changed()=>if result.is_err(){break}}
+            let Some((name,perf,mic))=recv.borrow_and_update().clone()else{continue};
+            let mut info=crate::profiles::dispatch(&Linux,&name,mic).await;
+            let blur=crate::profiles::blur(&Linux,perf&&name=="Игровой",&mut saved).await.unwrap_or_else(|e|e);
+            if !blur.is_empty(){info+=&format!(" · {blur}")}
+            let _=weak.upgrade_in_event_loop(move|a|if a.get_active_profile()==name.as_str(){a.global::<Live>().set_effect(info.into())});
+        }
+        if let Err(e)=crate::profiles::blur(&Linux,false,&mut saved).await{eprintln!("Hyprland: {e}");}
+    });
     rt.spawn(watch(app.as_weak(), rx));
+    (stop, worker)
 }
-async fn watch(w: slint::Weak<AppWindow>, mut rx: tokio::sync::watch::Receiver<Rules>) {
+async fn clip(url: bool) -> Result<String, String> {
+    tokio::time::timeout(Duration::from_secs(3), automations::clipboard(url))
+        .await
+        .map_err(|_| "Буфер недоступен")??;
+    Ok(if url {
+        "Ссылка очищена"
+    } else {
+        "Раскладка исправлена"
+    }
+    .into())
+}
+async fn watch(w: slint::Weak<AppWindow>, mut rx: tokio::sync::watch::Receiver<(Rules, String)>) {
     let mut last = String::new();
     let mut was_night = false;
+    let mut previous = rx.borrow().0.clone();
     loop {
-        tokio::select! {v=rx.changed()=>{if v.is_err(){break}last.clear();was_night=false;},_=tokio::time::sleep(Duration::from_secs(3))=>{}}
-        let r = rx.borrow_and_update().clone();
+        tokio::select! {
+            v = rx.changed() => {
+                if v.is_err() { break; }
+                let next = rx.borrow().0.clone();
+                if next.game != previous.game || next.rules != previous.rules || next.layout != previous.layout {
+                    last.clear();
+                }
+                if next.night != previous.night { was_night = false; }
+                previous = next;
+            },
+            _ = tokio::time::sleep(Duration::from_secs(3)) => {}
+        }
+        let (r, profile_name) = rx.borrow_and_update().clone();
+        if r.clean || (r.work_clean && matches!(profile_name.as_str(), "Рабочий" | "Фокус / Код"))
+        {
+            let result = clip(true).await;
+            if let Some(msg) = match result {
+                Ok(v) => Some(v),
+                Err(e) if e.contains("wl-") => Some(e),
+                _ => None,
+            } {
+                let _ = w
+                    .upgrade_in_event_loop(move |a| a.global::<Live>().set_clip_status(msg.into()));
+            }
+        }
         if !(r.layout || r.game || r.night || r.gpu) {
             continue;
         }

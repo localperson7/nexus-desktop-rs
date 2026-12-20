@@ -15,8 +15,8 @@ use tokio::sync::Notify;
 
 slint::include_modules!();
 mod live;
-mod tools;
 mod preferences;
+mod tools;
 
 thread_local! {
     static UI_PLOT_ANIMATOR: RefCell<Option<Rc<RefCell<PlotAnimator>>>> = const { RefCell::new(None) };
@@ -73,10 +73,10 @@ impl PlotAnimator {
 
         let weak = window.as_weak();
         let anim_ref = Rc::clone(animator);
-        animator.borrow().timer.start(
-            TimerMode::Repeated,
-            Duration::from_millis(16),
-            move || {
+        animator
+            .borrow()
+            .timer
+            .start(TimerMode::Repeated, Duration::from_millis(16), move || {
                 let Some(win) = weak.upgrade() else {
                     anim_ref.borrow().timer.stop();
                     return;
@@ -99,8 +99,7 @@ impl PlotAnimator {
                 if done {
                     anim_ref.borrow().timer.stop();
                 }
-            },
-        );
+            });
     }
 }
 
@@ -183,7 +182,13 @@ pub fn apply_telemetry_metrics(app: &AppWindow, snap: &TelemetrySnapshot) {
     let disk_detail = snap
         .storage
         .first()
-        .map(|d| format!("{} / {}", format_gib(d.used_bytes), format_gib(d.total_bytes)))
+        .map(|d| {
+            format!(
+                "{} / {}",
+                format_gib(d.used_bytes),
+                format_gib(d.total_bytes)
+            )
+        })
         .unwrap_or_else(|| "—".to_string());
     app.set_disk_detail_text(disk_detail.into());
 
@@ -196,8 +201,12 @@ pub fn apply_telemetry_metrics(app: &AppWindow, snap: &TelemetrySnapshot) {
             fs_type: d.fs_type.clone().into(),
             usage: d.usage_percent.unwrap_or(-1.0),
             usage_text: format_opt_percent(d.usage_percent).into(),
-            capacity_text: format!("{} / {}", format_gib(d.used_bytes), format_gib(d.total_bytes))
-                .into(),
+            capacity_text: format!(
+                "{} / {}",
+                format_gib(d.used_bytes),
+                format_gib(d.total_bytes)
+            )
+            .into(),
         })
         .collect();
     app.set_storage_items(ModelRc::from(Rc::new(VecModel::from(storage_rows))));
@@ -224,8 +233,9 @@ pub fn apply_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
 
 pub fn apply_ollama_status(app: &AppWindow, status: &OllamaStatus) {
     app.set_ollama_available(status.available);
-    preferences::models(app,status);
-    app.global::<Live>().set_no_models(status.available && status.models.is_empty());
+    preferences::models(app, status);
+    app.global::<Live>()
+        .set_no_models(status.available && status.models.is_empty());
     app.set_ollama_status_text(status.short_label().into());
 
     let summary = if !status.available {
@@ -265,10 +275,7 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
     let initial_plot = render_history_plot(&HistoryRing::new(60), 720, 220, false);
     app.set_history_image(Image::from_rgba8(initial_plot));
 
-    let initial_interval = config
-        .lock()
-        .expect("config lock")
-        .refresh_interval_ms;
+    let initial_interval = config.lock().expect("config lock").refresh_interval_ms;
     let controls = TelemetryControls::new(initial_interval);
     let ollama_notify = Arc::new(Notify::new());
 
@@ -304,9 +311,8 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
     let smoke = std::env::var_os("NEXUS_SMOKE_EXIT_MS").is_some();
     live::profiles(&app, config.clone(), AppConfig::save);
     preferences::wire(&app, config.clone(), AppConfig::save);
-    if !smoke {
-        live::connect(&app, &runtime_handle, ollama_notify.clone(), config.clone());
-    }
+    let shutdown = (!smoke)
+        .then(|| live::connect(&app, &runtime_handle, ollama_notify.clone(), config.clone()));
     app.set_active_page(app.global::<Live>().get_startup());
 
     {
@@ -319,8 +325,12 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
                 let mut next = cfg.clone();
                 next.reduced_motion = enabled;
                 if let Err(e) = next.save() {
-                    window.global::<Theme>().set_reduced_motion(cfg.reduced_motion);
-                    window.global::<Live>().set_feedback(format!("Не сохранено: {e}").into());
+                    window
+                        .global::<Theme>()
+                        .set_reduced_motion(cfg.reduced_motion);
+                    window
+                        .global::<Live>()
+                        .set_feedback(format!("Не сохранено: {e}").into());
                     return;
                 }
                 *cfg = next;
@@ -343,7 +353,9 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
                 let mut next = cfg.clone();
                 next.refresh_interval_ms = clamped;
                 if let Err(e) = next.save() {
-                    window.global::<Live>().set_feedback(format!("Не сохранено: {e}").into());
+                    window
+                        .global::<Live>()
+                        .set_feedback(format!("Не сохранено: {e}").into());
                     return;
                 }
                 *cfg = next;
@@ -394,6 +406,17 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
     }
 
     let result = app.run();
+    if let Some((stop, worker)) = shutdown {
+        let _ = stop.send(());
+        runtime_handle.block_on(async {
+            if !matches!(
+                tokio::time::timeout(std::time::Duration::from_secs(6), worker).await,
+                Ok(Ok(()))
+            ) {
+                eprintln!("Не удалось подтвердить восстановление эффектов Hyprland");
+            }
+        });
+    }
     plot_animator.borrow().timer.stop();
     UI_PLOT_ANIMATOR.with(|slot| {
         *slot.borrow_mut() = None;

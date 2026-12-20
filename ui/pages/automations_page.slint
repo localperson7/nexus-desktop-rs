@@ -7,14 +7,36 @@ import { MotionSurface } from "../components/motion_surface.slint";
 import { SectionHeader } from "../components/section_header.slint";
 
 component Label inherits Text { color: Theme.text-secondary; horizontal-stretch: 1; font-size: 14px; vertical-alignment: center; wrap: word-wrap; }
-export component AutomationsPage inherits VerticalLayout {
-    spacing: 14px;
+export component AutomationsPage inherits Flickable {
+    content-width: self.width; content-height: body.preferred-height;
+    body := VerticalLayout {
+    width: root.width; height: self.preferred-height; y: 0px;
+    spacing: 12px;
+    SectionHeader { title: "Буфер обмена"; symbol: "key"; right-text: Live.clip-status; }
+    HorizontalLayout {
+        spacing: 16px;
+        MotionSurface {
+            horizontal-stretch: 1;
+            SectionHeader { title: "EN ↔ RU"; symbol: "convert"; }
+            Label { text: "Скопируйте текст · ghbdtn → привет"; }
+            NexusButton { text: "Исправить в буфере"; primary: true; clicked => { Live.clip(false); } }
+        }
+        MotionSurface {
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                Label { text: "Чистые ссылки"; }
+                NexusSwitch { checked <=> Live.clean; toggled(_) => { Live.automate(); } }
+            }
+            Label { text: "Авто · читать буфер каждые 3 с, убирать метки"; }
+            NexusButton { text: "Очистить ссылку сейчас"; clicked => { Live.clip(true); } }
+        }
+    }
     MotionSurface {
         HorizontalLayout {
             SectionHeader { title: "Раскладка по приложению"; symbol: "key"; horizontal-stretch: 1; }
             NexusSwitch { checked <=> Live.layout; toggled(_) => { Live.automate(); } }
         }
-        Label { text: "Класс окна = индекс раскладки Hyprland (с нуля). При смене окна — для всех клавиатур."; }
+        Label { text: "kitty=0 → первая раскладка, telegram=1 → вторая. Для всех клавиатур."; }
         HorizontalLayout {
             spacing: 10px;
             NexusInput { text <=> Live.rules; horizontal-stretch: 1; accepted => { Live.automate(); } }
@@ -23,8 +45,8 @@ export component AutomationsPage inherits VerticalLayout {
     }
     MotionSurface {
         SectionHeader { title: "Сценарии"; symbol: "flow"; right-text: Live.auto-state; }
-        HorizontalLayout { Label { text: "Фокус на игре Steam → Игровой + тишина NEXUS"; } NexusSwitch { checked <=> Live.game; toggled(_) => { Live.automate(); } } }
-        HorizontalLayout { Label { text: "23:00–07:00 → Ночной при входе в интервал"; } NexusSwitch { checked <=> Live.night; toggled(_) => { Live.automate(); } } }
+        HorizontalLayout { Label { text: "Фокус на игре Steam → Игровой + тишина NEXUS"; } NexusButton { text: "Включить игровой"; clicked => { Live.run-profile(true); } } NexusSwitch { checked <=> Live.game; toggled(_) => { Live.automate(); } } }
+        HorizontalLayout { Label { text: "23:00–07:00 → Ночной при входе в интервал"; } NexusButton { text: "Включить ночной"; clicked => { Live.run-profile(false); } } NexusSwitch { checked <=> Live.night; toggled(_) => { Live.automate(); } } }
         HorizontalLayout { Label { text: "ГП ≥ 95% → предупреждение в заголовке"; } NexusSwitch { checked <=> Live.gpu; toggled(_) => { Live.alert = false; Live.automate(); } } }
     }
     MotionSurface {
@@ -45,6 +67,7 @@ export component AutomationsPage inherits VerticalLayout {
             result := NexusInput { width: 105px; masked: true; placeholder-text: "Код"; }
             NexusButton { text: "Копировать"; enabled: result.text != ""; clicked => { result.copy-value(); root.hint = "Буфер может сохранять историю"; } }
         }
+    }
     }
     property <string> hint: "Только вручную · без истории";
     clear := Timer { interval: 30s; running: false; triggered => { message.text = ""; result.text = ""; root.hint = "Только вручную · без истории"; self.running = false; } }

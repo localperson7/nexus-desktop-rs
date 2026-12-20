@@ -22,9 +22,11 @@ fn display_profiles(app: &AppWindow, cfg: &AppConfig) {
         l.set_quiet(p.quiet);
         l.set_details(
             format!(
-                "{}   ·   Звук: {} (совет)   ·   Уведомления NEXUS: {}",
+                "{}   ·   Цель: {}   ·   Уведомления NEXUS: {}",
                 p.focus,
-                p.audio,
+                crate::profiles::level(&p.name)
+                    .map(|n| format!("{n}%"))
+                    .unwrap_or(p.audio),
                 if p.quiet { "тихо" } else { "вкл." }
             )
             .into(),
@@ -79,6 +81,7 @@ pub(super) fn profiles(
         let live = app.global::<Live>();
         let mut cfg = config.lock().unwrap();
         let mut next = cfg.clone();
+        let activate = matches!(op, Edit::Select(_));
         let result = match op {
             Edit::Select(name) => next.select(&name),
             Edit::Remove(name) => next.delete(&name),
@@ -89,11 +92,20 @@ pub(super) fn profiles(
             live.set_profile_error(e.into());
             return;
         }
+        let changed = cfg.active_profile != next.active_profile;
         *cfg = next.clone();
         drop(cfg);
         live.set_profile_error("".into());
         live.set_editing(false);
         display_profiles(&app, &next);
+        if activate || changed {
+            let night = next.active_profile == "Ночной";
+            app.global::<Theme>()
+                .set_preset(if night { 2 } else { next.options.theme });
+            app.global::<Theme>()
+                .set_tint(if night { 6 } else { next.options.accent });
+            live.invoke_apply_profile(next.active_profile.into());
+        }
     };
     let select = edit.clone();
     app.on_select_profile(move |name| select(Edit::Select(name.into())));
@@ -227,7 +239,7 @@ pub(super) fn connect(
     rt: &Handle,
     notify: Arc<Notify>,
     config: Arc<Mutex<AppConfig>>,
-) {
+) -> tools::Shutdown {
     let live = app.global::<Live>();
     let (tx, rx) = mpsc::channel(12);
     let (pages, current) = watch::channel(0);
@@ -236,7 +248,7 @@ pub(super) fn connect(
     });
     rt.spawn(controls(app.as_weak(), current, rx));
     let weak = app.as_weak();
-    tools::wire(app, rt, config.clone());
+    let shutdown = tools::wire(app, rt, config.clone());
     let mix = tx.clone();
     live.on_mix(move |i, n, v| {
         let _ = mix.try_send(Control::Mix(i, n.into(), v));
@@ -302,6 +314,7 @@ pub(super) fn connect(
         });
     });
     chat(app, rt.clone(), notify, config);
+    shutdown
 }
 
 fn summary(app: &AppWindow, processes: bool) -> String {
@@ -614,7 +627,7 @@ mod tests {
             app.window()
                 .set_size(slint::PhysicalSize::new(width, height));
             let mut prev = None;
-            for (n, page) in [0, 2, 4, 7, 7, 7, 8, 6, 6, 3, 5].into_iter().enumerate() {
+            for (n, page) in [0, 2, 4, 7, 7, 7, 8, 6, 6, 3, 5, 1].into_iter().enumerate() {
                 live.set_cloud(n == 4);
                 live.set_setup(n == 4);
                 live.set_pulling(n == 5);
@@ -647,9 +660,9 @@ mod tests {
             app.window()
                 .dispatch_event(WindowEvent::PointerReleased { position, button });
         };
-        click(410., 178.);
-        click(840., 178.);
-        click(840., 356.);
+        click(316., 233.);
+        click(510., 233.);
+        click(860., 233.);
         assert!(
             matches!(
                 calls.borrow().as_slice(),
