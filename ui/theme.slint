@@ -63,34 +63,44 @@ export global Theme {
     out property <color> accent: accents[clamp(tint, 0, 5)];
     out property <color> cta-start: cta-starts[clamp(tint, 0, 5)];
     out property <color> cta-end: cta-ends[clamp(tint, 0, 5)];
+    out property <color> on-accent: (tint == 1 || tint == 2) ? #FFFFFF : #06131E;
     out property <color> accent-text: light ? accent.darker(0.22) : cta-end;
     out property <color> accent-muted: accent.with-alpha(light ? 0.14 : 0.18);
     out property <color> accent-glow: accent.with-alpha(light ? 0.10 : 0.24);
     out property <color> blue: cta-start;
     out property <color> cyan: cta-end;
     out property <color> violet: preset == 0 ? #FB7185 : preset == 1 ? #C084FC : preset == 3 ? #94A3B8 : #818CF8;
+
+    // Unified Theme-Aware Chart & Gauge Series Palette
+    out property <color> chart-cpu: cta-start;
+    out property <color> chart-gpu: cta-end;
+    out property <color> chart-ram: violet;
+    out property <color> chart-disk: tint == 5 ? #94A3B8 : accent.brighter(0.12);
+    out property <color> chart-track: light ? #CBD5E199 : #FFFFFF1A;
+
     out property <color> success: #22C55E;
     out property <color> warning: #F59E0B;
     out property <color> danger: #EF4444;
     out property <color> slate-led: #64748B;
 
-    // Responsive Typography Scale (crisp at 960x640, 1280x720, AND 1920x1080 fullscreen)
-    out property <length> fs-xs: round(11.0 * ui-scale) * 1px;
-    out property <length> fs-sm: round(12.0 * ui-scale) * 1px;
-    out property <length> fs-md: round(13.5 * ui-scale) * 1px;
-    out property <length> fs-lg: round(16.0 * ui-scale) * 1px;
-    out property <length> fs-xl: round(21.0 * ui-scale) * 1px;
-    out property <length> fs-kpi: round(28.0 * ui-scale) * 1px;
+    // Responsive Typography Scale (balanced density across 960x640, 1280x720, 1920x1080)
+    out property <length> fs-xs: round(11.5 * ui-scale) * 1px;
+    out property <length> fs-sm: round(13.0 * ui-scale) * 1px;
+    out property <length> fs-md: round(14.5 * ui-scale) * 1px;
+    out property <length> fs-lg: round(17.5 * ui-scale) * 1px;
+    out property <length> fs-xl: round(22.5 * ui-scale) * 1px;
+    out property <length> fs-kpi: round(34.0 * ui-scale) * 1px;
 
-    // Responsive Spacing & Geometry
-    out property <length> pad-card: round(16.0 * ui-scale) * 1px;
-    out property <length> gap: round(14.0 * ui-scale) * 1px;
+    // Responsive Spacing & Geometry (tight 4px-aligned instrument density)
+    out property <length> pad-card: round(14.0 * ui-scale) * 1px;
+    out property <length> pad-compact: round(10.0 * ui-scale) * 1px;
+    out property <length> gap: round(12.0 * ui-scale) * 1px;
     out property <length> radius-sm: max(6px, (corner-radius-px - 4.0) * 1px);
     out property <length> radius-md: clamp(corner-radius-px, 6.0, 22.0) * 1px;
     out property <length> radius-lg: (clamp(corner-radius-px, 6.0, 22.0) + 4.0) * 1px;
 
     // Motion durations (strictly 0ms when Reduced Motion is active)
-    out property <duration> anim-fast: reduced-motion ? 0ms : 120ms;
+    out property <duration> anim-fast: reduced-motion ? 0ms : 130ms;
     out property <duration> anim-normal: reduced-motion ? 0ms : 220ms;
-    out property <duration> anim-slow: reduced-motion ? 0ms : 350ms;
+    out property <duration> anim-slow: reduced-motion ? 0ms : 320ms;
 }

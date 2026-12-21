@@ -1,42 +1,45 @@
 import { Theme } from "../theme.slint";
 import { Live } from "../live.slint";
+import { Fold } from "../components/fold.slint";
 import { LineIcon } from "../components/line_icon.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { NexusButton } from "../components/nexus_button.slint";
 import { NexusCoreOrb } from "../components/nexus_core_orb.slint";
 import { NexusInput } from "../components/nexus_input.slint";
 
-// Consistent Russian "ИИ" neural hexagonal emblem harmonized with active theme
-component AiEmblem inherits Rectangle {
-    in property <length> size: 50px;
+// Clean, theme-harmonized loading indicator for pending assistant replies (respects Reduced Motion)
+component ThinkingIndicator inherits HorizontalLayout {
+    in property <bool> active: true;
 
-    width: root.size;
-    height: root.size;
-    border-radius: root.size / 2;
-    background: @radial-gradient(circle, Theme.accent.with-alpha(0.35) 0%, Theme.input-bg 72%);
-    border-width: 1.5px;
-    border-color: Theme.cta-end.with-alpha(0.75);
-    drop-shadow-blur: 14px;
-    drop-shadow-color: Theme.cta-start.with-alpha(0.4);
+    property <float> phase: (root.active && !Theme.reduced-motion)
+        ? mod(animation-tick() / 1ms, 1050) / 1050.0
+        : 0.0;
 
-    Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        stroke: Theme.cta-end.with-alpha(0.42);
-        stroke-width: 1.5px;
-        fill: transparent;
-        commands: "M 50 10 L 85 30 L 85 70 L 50 90 L 15 70 L 15 30 Z M 50 18 L 78 34 L 78 66 L 50 82 L 22 66 L 22 34 Z";
+    spacing: 8px;
+    alignment: start;
+
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: 5px;
+
+            for idx in [0, 1, 2]: Rectangle {
+                property <float> wave: (root.active && !Theme.reduced-motion)
+                    ? (0.5 + 0.5 * sin((root.phase * 360.0 - idx * 75.0) * 1deg))
+                    : 0.65;
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: idx == 0 ? Theme.cta-start : (idx == 1 ? Theme.accent : Theme.cta-end);
+                opacity: 0.30 + 0.70 * wave;
+            }
+        }
     }
 
     Text {
-        width: parent.width;
-        height: parent.height;
-        text: "ИИ";
-        color: Theme.text-primary;
-        font-size: root.size * 0.30;
-        font-weight: 700;
-        horizontal-alignment: center;
+        text: "NEXUS формирует ответ…";
+        color: Theme.text-secondary;
+        font-size: Theme.fs-sm;
         vertical-alignment: center;
     }
 }
@@ -48,7 +51,10 @@ component ActionPromptCard inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
 
-    height: round(72.0 * Theme.ui-scale) * 1px;
+    property <length> press-y: (ta.pressed && root.enabled && !Theme.reduced-motion) ? 1px : 0px;
+    animate press-y { duration: Theme.anim-fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
+    height: round(68.0 * Theme.ui-scale) * 1px;
     border-radius: Theme.radius-sm;
     background: ta.has-hover && root.enabled ? Theme.surface-hover : Theme.surface-elevated;
     border-width: 1px;
@@ -65,6 +71,7 @@ component ActionPromptCard inherits Rectangle {
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
+        padding-top: root.press-y;
         spacing: 10px;
 
         LineIcon {
@@ -137,13 +144,28 @@ export component IntelligencePage inherits Flickable {
             content-spacing: 12px;
 
             HorizontalLayout {
-                spacing: 14px;
+                spacing: 12px;
 
-                AiEmblem { size: round(52.0 * Theme.ui-scale) * 1px; y: (parent.height - self.height) / 2; }
+                Rectangle {
+                    width: round(38.0 * Theme.ui-scale) * 1px;
+                    height: self.width;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: Theme.radius-sm;
+                    background: Theme.accent-muted;
+                    border-width: 1px;
+                    border-color: Theme.border-accent-soft;
+                    LineIcon {
+                        symbol: "bulb";
+                        icon-size: round(18.0 * Theme.ui-scale) * 1px;
+                        ink: Theme.accent-text;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
 
                 Text {
                     horizontal-stretch: 1;
-                    text: "Здравствуйте! Я NEXUS Интеллект. Помогу проанализировать производительность системы, логи, процессы и найти причины неполадок.";
+                    text: "NEXUS Интеллект — анализ производительности Linux / Hyprland, логов, процессов и помощь с системой.";
                     color: Theme.text-primary;
                     font-size: Theme.fs-md;
                     wrap: word-wrap;
@@ -152,9 +174,9 @@ export component IntelligencePage inherits Flickable {
 
                 NexusButton {
                     text: root.show-config ? "Чат" : (Live.cloud ? "BYOK" : "Модель");
-                    width: round(86.0 * Theme.ui-scale) * 1px;
-                    height: round(32.0 * Theme.ui-scale) * 1px;
-                    y: 4px;
+                    width: round(90.0 * Theme.ui-scale) * 1px;
+                    height: round(34.0 * Theme.ui-scale) * 1px;
+                    y: (parent.height - self.height) / 2;
                     outline: root.show-config;
                     clicked => { root.show-config = !root.show-config; }
                 }
@@ -190,151 +212,183 @@ export component IntelligencePage inherits Flickable {
 
             Rectangle { height: 1px; background: Theme.border; }
 
-            // Model / Qwen Pull / BYOK Config Panel
-            if root.show-config || Live.pulling || Live.setup: Rectangle {
-                vertical-stretch: 1;
-                border-radius: Theme.radius-sm;
-                background: Theme.input-bg;
-                border-width: 1px;
-                border-color: Theme.border;
+            // Smoothly expanding Model / Qwen Pull / BYOK Config Panel
+            Fold {
+                vertical-stretch: (root.show-config || Live.pulling || Live.setup) ? 0 : 0;
+                expanded: root.show-config || Live.pulling || Live.setup;
 
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
+                Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: Theme.input-bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
 
-                    HorizontalLayout {
-                        spacing: 8px;
-                        NexusButton {
-                            text: "Локально (Ollama / Qwen)";
-                            primary: !Live.cloud;
-                            clicked => { Live.cloud = false; Live.setup = false; Live.save(); }
-                        }
-                        NexusButton {
-                            text: "Свой ключ (BYOK)";
-                            primary: Live.cloud;
-                            clicked => { Live.cloud = true; Live.setup = true; Live.save(); }
-                        }
-                        Rectangle { horizontal-stretch: 1; background: transparent; }
-                        NexusButton {
-                            text: "Обновить";
-                            clicked => { root.refresh-ollama(); }
-                        }
-                    }
+                    VerticalLayout {
+                        padding: Theme.pad-card;
+                        spacing: 10px;
 
-                    if !Live.cloud: HorizontalLayout {
-                        spacing: 16px;
-                        NexusCoreOrb {
-                            width: 96px;
-                            height: 96px;
-                            progress: Live.progress;
-                            active: Live.pulling;
-                            completed: !Live.pulling && Live.progress >= 0.99;
-                            center-label: "QWEN";
-                            sub-label: "7B";
-                        }
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: 6px;
-                            Text {
-                                text: root.ollama-available ? root.ollama-models-summary : "Локальный сервер Ollama не запущен (127.0.0.1:11434)";
-                                color: Theme.text-primary;
-                                font-size: Theme.fs-sm;
-                                wrap: word-wrap;
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-                                NexusButton {
-                                    text: Live.pulling ? "Загрузка…" : "Скачать Qwen 2.5 (7B)";
-                                    primary: true;
-                                    enabled: root.ollama-available && !Live.pulling && !Live.busy;
-                                    clicked => { Live.pull(); }
-                                }
-                                if Live.pulling: Text { text: round(Live.progress * 100) + "%"; color: Theme.accent-text; font-size: Theme.fs-sm; font-weight: 600; vertical-alignment: center; }
-                            }
-                        }
-                    }
-
-                    if Live.cloud: VerticalLayout {
-                        spacing: 8px;
-                        NexusInput { text <=> root.api-url; placeholder-text: "https://api.openai.com/v1"; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            NexusInput { horizontal-stretch: 1; text <=> root.api-model; placeholder-text: "Модель (gpt-4o-mini / gemini-2.5-flash)"; }
-                            NexusInput { horizontal-stretch: 1; masked: true; text <=> root.api-key; placeholder-text: "API-ключ"; }
-                        }
                         HorizontalLayout {
                             spacing: 8px;
                             NexusButton {
-                                text: "Сохранить и подключить";
-                                primary: true;
-                                clicked => { Live.credentials(root.api-url, root.api-key, root.api-model); root.api-key = ""; root.show-config = false; }
+                                text: "Локально (Ollama / Qwen)";
+                                primary: !Live.cloud;
+                                clicked => { Live.cloud = false; Live.setup = false; Live.save(); }
                             }
-                            if Live.cloud-ready: NexusButton { text: "Забыть ключ"; clicked => { Live.forget(); } }
-                            if Live.feedback != "": Text { text: Live.feedback; color: Theme.accent-text; font-size: Theme.fs-sm; vertical-alignment: center; }
+                            NexusButton {
+                                text: "Свой ключ (BYOK)";
+                                primary: Live.cloud;
+                                clicked => { Live.cloud = true; Live.setup = true; Live.save(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; background: transparent; }
+                            NexusButton {
+                                text: "Обновить";
+                                clicked => { root.refresh-ollama(); }
+                            }
+                        }
+
+                        if !Live.cloud: HorizontalLayout {
+                            spacing: 16px;
+                            NexusCoreOrb {
+                                width: round(96.0 * Theme.ui-scale) * 1px;
+                                height: self.width;
+                                progress: Live.progress;
+                                active: Live.pulling;
+                                completed: !Live.pulling && Live.progress >= 0.99;
+                                center-label: "QWEN";
+                                sub-label: "4B";
+                                accent-color: Theme.cta-end;
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 8px;
+                                Text {
+                                    text: root.ollama-available ? root.ollama-models-summary : "Локальный сервер Ollama не запущен (127.0.0.1:11434)";
+                                    color: Theme.text-primary;
+                                    font-size: Theme.fs-sm;
+                                    wrap: word-wrap;
+                                }
+                                if Live.pulling: Rectangle {
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: Theme.chart-track;
+                                    clip: true;
+                                    Rectangle {
+                                        x: 0px;
+                                        height: parent.height;
+                                        width: parent.width * clamp(Live.progress, 0.04, 1.0);
+                                        border-radius: 3px;
+                                        background: @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%);
+                                        animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    alignment: start;
+                                    NexusButton {
+                                        text: Live.pulling ? "Загрузка модели…" : "Скачать Qwen 3 (4B)";
+                                        primary: true;
+                                        enabled: root.ollama-available && !Live.pulling && !Live.busy;
+                                        clicked => { Live.pull(); }
+                                    }
+                                    if Live.pulling: Text { text: round(Live.progress * 100) + "%"; color: Theme.accent-text; font-size: Theme.fs-sm; font-weight: 600; vertical-alignment: center; }
+                                }
+                            }
+                        }
+
+                        if Live.cloud: VerticalLayout {
+                            spacing: 8px;
+                            NexusInput { text <=> root.api-url; placeholder-text: "https://api.openai.com/v1"; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                NexusInput { horizontal-stretch: 1; text <=> root.api-model; placeholder-text: "Модель (gpt-4o-mini / gemini-2.5-flash)"; }
+                                NexusInput { horizontal-stretch: 1; masked: true; text <=> root.api-key; placeholder-text: "API-ключ"; }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                NexusButton {
+                                    text: "Сохранить и подключить";
+                                    primary: true;
+                                    clicked => { Live.credentials(root.api-url, root.api-key, root.api-model); root.api-key = ""; root.show-config = false; }
+                                }
+                                if Live.cloud-ready: NexusButton { text: "Забыть ключ"; clicked => { Live.forget(); } }
+                                if Live.feedback != "": Text { text: Live.feedback; color: Theme.accent-text; font-size: Theme.fs-sm; vertical-alignment: center; }
+                            }
                         }
                     }
                 }
             }
 
-            // Chat History Stream
-            if !root.show-config && !Live.pulling && !Live.setup: Flickable {
+            // Chat History Stream (clean assistant bubbles without "ИИ" avatar/badge)
+            Flickable {
                 vertical-stretch: 1;
                 content-width: self.width;
                 content-height: chat-col.preferred-height;
 
                 chat-col := VerticalLayout {
                     width: parent.width;
-                    spacing: 12px;
+                    spacing: 10px;
 
-                    if Live.messages.length == 0: VerticalLayout {
-                        spacing: 12px;
-                        HorizontalLayout {
-                            spacing: 10px;
-                            AiEmblem { size: round(38.0 * Theme.ui-scale) * 1px; y: 2px; }
-                            Rectangle {
-                                horizontal-stretch: 5;
-                                border-radius: Theme.radius-sm;
-                                background: Theme.surface-elevated;
-                                border-width: 1.5px;
-                                border-color: Theme.cta-start;
-                                drop-shadow-blur: 12px;
-                                drop-shadow-color: Theme.cta-start.with-alpha(0.28);
-                                VerticalLayout {
-                                    padding: 12px;
-                                    Text {
-                                        text: "Выберите одну из карточек диагностики выше, прикрепите текстовый лог-файл кнопкой скрепки или задайте вопрос в поле ниже.";
-                                        color: Theme.text-primary;
-                                        font-size: Theme.fs-sm;
-                                        wrap: word-wrap;
-                                    }
-                                }
-                            }
-                            Rectangle { horizontal-stretch: 2; background: transparent; }
-                        }
-                    }
-
-                    for msg in Live.messages: HorizontalLayout {
-                        spacing: 10px;
-
-                        if msg.user: Rectangle { horizontal-stretch: 2; background: transparent; }
-                        if !msg.user: AiEmblem { size: round(36.0 * Theme.ui-scale) * 1px; y: 2px; }
-
+                    if Live.messages.length == 0: HorizontalLayout {
                         Rectangle {
-                            horizontal-stretch: 5;
+                            horizontal-stretch: 6;
                             border-radius: Theme.radius-sm;
                             background: Theme.surface-elevated;
-                            border-width: msg.user ? 1px : 1.5px;
-                            border-color: msg.user ? Theme.border : Theme.cta-start;
-                            drop-shadow-blur: msg.user ? 0px : 12px;
-                            drop-shadow-color: msg.user ? transparent : Theme.cta-start.with-alpha(0.26);
+                            border-width: 1px;
+                            border-color: Theme.border-accent-soft;
+
+                            Rectangle {
+                                x: 0px;
+                                y: 8px;
+                                width: 3px;
+                                height: parent.height - 16px;
+                                border-radius: 1.5px;
+                                background: Theme.cta-start;
+                            }
 
                             VerticalLayout {
                                 padding: 12px;
-                                spacing: 3px;
-                                if msg.user: Text { text: "Вы"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-alignment: right; }
+                                padding-left: 16px;
                                 Text {
+                                    text: "Выберите карточку диагностики выше, прикрепите лог-файл кнопкой скрепки или задайте вопрос в поле ниже.";
+                                    color: Theme.text-primary;
+                                    font-size: Theme.fs-sm;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 2; background: transparent; }
+                    }
+
+                    for msg[idx] in Live.messages: HorizontalLayout {
+                        spacing: 10px;
+
+                        if msg.user: Rectangle { horizontal-stretch: 2; background: transparent; }
+
+                        Rectangle {
+                            horizontal-stretch: 6;
+                            border-radius: Theme.radius-sm;
+                            background: msg.user ? Theme.input-bg : Theme.surface-elevated;
+                            border-width: 1px;
+                            border-color: msg.user ? Theme.border : Theme.border-accent-soft;
+                            animate border-color { duration: Theme.anim-fast; }
+
+                            if !msg.user: Rectangle {
+                                x: 0px;
+                                y: 8px;
+                                width: 3px;
+                                height: parent.height - 16px;
+                                border-radius: 1.5px;
+                                background: @linear-gradient(180deg, Theme.cta-start 0%, Theme.cta-end 100%);
+                            }
+
+                            VerticalLayout {
+                                padding: 12px;
+                                padding-left: msg.user ? 12px : 16px;
+                                spacing: 4px;
+                                if msg.user: Text { text: "Вы"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-alignment: right; }
+                                if !msg.user && msg.body == "" && Live.busy: ThinkingIndicator { active: Live.busy; }
+                                if msg.body != "": Text {
                                     text: msg.body;
                                     color: Theme.text-primary;
                                     font-size: Theme.fs-sm;
@@ -496,7 +550,7 @@ export component IntelligencePage inherits Flickable {
 
                 HorizontalLayout {
                     spacing: 8px;
-                    LineIcon { symbol: "memory"; icon-size: 15px; ink: Theme.blue; y: (parent.height - self.height) / 2; }
+                    LineIcon { symbol: "memory"; icon-size: 15px; ink: Theme.chart-cpu; y: (parent.height - self.height) / 2; }
                     Text { text: "ЦП •"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
                     Text {
                         text: root.cpu-usage < 0 ? "Нет данных" : (root.cpu-usage > 85 ? "Высокая (" + root.cpu-usage-text + ")" : "В норме (" + root.cpu-usage-text + ")");
@@ -509,7 +563,7 @@ export component IntelligencePage inherits Flickable {
 
                 HorizontalLayout {
                     spacing: 8px;
-                    LineIcon { symbol: "monitor"; icon-size: 15px; ink: Theme.cyan; y: (parent.height - self.height) / 2; }
+                    LineIcon { symbol: "monitor"; icon-size: 15px; ink: Theme.chart-gpu; y: (parent.height - self.height) / 2; }
                     Text { text: "ГП •"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
                     Text {
                         text: root.gpu-usage < 0 ? "Нет данных" : (root.gpu-usage > 88 ? "Нагрузка (" + root.gpu-usage-text + ")" : "В норме (" + root.gpu-usage-text + ")");
@@ -522,7 +576,7 @@ export component IntelligencePage inherits Flickable {
 
                 HorizontalLayout {
                     spacing: 8px;
-                    LineIcon { symbol: "layers"; icon-size: 15px; ink: Theme.warning; y: (parent.height - self.height) / 2; }
+                    LineIcon { symbol: "layers"; icon-size: 15px; ink: Theme.chart-ram; y: (parent.height - self.height) / 2; }
                     Text { text: "ОЗУ •"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
                     Text {
                         text: root.ram-usage < 0 ? "Нет данных" : (root.ram-usage > 70 ? "Умеренная (" + root.ram-usage-text + ")" : "В норме (" + root.ram-usage-text + ")");
@@ -535,7 +589,7 @@ export component IntelligencePage inherits Flickable {
 
                 HorizontalLayout {
                     spacing: 8px;
-                    LineIcon { symbol: "disk"; icon-size: 15px; ink: Theme.text-secondary; y: (parent.height - self.height) / 2; }
+                    LineIcon { symbol: "disk"; icon-size: 15px; ink: Theme.chart-disk; y: (parent.height - self.height) / 2; }
                     Text { text: "Накопитель •"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
                     Text {
                         text: root.disk-usage < 0 ? "Нет данных" : (root.disk-usage > 85 ? "Мало места" : "В норме (" + root.disk-usage-text + ")");

@@ -88,6 +88,10 @@ export component AppWindow inherits Window {
     callback select-profile(string);
     callback set-reduced-motion(bool);
     callback set-refresh-interval(int);
+    callback theme-changed();
+
+    // Window-level conflict-free in-app shortcuts (never captures bare Shift+O or focused TextInput typing)
+    forward-focus: shortcut-scope;
 
     property <length> nav-item-h: round(40.0 * Theme.ui-scale) * 1px;
     property <length> nav-pitch: root.nav-item-h + 4px;
@@ -182,8 +186,31 @@ export component AppWindow inherits Window {
         }
     }
 
-    HorizontalLayout {
-        spacing: 0px;
+    shortcut-scope := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        key-pressed(e) => {
+            if (e.modifiers.control && e.modifiers.shift && !e.modifiers.meta && !e.modifiers.alt) {
+                if (e.text == "o" || e.text == "O" || e.text == "щ" || e.text == "Щ") {
+                    Live.run-ocr();
+                    return accept;
+                }
+                if (e.text == "p" || e.text == "P" || e.text == "з" || e.text == "З") {
+                    Live.run-color-picker();
+                    return accept;
+                }
+                if (e.text == "r" || e.text == "R" || e.text == "к" || e.text == "К") {
+                    Live.clip(false);
+                    return accept;
+                }
+            }
+            return reject;
+        }
+
+        HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            spacing: 0px;
 
         // ====================================================================
         // LEFT SIDEBAR (Scales cleanly 226px @ 720p -> 268px @ 1080p)
@@ -284,10 +311,12 @@ export component AppWindow inherits Window {
                         border-radius: 14px;
                         background: mode-ta.has-hover ? Theme.surface-hover : transparent;
                         border-width: 1px;
-                        border-color: Theme.border;
+                        border-color: mode-ta.has-hover ? Theme.border-strong : Theme.border;
+                        animate background { duration: Theme.anim-fast; }
+                        animate border-color { duration: Theme.anim-fast; }
                         mode-ta := TouchArea {
                             mouse-cursor: pointer;
-                            clicked => { Theme.theme-mode = Theme.light ? 0 : 1; }
+                            clicked => { Theme.theme-mode = Theme.light ? 0 : 1; root.theme-changed(); }
                         }
                         HorizontalLayout {
                             padding-left: 6px;
@@ -387,6 +416,8 @@ export component AppWindow inherits Window {
                             background: gear-ta.has-hover ? Theme.surface-hover : Theme.surface-elevated;
                             border-width: 1px;
                             border-color: root.active-page == 7 ? Theme.border-accent-soft : Theme.border;
+                            animate background { duration: Theme.anim-fast; }
+                            animate border-color { duration: Theme.anim-fast; }
                             gear-ta := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { root.go(7); }
@@ -416,7 +447,7 @@ export component AppWindow inherits Window {
                                 width: parent.width;
                                 height: parent.height;
                                 text: "N";
-                                color: #05131E;
+                                color: Theme.on-accent;
                                 font-size: Theme.fs-md;
                                 font-weight: 700;
                                 horizontal-alignment: center;
@@ -546,11 +577,13 @@ export component AppWindow inherits Window {
                             self-rss-text: root.self-rss-text;
                             set-reduced-motion(enabled) => { root.set-reduced-motion(enabled); }
                             set-refresh-interval(ms) => { root.set-refresh-interval(ms); }
+                            theme-changed => { root.theme-changed(); }
                             open-ai => { root.go(3); }
                         }
                     }
                 }
             }
+        }
         }
     }
 }

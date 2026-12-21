@@ -221,26 +221,70 @@ pub async fn fix_layout_cli() -> Result<String, String> {
     }
 }
 
+/// Checks `hyprctl binds -j` JSON output for an existing conflicting binding on `(modmask, key)`
+/// that does NOT already invoke `nexus-desktop-rs`.
+pub fn has_hyprland_bind_conflict(binds_json: &str, modmask: u32, key: &str) -> bool {
+    let Ok(binds) = serde_json::from_str::<Vec<serde_json::Value>>(binds_json) else {
+        return false;
+    };
+    binds.iter().any(|b| {
+        let same_mod = b["modmask"].as_u64() == Some(u64::from(modmask));
+        let same_key = b["key"]
+            .as_str()
+            .is_some_and(|k| k.eq_ignore_ascii_case(key));
+        let already_nexus = b["arg"]
+            .as_str()
+            .is_some_and(|a| a.contains("nexus-desktop-rs"));
+        same_mod && same_key && !already_nexus
+    })
+}
+
 /// Binds a NEXUS CLI hotkey in the active Hyprland session via `hyprctl keyword bind`.
-/// `kind`: 0 = Super+Shift+R (--fix-layout), 1 = Super+Shift+O (--ocr), 2 = Super+Shift+P (--color-picker).
+/// `kind`: 0 = Super+Shift+R (--fix-layout), 1 = Super+Shift+O (--ocr), 2 = Super+Alt+P (--color-picker).
+/// Uses `Super+Alt+P` instead of `Super+Shift+P` because `Super+Shift+P` commonly conflicts with Hyprland/DE binds.
 pub async fn register_hyprland_hotkey(exe_path: &str, kind: i32) -> Result<String, String> {
     let escaped = exe_path.replace('"', "\\\"");
-    let (combo, flag, label) = match kind {
-        1 => ("SUPER SHIFT, O", "--ocr", "Super+Shift+O (OCR)"),
+    let (combo, modmask, key, flag, label) = match kind {
+        1 => ("SUPER SHIFT, O", 65u32, "O", "--ocr", "Super+Shift+O (OCR)"),
         2 => (
-            "SUPER SHIFT, P",
+            "SUPER ALT, P",
+            72u32,
+            "P",
             "--color-picker",
-            "Super+Shift+P (Пипетка)",
+            "Super+Alt+P (Пипетка)",
         ),
         _ => (
             "SUPER SHIFT, R",
+            65u32,
+            "R",
             "--fix-layout",
             "Super+Shift+R (EN ↔ RU)",
         ),
     };
     let spec = format!("{combo}, exec, \"{escaped}\" {flag}");
+    let bind_line = format!("bind = {spec}");
+
+    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none() {
+        let _ = copy_text(&bind_line, false).await;
+        return Err(format!(
+            "Hyprland не обнаружен · строка для {label} скопирована в буфер (внутри окна работает Ctrl+Shift)"
+        ));
+    }
+
+    if let Ok(binds_json) = Linux.run("hyprctl", &["binds", "-j"]).await
+        && has_hyprland_bind_conflict(&binds_json, modmask, key)
+    {
+        let _ = copy_text(&bind_line, false).await;
+        return Err(format!(
+            "Конфликт в Hyprland: {label} уже занята системой. Строка bind скопирована в буфер."
+        ));
+    }
+
     Linux.run("hyprctl", &["keyword", "bind", &spec]).await?;
-    Ok(format!("{label} привязана в текущей сессии Hyprland"))
+    let _ = copy_text(&bind_line, false).await;
+    Ok(format!(
+        "{label} включена в этой сессии Hyprland (строка для hyprland.conf скопирована)"
+    ))
 }
 
 pub async fn register_hyprland_bind(exe_path: &str) -> Result<String, String> {
@@ -539,6 +583,17 @@ mod tests {
             bind,
             "bind = SUPER SHIFT, R, exec, \"/usr/bin/nexus-desktop-rs\" --fix-layout"
         );
+    }
+
+    #[test]
+    fn detects_hyprland_bind_conflicts() {
+        let sample = r#"[
+            {"modmask": 65, "key": "P", "dispatcher": "exec", "arg": "other-tool"},
+            {"modmask": 65, "key": "O", "dispatcher": "exec", "arg": "\"/bin/nexus-desktop-rs\" --ocr"}
+        ]"#;
+        assert!(has_hyprland_bind_conflict(sample, 65, "P"));
+        assert!(!has_hyprland_bind_conflict(sample, 65, "O"));
+        assert!(!has_hyprland_bind_conflict(sample, 72, "P"));
     }
 
     #[test]

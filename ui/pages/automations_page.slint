@@ -1,5 +1,6 @@
 import { Live } from "../live.slint";
 import { Theme } from "../theme.slint";
+import { Fold } from "../components/fold.slint";
 import { LineIcon } from "../components/line_icon.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { NexusButton } from "../components/nexus_button.slint";
@@ -273,7 +274,7 @@ export component AutomationsPage inherits Flickable {
                 vertical-stretch: 1;
                 spacing: 12px;
 
-                // Card 1: Ввод и раскладка (EN↔RU, socket2 per-window, plain-text paste)
+                // Card 1: Ввод и раскладка
                 CategoryGroupCard {
                     horizontal-stretch: 1;
                     preferred-width: 0px;
@@ -281,16 +282,16 @@ export component AutomationsPage inherits Flickable {
 
                     ActionRow {
                         title: "EN ↔ RU текст";
-                        subtitle: "Super+Shift+R · --fix-layout";
+                        subtitle: "Исправить раскладку · Ctrl+Shift+R в окне";
                         symbol: "convert";
                         highlighted: true;
-                        clicked => { Live.bind-cli-hotkey(0); }
+                        clicked => { Live.clip(false); }
 
                         VerticalLayout {
                             alignment: center;
                             HorizontalLayout {
                                 spacing: 5px;
-                                MiniChipButton { text: "Клавиша"; accent-style: true; clicked => { Live.bind-cli-hotkey(0); } }
+                                MiniChipButton { text: "Super+Shift+R"; accent-style: true; clicked => { Live.bind-cli-hotkey(0); } }
                                 MiniChipButton { text: "Тест"; clicked => { Live.clip(false); } }
                             }
                         }
@@ -298,14 +299,14 @@ export component AutomationsPage inherits Flickable {
 
                     ActionRow {
                         title: "Авто-раскладка";
-                        subtitle: "По окнам · " + Live.rules;
+                        subtitle: "Переключать EN/RU для выбранных программ";
                         symbol: "resize";
                         has-toggle: true;
                         checked <=> Live.layout;
                         toggled(_) => { Live.automate(); }
 
                         MiniChipButton {
-                            text: root.show-rules-edit ? "OK" : "Правила";
+                            text: root.show-rules-edit ? "Готово" : "Правила";
                             y: (parent.height - self.height) / 2;
                             clicked => {
                                 if (root.show-rules-edit) { Live.automate(); }
@@ -314,40 +315,43 @@ export component AutomationsPage inherits Flickable {
                         }
                     }
 
-                    if root.show-rules-edit: HorizontalLayout {
-                        spacing: 6px;
-                        NexusInput {
-                            horizontal-stretch: 1;
-                            height: 30px;
-                            text <=> Live.rules;
-                            placeholder-text: "kitty=0,code=0,telegram=1";
-                            accepted => { Live.automate(); root.show-rules-edit = false; }
-                        }
-                        MiniChipButton {
-                            text: "Сохр.";
-                            accent-style: true;
-                            y: 3px;
-                            clicked => { Live.automate(); root.show-rules-edit = false; }
+                    Fold {
+                        expanded: root.show-rules-edit;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            NexusInput {
+                                horizontal-stretch: 1;
+                                height: 32px;
+                                text <=> Live.rules;
+                                placeholder-text: "kitty=0,code=0,telegram=1";
+                                accepted => { Live.automate(); root.show-rules-edit = false; }
+                            }
+                            MiniChipButton {
+                                text: "Сохр.";
+                                accent-style: true;
+                                y: 4px;
+                                clicked => { Live.automate(); root.show-rules-edit = false; }
+                            }
                         }
                     }
 
                     ActionRow {
-                        title: "Вставка без форматирования";
-                        subtitle: "Очистить HTML/стили в буфере обмена";
+                        title: "Очистить стили текста";
+                        subtitle: "Убрать шрифты и HTML из буфера обмена";
                         symbol: "file";
                         clicked => { Live.strip-formatting(); }
                     }
                 }
 
-                // Card 2: Умный перехват 2FA / OTP (D-Bus + Opt-in Gmail IMAP + Recent Code)
+                // Card 2: Коды подтверждения (2FA)
                 CategoryGroupCard {
                     horizontal-stretch: 1;
                     preferred-width: 0px;
-                    title: "Умный перехват 2FA / OTP";
+                    title: "Коды подтверждения (2FA)";
 
                     ActionRow {
-                        title: "Уведомления (D-Bus)";
-                        subtitle: "Telegram, браузер, SMS → автокопирование";
+                        title: "Коды из уведомлений";
+                        subtitle: "Автокопирование кодов из Telegram, браузера и SMS";
                         symbol: "key";
                         has-toggle: true;
                         checked <=> Live.otp-dbus;
@@ -355,8 +359,8 @@ export component AutomationsPage inherits Flickable {
                     }
 
                     ActionRow {
-                        title: "Проверка Gmail (IMAP)";
-                        subtitle: Live.gmail-ready ? (Live.gmail-email + " · каждые 15 с") : "Опционально · App Password локально";
+                        title: "Почта Gmail";
+                        subtitle: Live.gmail-ready ? (Live.gmail-email + " · каждые 15 с") : "Искать коды в новых письмах";
                         symbol: "chat";
                         has-toggle: true;
                         checked <=> Live.gmail-enabled;
@@ -372,11 +376,11 @@ export component AutomationsPage inherits Flickable {
                             HorizontalLayout {
                                 spacing: 5px;
                                 MiniChipButton {
-                                    text: root.show-gmail-setup ? "Скрыть" : "Gmail";
+                                    text: root.show-gmail-setup ? "Скрыть" : "Настроить";
                                     clicked => { root.show-gmail-setup = !root.show-gmail-setup; }
                                 }
                                 if Live.gmail-ready: MiniChipButton {
-                                    text: "Сейчас";
+                                    text: "Проверить";
                                     accent-style: true;
                                     clicked => { Live.check-gmail-now(); }
                                 }
@@ -384,47 +388,52 @@ export component AutomationsPage inherits Flickable {
                         }
                     }
 
-                    if root.show-gmail-setup: VerticalLayout {
-                        spacing: 6px;
-                        NexusInput {
-                            height: 30px;
-                            text <=> root.gmail-draft;
-                            placeholder-text: "user@gmail.com";
-                        }
-                        HorizontalLayout {
+                    Fold {
+                        expanded: root.show-gmail-setup;
+                        VerticalLayout {
                             spacing: 6px;
                             NexusInput {
-                                horizontal-stretch: 1;
-                                height: 30px;
-                                masked: true;
-                                text <=> root.gmail-pass-draft;
-                                placeholder-text: "Пароль приложения (16 знаков)";
+                                height: 32px;
+                                text <=> root.gmail-draft;
+                                placeholder-text: "user@gmail.com";
                             }
-                            MiniChipButton {
-                                text: "Сохр.";
-                                accent-style: true;
-                                y: 3px;
-                                clicked => {
-                                    Live.save-gmail(root.gmail-draft, root.gmail-pass-draft);
-                                    root.gmail-pass-draft = "";
-                                    root.show-gmail-setup = false;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                NexusInput {
+                                    horizontal-stretch: 1;
+                                    height: 32px;
+                                    masked: true;
+                                    text <=> root.gmail-pass-draft;
+                                    placeholder-text: "Пароль приложения (16 знаков)";
                                 }
-                            }
-                            if Live.gmail-ready: MiniChipButton {
-                                text: "Сброс";
-                                y: 3px;
-                                clicked => { Live.forget-gmail(); root.show-gmail-setup = false; }
+                                MiniChipButton {
+                                    text: "Сохр.";
+                                    accent-style: true;
+                                    y: 4px;
+                                    clicked => {
+                                        Live.save-gmail(root.gmail-draft, root.gmail-pass-draft);
+                                        root.gmail-pass-draft = "";
+                                        root.show-gmail-setup = false;
+                                    }
+                                }
+                                if Live.gmail-ready: MiniChipButton {
+                                    text: "Сброс";
+                                    y: 4px;
+                                    clicked => { Live.forget-gmail(); root.show-gmail-setup = false; }
+                                }
                             }
                         }
                     }
 
-                    // Compact Recent OTP Code Box (auto-cleared after 60s)
+                    // Show captured code only when active/received; show plain Russian hint when idle/off
                     if !root.show-gmail-setup: Rectangle {
                         height: round(48.0 * Theme.ui-scale) * 1px;
                         border-radius: Theme.radius-sm;
-                        background: Live.otp-code != "" ? Theme.accent.with-alpha(0.14) : Theme.surface-elevated;
-                        border-width: 1px;
+                        background: Live.otp-code != "" ? Theme.accent.with-alpha(0.14) : transparent;
+                        border-width: Live.otp-code != "" ? 1px : 1px;
                         border-color: Live.otp-code != "" ? Theme.border-accent-soft : Theme.border;
+                        animate background { duration: Theme.anim-fast; }
+                        animate border-color { duration: Theme.anim-fast; }
 
                         HorizontalLayout {
                             padding-left: 10px;
@@ -435,14 +444,20 @@ export component AutomationsPage inherits Flickable {
                                 horizontal-stretch: 1;
                                 alignment: center;
                                 Text {
-                                    text: Live.otp-code != "" ? ("Код: " + Live.otp-code) : "Ожидание кода 2FA…";
+                                    text: Live.otp-code != ""
+                                        ? ("Последний код: " + Live.otp-code)
+                                        : ((Live.otp-dbus || Live.gmail-enabled) ? "Автоперехват активен" : "Автоперехват отключён");
                                     color: Live.otp-code != "" ? Theme.accent-text : Theme.text-secondary;
                                     font-size: Theme.fs-sm;
                                     font-weight: 600;
                                     overflow: elide;
                                 }
                                 Text {
-                                    text: Live.otp-code != "" ? (Live.otp-source + " · автоочистка 60 с") : "Включите D-Bus или Gmail для автозахвата";
+                                    text: Live.otp-code != ""
+                                        ? (Live.otp-source + " · скопирован, скроется через 60 с")
+                                        : ((Live.otp-dbus || Live.gmail-enabled)
+                                            ? "Новые коды 2FA копируются в буфер автоматически"
+                                            : "Включите тумблер выше, чтобы коды копировались сами");
                                     color: Theme.text-tertiary;
                                     font-size: Theme.fs-xs;
                                     overflow: elide;
@@ -462,7 +477,7 @@ export component AutomationsPage inherits Flickable {
                 }
             }
 
-            // ROW 2: Экран (OCR + Color Picker + Screenshot) | Буфер и система (Clean URL + Caffeine + Maintenance)
+            // ROW 2: Экран (OCR + Пипетка + Снимок) | Буфер и система
             HorizontalLayout {
                 vertical-stretch: 1;
                 spacing: 12px;
@@ -475,7 +490,7 @@ export component AutomationsPage inherits Flickable {
 
                     ActionRow {
                         title: "Текст с экрана (OCR)";
-                        subtitle: "grim + slurp → tesseract (rus+eng)";
+                        subtitle: "Выделить область и скопировать текст · Ctrl+Shift+O";
                         symbol: "preview";
                         clicked => { Live.run-ocr(); }
 
@@ -488,7 +503,7 @@ export component AutomationsPage inherits Flickable {
 
                     ActionRow {
                         title: "Пипетка цвета (#HEX)";
-                        subtitle: Live.has-picked-color ? ("Последний: " + Live.picked-hex + " (в буфере)") : "hyprpicker -a → копировать #HEX";
+                        subtitle: Live.has-picked-color ? ("Последний: " + Live.picked-hex + " (в буфере)") : "Выбрать цвет на экране · Ctrl+Shift+P в окне";
                         symbol: "bolt";
                         clicked => { Live.run-color-picker(); }
 
@@ -504,11 +519,11 @@ export component AutomationsPage inherits Flickable {
                                         border-radius: 5px;
                                         background: Live.picked-color;
                                         border-width: 1px;
-                                        border-color: #FFFFFF55;
+                                        border-color: Theme.border-strong;
                                     }
                                 }
                                 MiniChipButton {
-                                    text: Live.has-picked-color ? Live.picked-hex : "Super+Shift+P";
+                                    text: Live.has-picked-color ? Live.picked-hex : "Super+Alt+P";
                                     accent-style: Live.has-picked-color;
                                     clicked => { Live.bind-cli-hotkey(2); }
                                 }
@@ -518,21 +533,21 @@ export component AutomationsPage inherits Flickable {
 
                     ActionRow {
                         title: "Снимок области экрана";
-                        subtitle: "Захват области через slurp + grim";
+                        subtitle: "Выделить участок экрана и сохранить скриншот";
                         symbol: "camera";
                         clicked => { Live.action(0); }
                     }
                 }
 
-                // Card 4: Буфер и система (wl-paste Clean URL, Caffeine systemd-inhibit, Cache/Updates)
+                // Card 4: Буфер и система
                 CategoryGroupCard {
                     horizontal-stretch: 1;
                     preferred-width: 0px;
                     title: "Буфер и система";
 
                     ActionRow {
-                        title: "Авто-очистка ссылок";
-                        subtitle: "wl-paste --watch: utm_*, si=, fbclid, ref=";
+                        title: "Очистка ссылок";
+                        subtitle: "Удалять utm-метки и трекеры при копировании URL";
                         symbol: "shield";
                         has-toggle: true;
                         checked <=> Live.clean;
@@ -540,8 +555,8 @@ export component AutomationsPage inherits Flickable {
                     }
 
                     ActionRow {
-                        title: "Кофеин (не гасить экран)";
-                        subtitle: "systemd-inhibit: блокировка сна и простоя";
+                        title: "Не гасить экран";
+                        subtitle: "Временно запретить блокировку и сон системы";
                         symbol: "sun";
                         has-toggle: true;
                         checked <=> Live.caffeine;
@@ -549,8 +564,8 @@ export component AutomationsPage inherits Flickable {
                     }
 
                     ActionRow {
-                        title: "Кэш и апдейты";
-                        subtitle: "Очистка XDG и проверка пакетов";
+                        title: "Кэш и обновления";
+                        subtitle: "Очистить кэш миниатюр или проверить пакеты";
                         symbol: "refresh";
                         clicked => { Live.action(7); }
 

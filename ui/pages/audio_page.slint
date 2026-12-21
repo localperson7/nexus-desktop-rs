@@ -1,5 +1,6 @@
 import { Channel, Live, Stream } from "../live.slint";
 import { Theme } from "../theme.slint";
+import { Fold } from "../components/fold.slint";
 import { LineIcon } from "../components/line_icon.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { NexusButton } from "../components/nexus_button.slint";
@@ -34,7 +35,7 @@ component StereoVuTrack inherits Rectangle {
                 border-radius: 2px;
                 background: lit
                     ? (idx >= 19 ? Theme.danger : (idx >= 15 ? Theme.warning : (idx >= 8 ? Theme.cta-end : Theme.cta-start)))
-                    : (Theme.light ? #CBD5E166 : #1D2736);
+                    : Theme.chart-track;
                 animate background { duration: Theme.reduced-motion ? 0ms : 55ms; }
             }
         }
@@ -245,21 +246,25 @@ export component AudioPage inherits Flickable {
                 }
             }
 
-            if root.show-props: MotionSurface {
+            Fold {
                 vertical-stretch: 0;
-                inner-padding: 14px;
-                content-spacing: 8px;
+                expanded: root.show-props;
 
-                HorizontalLayout {
-                    Text { text: "Микшер приложений PipeWire"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; horizontal-stretch: 1; }
-                    Text { text: Live.streams.length + " активн."; color: Theme.text-tertiary; font-size: Theme.fs-xs; vertical-alignment: center; }
+                MotionSurface {
+                    inner-padding: Theme.pad-card;
+                    content-spacing: 8px;
+
+                    HorizontalLayout {
+                        Text { text: "Микшер приложений PipeWire"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; horizontal-stretch: 1; }
+                        Text { text: Live.streams.length + " активн."; color: Theme.text-tertiary; font-size: Theme.fs-xs; vertical-alignment: center; }
+                    }
+                    if Live.streams.length == 0: Text {
+                        text: "Нет активных аудиопотоков приложений";
+                        color: Theme.text-tertiary;
+                        font-size: Theme.fs-sm;
+                    }
+                    for stream in Live.streams: AppStreamMiniRow { stream: stream; }
                 }
-                if Live.streams.length == 0: Text {
-                    text: "Нет активных аудиопотоков приложений";
-                    color: Theme.text-tertiary;
-                    font-size: Theme.fs-sm;
-                }
-                for stream in Live.streams: AppStreamMiniRow { stream: stream; }
             }
 
             // Bottom 2 Equal Cards: Мониторинг | Уровень сигнала

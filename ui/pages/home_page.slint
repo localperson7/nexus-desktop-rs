@@ -11,8 +11,11 @@ component QuickTile inherits Rectangle {
     in property <string> symbol;
     callback clicked();
 
+    property <length> press-y: (ta.pressed && !Theme.reduced-motion) ? 1px : 0px;
+    animate press-y { duration: Theme.anim-fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
     border-radius: Theme.radius-sm;
-    background: ta.has-hover ? Theme.surface-hover : Theme.surface-elevated;
+    background: ta.pressed ? Theme.surface-elevated : (ta.has-hover ? Theme.surface-hover : Theme.surface-elevated);
     border-width: 1px;
     border-color: ta.has-hover ? Theme.border-accent-soft : Theme.border;
     animate background { duration: Theme.anim-fast; }
@@ -27,19 +30,20 @@ component QuickTile inherits Rectangle {
         alignment: center;
         spacing: 5px;
         padding: 10px;
+        padding-top: 10px + root.press-y;
 
         HorizontalLayout {
             alignment: center;
             LineIcon {
                 symbol: root.symbol;
-                icon-size: round(20.0 * Theme.ui-scale) * 1px;
+                icon-size: round(22.0 * Theme.ui-scale) * 1px;
                 ink: ta.has-hover ? Theme.accent-text : Theme.text-secondary;
             }
         }
         Text {
             text: root.label;
             color: Theme.text-primary;
-            font-size: Theme.fs-sm;
+            font-size: Theme.fs-md;
             font-weight: 600;
             horizontal-alignment: center;
             overflow: elide;
@@ -125,7 +129,8 @@ export component HomePage inherits Flickable {
         // ====================================================================
         HorizontalLayout {
             vertical-stretch: 44;
-            min-height: round(210.0 * Theme.ui-scale) * 1px;
+            min-height: round(224.0 * Theme.ui-scale) * 1px;
+            max-height: round(296.0 * Theme.ui-scale) * 1px;
             spacing: Theme.gap;
 
             // Left (~62%): Системные ресурсы
@@ -134,7 +139,7 @@ export component HomePage inherits Flickable {
                 preferred-width: 0px;
                 vertical-stretch: 1;
                 inner-padding: Theme.pad-card;
-                content-spacing: 12px;
+                content-spacing: 8px;
 
                 HorizontalLayout {
                     vertical-stretch: 0;
@@ -147,8 +152,8 @@ export component HomePage inherits Flickable {
                         vertical-alignment: center;
                     }
                     Rectangle {
-                        width: 112px;
-                        height: 24px;
+                        width: round(112.0 * Theme.ui-scale) * 1px;
+                        height: 26px;
                         background: transparent;
                         more-ta := TouchArea {
                             mouse-cursor: pointer;
@@ -162,6 +167,7 @@ export component HomePage inherits Flickable {
                             font-size: Theme.fs-sm;
                             horizontal-alignment: right;
                             vertical-alignment: center;
+                            animate color { duration: Theme.anim-fast; }
                         }
                     }
                 }
@@ -170,10 +176,10 @@ export component HomePage inherits Flickable {
                     vertical-stretch: 1;
                     spacing: Theme.gap;
 
-                    CircularGauge { horizontal-stretch: 1; label: "ЦП"; value: root.cpu-usage; sub-text: root.cpu-sub-text; gauge-color: Theme.blue; }
-                    CircularGauge { horizontal-stretch: 1; label: "ГП"; value: root.gpu-usage; sub-text: root.gpu-sub-text; gauge-color: Theme.cyan; }
-                    CircularGauge { horizontal-stretch: 1; label: "ОЗУ"; value: root.ram-usage; sub-text: root.ram-sub-text; gauge-color: Theme.violet; }
-                    CircularGauge { horizontal-stretch: 1; label: "Накопитель"; value: root.disk-usage; sub-text: root.disk-sub-text; gauge-color: Theme.accent; }
+                    CircularGauge { horizontal-stretch: 1; label: "ЦП"; value: root.cpu-usage; sub-text: root.cpu-sub-text; gauge-color: Theme.chart-cpu; }
+                    CircularGauge { horizontal-stretch: 1; label: "ГП"; value: root.gpu-usage; sub-text: root.gpu-sub-text; gauge-color: Theme.chart-gpu; }
+                    CircularGauge { horizontal-stretch: 1; label: "ОЗУ"; value: root.ram-usage; sub-text: root.ram-sub-text; gauge-color: Theme.chart-ram; }
+                    CircularGauge { horizontal-stretch: 1; label: "Накопитель"; value: root.disk-usage; sub-text: root.disk-sub-text; gauge-color: Theme.chart-disk; }
                 }
             }
 
@@ -246,17 +252,17 @@ export component HomePage inherits Flickable {
                         spacing: 12px;
                         HorizontalLayout {
                             spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.blue; y: (parent.height - self.height) / 2; }
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-cpu; y: (parent.height - self.height) / 2; }
                             Text { text: "ЦП"; color: Theme.text-secondary; font-size: Theme.fs-xs; vertical-alignment: center; }
                         }
                         HorizontalLayout {
                             spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.cyan; y: (parent.height - self.height) / 2; }
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-gpu; y: (parent.height - self.height) / 2; }
                             Text { text: "ГП"; color: Theme.text-secondary; font-size: Theme.fs-xs; vertical-alignment: center; }
                         }
                         HorizontalLayout {
                             spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.violet; y: (parent.height - self.height) / 2; }
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-ram; y: (parent.height - self.height) / 2; }
                             Text { text: "ОЗУ"; color: Theme.text-secondary; font-size: Theme.fs-xs; vertical-alignment: center; }
                         }
                     }

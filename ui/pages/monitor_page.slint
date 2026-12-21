@@ -18,10 +18,10 @@ component AnimatedPercent inherits Text {
 component MiniSpectrumBars inherits Rectangle {
     in property <float> load: -1.0;
     in property <[CoreReading]> cores;
-    in property <color> bar-top: Theme.cta-end;
-    in property <color> bar-bottom: Theme.cta-start;
+    in property <color> bar-top: Theme.chart-gpu;
+    in property <color> bar-bottom: Theme.chart-cpu;
 
-    height: round(30.0 * Theme.ui-scale) * 1px;
+    height: round(38.0 * Theme.ui-scale) * 1px;
     background: transparent;
 
     HorizontalLayout {
@@ -38,20 +38,20 @@ component MiniSpectrumBars inherits Rectangle {
             property <float> anim-val: clamp(raw-val, 0.0, 100.0);
             animate anim-val {
                 duration: Theme.anim-normal;
-                easing: cubic-bezier(0.33, 1.0, 0.68, 1.0);
+                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
             }
 
             Rectangle {
                 x: 0px;
                 width: parent.width;
                 height: root.load >= 0.0 || root.cores.length > 0
-                    ? max(4px, parent.height * clamp(anim-val / 100.0, 0.08, 1.0))
+                    ? max(4px, parent.height * clamp(anim-val / 100.0, 0.10, 1.0))
                     : 4px;
                 y: parent.height - self.height;
-                border-radius: 1.5px;
+                border-radius: 2px;
                 background: root.load >= 0.0 || root.cores.length > 0
                     ? @linear-gradient(180deg, root.bar-top 0%, root.bar-bottom 100%)
-                    : Theme.surface-hover;
+                    : Theme.chart-track;
             }
         }
     }
@@ -59,16 +59,18 @@ component MiniSpectrumBars inherits Rectangle {
 
 component ThickGlowBar inherits Rectangle {
     in property <float> percent: -1.0;
+    in property <color> fill-start: Theme.chart-cpu;
+    in property <color> fill-end: Theme.chart-gpu;
 
     property <float> anim-pct: root.percent >= 0.0 ? clamp(root.percent, 0.0, 100.0) : 0.0;
     animate anim-pct {
         duration: Theme.anim-normal;
-        easing: cubic-bezier(0.33, 1.0, 0.68, 1.0);
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
     }
 
-    height: round(18.0 * Theme.ui-scale) * 1px;
-    border-radius: 5px;
-    background: Theme.light ? #CBD5E166 : #263040;
+    height: round(22.0 * Theme.ui-scale) * 1px;
+    border-radius: 6px;
+    background: Theme.chart-track;
     clip: true;
 
     if root.percent >= 0.0: Rectangle {
@@ -76,8 +78,8 @@ component ThickGlowBar inherits Rectangle {
         y: 0px;
         height: parent.height;
         width: parent.width * root.anim-pct / 100.0;
-        border-radius: 5px;
-        background: @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%);
+        border-radius: 6px;
+        background: @linear-gradient(90deg, root.fill-start 0%, root.fill-end 100%);
     }
 }
 
@@ -126,51 +128,55 @@ export component MonitorPage inherits Flickable {
         height: max(root.height, self.preferred-height);
         spacing: Theme.gap;
 
-        // Top Row: 4 Equal Resource Cards
+        // Top Row: 4 Compact Proportional Resource Cards
         HorizontalLayout {
             vertical-stretch: 0;
-            height: round(158.0 * Theme.ui-scale) * 1px;
+            height: round(166.0 * Theme.ui-scale) * 1px;
             spacing: Theme.gap;
 
             MotionSurface {
                 horizontal-stretch: 1;
                 preferred-width: 0px;
                 inner-padding: Theme.pad-card;
-                content-spacing: 5px;
+                content-spacing: 4px;
 
-                Text { text: "ЦП"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
+                HorizontalLayout {
+                    Text { text: "ЦП"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                    Text { text: root.cpu-temp-text; color: Theme.accent-text; font-size: Theme.fs-xs; font-weight: 600; vertical-alignment: center; }
+                }
                 Text { text: root.cpu-model; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
                 AnimatedPercent { target: root.cpu-usage; color: Theme.text-primary; font-size: Theme.fs-kpi; font-weight: 700; }
-                Rectangle { vertical-stretch: 1; background: transparent; }
-                MiniSpectrumBars { load: root.cpu-usage; cores: root.cpu-cores; bar-top: Theme.cta-end; bar-bottom: Theme.cta-start; }
-                Text { text: root.cpu-temp-text + "  •  " + root.cpu-freq-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
+                MiniSpectrumBars { load: root.cpu-usage; cores: root.cpu-cores; bar-top: Theme.chart-gpu; bar-bottom: Theme.chart-cpu; }
+                Text { text: root.cpu-freq-text + "  ·  " + root.cpu-temp-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
             }
 
             MotionSurface {
                 horizontal-stretch: 1;
                 preferred-width: 0px;
                 inner-padding: Theme.pad-card;
-                content-spacing: 5px;
+                content-spacing: 4px;
 
-                Text { text: "ГП"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
+                HorizontalLayout {
+                    Text { text: "ГП"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
+                    Text { text: root.gpu-temp-text; color: Theme.accent-text; font-size: Theme.fs-xs; font-weight: 600; vertical-alignment: center; }
+                }
                 Text { text: root.gpu-name; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
                 AnimatedPercent { target: root.gpu-usage; color: Theme.text-primary; font-size: Theme.fs-kpi; font-weight: 700; }
-                Rectangle { vertical-stretch: 1; background: transparent; }
-                MiniSpectrumBars { load: root.gpu-usage; bar-top: Theme.cta-end; bar-bottom: Theme.accent; }
-                Text { text: root.gpu-temp-text + "  •  VRAM " + root.gpu-vram-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
+                MiniSpectrumBars { load: root.gpu-usage; bar-top: Theme.chart-gpu; bar-bottom: Theme.accent; }
+                Text { text: "VRAM " + root.gpu-vram-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
             }
 
             MotionSurface {
                 horizontal-stretch: 1;
                 preferred-width: 0px;
                 inner-padding: Theme.pad-card;
-                content-spacing: 5px;
+                content-spacing: 4px;
 
                 Text { text: "ОЗУ"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
                 Text { text: root.ram-total-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
                 AnimatedPercent { target: root.ram-usage; color: Theme.text-primary; font-size: Theme.fs-kpi; font-weight: 700; }
                 Rectangle { vertical-stretch: 1; background: transparent; }
-                ThickGlowBar { percent: root.ram-usage; }
+                ThickGlowBar { percent: root.ram-usage; fill-start: Theme.chart-ram; fill-end: Theme.chart-gpu; }
                 Text { text: root.ram-detail-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
             }
 
@@ -178,7 +184,7 @@ export component MonitorPage inherits Flickable {
                 horizontal-stretch: 1;
                 preferred-width: 0px;
                 inner-padding: Theme.pad-card;
-                content-spacing: 5px;
+                content-spacing: 4px;
 
                 Text { text: "Накопитель"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
                 Text {
@@ -189,7 +195,7 @@ export component MonitorPage inherits Flickable {
                 }
                 AnimatedPercent { target: root.disk-usage; color: Theme.text-primary; font-size: Theme.fs-kpi; font-weight: 700; }
                 Rectangle { vertical-stretch: 1; background: transparent; }
-                ThickGlowBar { percent: root.disk-usage; }
+                ThickGlowBar { percent: root.disk-usage; fill-start: Theme.chart-cpu; fill-end: Theme.chart-disk; }
                 Text { text: "Занято: " + root.disk-detail-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
             }
         }
@@ -220,17 +226,17 @@ export component MonitorPage inherits Flickable {
                         spacing: 12px;
                         HorizontalLayout {
                             spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.blue; y: (parent.height - self.height) / 2; }
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-cpu; y: (parent.height - self.height) / 2; }
                             Text { text: "ЦП"; color: Theme.text-secondary; font-size: Theme.fs-sm; vertical-alignment: center; }
                         }
                         HorizontalLayout {
                             spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.cyan; y: (parent.height - self.height) / 2; }
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-gpu; y: (parent.height - self.height) / 2; }
                             Text { text: "ГП"; color: Theme.text-secondary; font-size: Theme.fs-sm; vertical-alignment: center; }
                         }
                         HorizontalLayout {
                             spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.violet; y: (parent.height - self.height) / 2; }
+                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-ram; y: (parent.height - self.height) / 2; }
                             Text { text: "ОЗУ"; color: Theme.text-secondary; font-size: Theme.fs-sm; vertical-alignment: center; }
                         }
                         Text { text: "60 сек"; color: Theme.text-tertiary; font-size: Theme.fs-sm; vertical-alignment: center; }
@@ -347,7 +353,7 @@ export component MonitorPage inherits Flickable {
                     inner-padding: Theme.pad-card;
                     content-spacing: 8px;
 
-                    Text { text: "Информация о системе"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
+                    Text { vertical-stretch: 0; text: "Информация о системе"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
 
                     VerticalLayout {
                         vertical-stretch: 0;
@@ -374,8 +380,6 @@ export component MonitorPage inherits Flickable {
                             Text { horizontal-stretch: 1; text: root.os-kernel-text; color: Theme.text-primary; font-size: Theme.fs-sm; overflow: elide; }
                         }
                     }
-
-                    Rectangle { vertical-stretch: 1; background: transparent; }
                 }
             }
         }

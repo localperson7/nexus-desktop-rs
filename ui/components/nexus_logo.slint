@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 
-// Geometric 3D faceted crystal "N" emblem matching the NEXUS visual concept screenshots.
+// Theme-adaptive geometric 3D faceted crystal "N" emblem (dynamically follows active theme & accent).
 export component NexusLogo inherits Rectangle {
     in property <length> size: 32px;
     in property <bool> show-aura: false;
@@ -9,55 +9,55 @@ export component NexusLogo inherits Rectangle {
     height: root.size;
     background: transparent;
 
-    // Optional soft cyan radial aura behind large hero emblem
+    // Optional soft theme-matched radial aura
     if root.show-aura: Rectangle {
-        width: parent.width * 2.1;
-        height: parent.height * 2.1;
+        width: parent.width * 2.0;
+        height: parent.height * 2.0;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: self.width / 2;
-        background: @radial-gradient(circle, Theme.cta-end.with-alpha(0.36) 0%, Theme.cta-start.with-alpha(0.14) 44%, transparent 72%);
+        background: @radial-gradient(circle, Theme.cta-end.with-alpha(0.32) 0%, Theme.cta-start.with-alpha(0.12) 44%, transparent 72%);
     }
 
-    // Left vertical pillar (deep cobalt-indigo bevel)
+    // Left vertical pillar (accent-derived faceted bevel)
     Path {
         width: parent.width;
         height: parent.height;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        fill: @linear-gradient(180deg, #38BDF8 0%, #2563EB 52%, #1E2952 100%);
-        stroke: #7DD3FC80;
+        fill: @linear-gradient(180deg, Theme.cta-end 0%, Theme.cta-start 52%, Theme.accent.darker(0.55) 100%);
+        stroke: Theme.cta-end.with-alpha(0.55);
         stroke-width: 1px;
         commands: "M 14 14 L 30 6 L 34 86 L 14 78 Z";
     }
 
-    // Right vertical pillar (violet-blue crystal facet)
+    // Right vertical pillar (secondary theme crystal facet)
     Path {
         width: parent.width;
         height: parent.height;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        fill: @linear-gradient(180deg, #818CF8 0%, #3B82F6 45%, #1E3A8A 100%);
-        stroke: #93C5FD80;
+        fill: @linear-gradient(180deg, Theme.violet 0%, Theme.accent 46%, Theme.accent.darker(0.62) 100%);
+        stroke: Theme.violet.with-alpha(0.55);
         stroke-width: 1px;
         commands: "M 68 18 L 86 10 L 86 82 L 68 92 Z";
     }
 
-    // Diagonal crystal ribbon (luminous cyan-to-indigo highlight)
+    // Diagonal crystal ribbon (primary accent-to-end highlight)
     Path {
         width: parent.width;
         height: parent.height;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        fill: @linear-gradient(135deg, #67E8F9 0%, #22D3EE 30%, #2563EB 72%, #312E81 100%);
-        stroke: #BAE6FDAA;
+        fill: @linear-gradient(135deg, Theme.cta-end.brighter(0.18) 0%, Theme.cta-end 32%, Theme.cta-start 72%, Theme.accent.darker(0.45) 100%);
+        stroke: Theme.cta-end.brighter(0.35).with-alpha(0.75);
         stroke-width: 1.2px;
         commands: "M 14 14 L 32 6 L 86 82 L 68 92 Z";
     }
 
-    // Bright upper facet specular gleam
+    // Neutral upper facet specular gleam
     Path {
         width: parent.width;
         height: parent.height;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        fill: #E0F2FE44;
+        fill: #FFFFFF38;
         commands: "M 16 14 L 31 8 L 54 41 L 41 48 Z";
     }
 }

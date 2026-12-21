@@ -12,11 +12,14 @@ component ToolCategoryCard inherits Rectangle {
     in property <bool> selected: false;
     callback clicked();
 
+    property <length> press-y: (ta.pressed && !Theme.reduced-motion) ? 1px : 0px;
+    animate press-y { duration: Theme.anim-fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
     vertical-stretch: 1;
     border-radius: Theme.radius-sm;
-    background: root.selected ? Theme.accent.with-alpha(0.14) : (ta.has-hover ? Theme.surface-hover : Theme.input-bg);
+    background: root.selected ? Theme.accent.with-alpha(0.15) : (ta.has-hover ? Theme.surface-hover : Theme.input-bg);
     border-width: root.selected ? 1.5px : 1px;
-    border-color: root.selected ? Theme.cta-start : Theme.border;
+    border-color: root.selected ? Theme.cta-start : (ta.has-hover ? Theme.border-strong : Theme.border);
     animate background { duration: Theme.anim-fast; }
     animate border-color { duration: Theme.anim-fast; }
 
@@ -25,16 +28,31 @@ component ToolCategoryCard inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
+    // Active left accent indicator bar
+    Rectangle {
+        x: 0px;
+        y: 10px;
+        width: 3px;
+        height: parent.height - 20px;
+        border-radius: 1.5px;
+        background: @linear-gradient(180deg, Theme.cta-start 0%, Theme.cta-end 100%);
+        opacity: root.selected ? 1.0 : 0.0;
+        animate opacity { duration: Theme.anim-fast; }
+    }
+
     VerticalLayout {
         padding: round(14.0 * Theme.ui-scale) * 1px;
+        padding-left: round(16.0 * Theme.ui-scale) * 1px;
+        padding-top: round(14.0 * Theme.ui-scale) * 1px + root.press-y;
         spacing: 8px;
         alignment: center;
 
         Text {
             text: root.title;
-            color: Theme.text-primary;
+            color: root.selected ? Theme.accent-text : Theme.text-primary;
             font-size: Theme.fs-md;
             font-weight: 600;
+            animate color { duration: Theme.anim-fast; }
         }
 
         HorizontalLayout {
@@ -72,7 +90,7 @@ component RadialWedge inherits Rectangle {
     height: 100%;
     background: transparent;
 
-    property <float> r-out: 47.0;
+    property <float> r-out: 47.5;
     property <float> r-in: 21.0;
 
     Path {
@@ -80,10 +98,10 @@ component RadialWedge inherits Rectangle {
         height: parent.height;
         viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
         fill: root.selected
-            ? @linear-gradient(135deg, Theme.cta-start.with-alpha(0.55) 0%, Theme.cta-end.with-alpha(0.28) 100%)
-            : (hit.has-hover ? #FFFFFF1A : #FFFFFF0D);
-        stroke: root.selected ? Theme.cta-end : #FFFFFF26;
-        stroke-width: root.selected ? 1.4px : 0.9px;
+            ? @linear-gradient(135deg, Theme.cta-start.with-alpha(0.82) 0%, Theme.cta-end.with-alpha(0.68) 100%)
+            : (hit.has-hover ? Theme.surface-hover : Theme.surface-elevated);
+        stroke: root.selected ? Theme.cta-end : (hit.has-hover ? Theme.border-accent-soft : Theme.border);
+        stroke-width: root.selected ? 1.5px : 1px;
 
         MoveTo { x: 50 + root.r-in * cos(root.start-deg); y: 50 + root.r-in * sin(root.start-deg); }
         LineTo { x: 50 + root.r-out * cos(root.start-deg); y: 50 + root.r-out * sin(root.start-deg); }
@@ -102,8 +120,8 @@ component RadialWedge inherits Rectangle {
     }
 
     Rectangle {
-        width: round(84.0 * Theme.ui-scale) * 1px;
-        height: round(48.0 * Theme.ui-scale) * 1px;
+        width: round(86.0 * Theme.ui-scale) * 1px;
+        height: round(50.0 * Theme.ui-scale) * 1px;
         x: parent.width * (0.5 + 0.345 * cos(root.mid-deg)) - self.width / 2;
         y: parent.height * (0.5 + 0.345 * sin(root.mid-deg)) - self.height / 2;
         background: transparent;
@@ -120,15 +138,15 @@ component RadialWedge inherits Rectangle {
                 alignment: center;
                 LineIcon {
                     symbol: root.symbol;
-                    icon-size: round(16.0 * Theme.ui-scale) * 1px;
-                    ink: root.selected ? #FFFFFF : Theme.text-secondary;
+                    icon-size: round(17.0 * Theme.ui-scale) * 1px;
+                    ink: root.selected ? Theme.on-accent : (hit.has-hover ? Theme.accent-text : Theme.text-secondary);
                 }
             }
             Text {
                 text: root.label;
-                color: root.selected ? #FFFFFF : Theme.text-primary;
+                color: root.selected ? Theme.on-accent : Theme.text-primary;
                 font-size: Theme.fs-xs;
-                font-weight: root.selected ? 600 : 500;
+                font-weight: root.selected ? 700 : 500;
                 horizontal-alignment: center;
                 overflow: elide;
             }
@@ -144,11 +162,13 @@ component RecentFileCard inherits Rectangle {
     in property <bool> clickable: false;
     callback clicked();
 
-    height: round(68.0 * Theme.ui-scale) * 1px;
+    height: round(66.0 * Theme.ui-scale) * 1px;
     border-radius: Theme.radius-sm;
     background: ta.has-hover && root.clickable ? Theme.surface-hover : Theme.input-bg;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: ta.has-hover && root.clickable ? Theme.border-accent-soft : Theme.border;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
 
     ta := TouchArea {
         enabled: root.clickable;
@@ -269,7 +289,7 @@ export component ConverterPage inherits Flickable {
 
                 wheel := Rectangle {
                     property <length> side: min(parent.width, parent.height);
-                    width: clamp(side, 260px, round(340.0 * Theme.ui-scale) * 1px);
+                    width: clamp(side, 272px, round(380.0 * Theme.ui-scale) * 1px);
                     height: self.width;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
@@ -329,9 +349,11 @@ export component ConverterPage inherits Flickable {
                         border-radius: self.width / 2;
                         background: drop-ta.has-hover ? Theme.surface-hover : Theme.surface-elevated;
                         border-width: 1.5px;
-                        border-color: Live.source != "" ? Theme.cta-end : Theme.border-strong;
+                        border-color: Live.source != "" ? Theme.cta-end : (drop-ta.has-hover ? Theme.border-accent-soft : Theme.border-strong);
                         drop-shadow-blur: 14px;
-                        drop-shadow-color: Live.source != "" ? Theme.cta-start.with-alpha(0.45) : #00000044;
+                        drop-shadow-color: Live.source != "" ? Theme.cta-start.with-alpha(0.45) : #00000033;
+                        animate background { duration: Theme.anim-fast; }
+                        animate border-color { duration: Theme.anim-fast; }
 
                         drop-ta := TouchArea {
                             mouse-cursor: pointer;

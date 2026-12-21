@@ -12,8 +12,9 @@ export component NexusSelect inherits Rectangle {
     height: round(36.0 * Theme.ui-scale) * 1px; min-width: 86px;
     background: touch.has-hover && root.enabled ? Theme.surface-hover : Theme.surface-elevated;
     border-radius: Theme.radius-sm; border-width: 1px;
-    border-color: focus.has-focus ? Theme.accent : Theme.border;
-    animate background { duration: Theme.anim-fast; easing: cubic-bezier(0.33,1,0.68,1); }
+    border-color: focus.has-focus ? Theme.accent : (touch.has-hover && root.enabled ? Theme.border-strong : Theme.border);
+    animate background { duration: Theme.anim-fast; easing: cubic-bezier(0.22,1,0.36,1); }
+    animate border-color { duration: Theme.anim-fast; easing: cubic-bezier(0.22,1,0.36,1); }
     opacity: root.enabled ? 1 : 0.6;
     Rectangle { x: 8px; y: 1px; width: parent.width - 16px; height: 1px; background: Theme.border-specular; }
     Text {
@@ -21,7 +22,12 @@ export component NexusSelect inherits Rectangle {
         text: root.current-value == "" ? root.placeholder : root.current-value;
         color: Theme.text-primary; font-size: Theme.fs-sm; vertical-alignment: center; overflow: elide;
     }
-    LineIcon { symbol: "chevron"; x: parent.width - 27px; y: (parent.height - self.height) / 2; }
+    LineIcon {
+        symbol: "chevron";
+        ink: (touch.has-hover || focus.has-focus) ? Theme.accent-text : Theme.text-secondary;
+        x: parent.width - 27px;
+        y: (parent.height - self.height) / 2;
+    }
     function choose(i:int) {
         if (i >= 0 && i < root.model.length) {
             root.current-index = i;

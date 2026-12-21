@@ -1,5 +1,6 @@
 import { Live } from "../live.slint";
 import { Theme } from "../theme.slint";
+import { Fold } from "../components/fold.slint";
 import { LineIcon } from "../components/line_icon.slint";
 import { MotionSurface } from "../components/motion_surface.slint";
 import { NexusButton } from "../components/nexus_button.slint";
@@ -8,6 +9,57 @@ import { NexusLogo } from "../components/nexus_logo.slint";
 import { NexusSelect } from "../components/nexus_select.slint";
 import { NexusSlider } from "../components/nexus_slider.slint";
 import { NexusSwitch } from "../components/nexus_switch.slint";
+
+component AccentSwatch inherits Rectangle {
+    in property <color> swatch-color;
+    in property <bool> selected: false;
+    in property <bool> dark-check: false;
+    callback clicked();
+
+    property <length> base-size: round(44.0 * Theme.ui-scale) * 1px;
+    property <length> inner-size: root.selected
+        ? (root.base-size - 10px)
+        : (ta.pressed ? (root.base-size - 14px) : (ta.has-hover ? (root.base-size - 6px) : (root.base-size - 10px)));
+    animate inner-size { duration: Theme.anim-fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
+    width: root.base-size;
+    height: root.base-size;
+    border-radius: self.width / 2;
+    background: root.selected ? root.swatch-color.with-alpha(0.14) : (ta.has-hover ? root.swatch-color.with-alpha(0.10) : transparent);
+    border-width: root.selected ? 2px : (ta.has-hover ? 1.5px : 1px);
+    border-color: root.selected ? root.swatch-color : (ta.has-hover ? root.swatch-color.with-alpha(0.65) : transparent);
+    drop-shadow-blur: root.selected ? 12px : (ta.has-hover ? 8px : 0px);
+    drop-shadow-color: (root.selected || ta.has-hover) ? root.swatch-color.with-alpha(0.42) : transparent;
+    animate background { duration: Theme.anim-fast; }
+    animate border-color { duration: Theme.anim-fast; }
+    animate drop-shadow-blur { duration: Theme.anim-fast; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        width: root.inner-size;
+        height: root.inner-size;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: root.swatch-color;
+        border-width: 1px;
+        border-color: #FFFFFF38;
+
+        LineIcon {
+            symbol: "check";
+            icon-size: round(14.0 * Theme.ui-scale) * 1px;
+            ink: root.dark-check ? #06131E : #FFFFFF;
+            opacity: root.selected ? 1.0 : 0.0;
+            animate opacity { duration: Theme.anim-fast; }
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+}
 
 component ThemePreviewTile inherits Rectangle {
     in property <string> label;
@@ -18,8 +70,11 @@ component ThemePreviewTile inherits Rectangle {
     in property <bool> selected: false;
     callback clicked();
 
+    property <length> lift-y: (ta.has-hover && !Theme.reduced-motion) ? (ta.pressed ? 0px : -2px) : 0px;
+    animate lift-y { duration: Theme.anim-fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+
     horizontal-stretch: 1;
-    height: round(114.0 * Theme.ui-scale) * 1px;
+    height: round(112.0 * Theme.ui-scale) * 1px;
     background: transparent;
 
     ta := TouchArea {
@@ -29,15 +84,17 @@ component ThemePreviewTile inherits Rectangle {
 
     VerticalLayout {
         spacing: 6px;
+        padding-top: root.lift-y;
 
         Rectangle {
-            height: round(86.0 * Theme.ui-scale) * 1px;
+            height: round(84.0 * Theme.ui-scale) * 1px;
             border-radius: 10px;
             background: @linear-gradient(135deg, root.bg-top 0%, root.bg-bottom 100%);
             border-width: root.selected ? 2px : 1px;
             border-color: root.selected ? Theme.cta-start : (ta.has-hover ? Theme.border-strong : Theme.border);
             drop-shadow-blur: root.selected ? 12px : 0px;
-            drop-shadow-color: root.selected ? Theme.cta-start.with-alpha(0.4) : transparent;
+            drop-shadow-color: root.selected ? Theme.cta-start.with-alpha(0.38) : transparent;
+            animate border-color { duration: Theme.anim-fast; }
             clip: true;
 
             Rectangle {
@@ -86,7 +143,7 @@ component ThemePreviewTile inherits Rectangle {
                 LineIcon {
                     symbol: "check";
                     icon-size: 11px;
-                    ink: #FFFFFF;
+                    ink: Theme.on-accent;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                 }
@@ -99,32 +156,46 @@ component ThemePreviewTile inherits Rectangle {
             font-size: Theme.fs-sm;
             font-weight: root.selected ? 600 : 400;
             horizontal-alignment: center;
+            animate color { duration: Theme.anim-fast; }
         }
     }
 }
 
-component AppearanceSliderRow inherits HorizontalLayout {
+component AppearanceSliderRow inherits VerticalLayout {
     in property <string> label;
+    in property <string> hint: "";
     in-out property <float> value: 70.0; // 0..100
     callback changed-val(float);
 
-    height: round(32.0 * Theme.ui-scale) * 1px;
-    spacing: 12px;
+    spacing: 2px;
 
-    Text {
-        width: round(166.0 * Theme.ui-scale) * 1px;
-        text: root.label;
-        color: Theme.text-primary;
-        font-size: Theme.fs-sm;
-        vertical-alignment: center;
-        overflow: elide;
+    HorizontalLayout {
+        height: round(28.0 * Theme.ui-scale) * 1px;
+        spacing: 12px;
+
+        Text {
+            width: round(170.0 * Theme.ui-scale) * 1px;
+            text: root.label;
+            color: Theme.text-primary;
+            font-size: Theme.fs-sm;
+            font-weight: 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        NexusSlider {
+            horizontal-stretch: 1;
+            value <=> root.value;
+            changed-value(v) => { root.changed-val(v / 100.0); }
+            released-value(v) => { root.changed-val(v / 100.0); }
+        }
     }
 
-    NexusSlider {
-        horizontal-stretch: 1;
-        value <=> root.value;
-        changed-value(v) => { root.changed-val(v / 100.0); }
-        released-value(v) => { root.changed-val(v / 100.0); }
+    if root.hint != "": Text {
+        text: root.hint;
+        color: Theme.text-tertiary;
+        font-size: Theme.fs-xs;
+        overflow: elide;
     }
 }
 
@@ -136,8 +207,10 @@ export component SettingsPage inherits Flickable {
 
     callback set-reduced-motion(bool);
     callback set-refresh-interval(int);
+    callback theme-changed();
     callback open-ai();
 
+    property <[string]> accent-names: ["Синий", "Красный", "Фиолетовый", "Бирюзовый", "Зелёный", "Светлый"];
     property <string> name-draft: Theme.user-name;
     property <bool> show-about: false;
     property <float> blur-pct: Theme.blur-intensity * 100.0;
@@ -152,13 +225,13 @@ export component SettingsPage inherits Flickable {
         height: max(root.height, self.preferred-height);
         spacing: Theme.gap;
 
-        // LEFT COLUMN (~62%): Персонализация
+        // LEFT COLUMN (~60%): Персонализация
         MotionSurface {
-            horizontal-stretch: 62;
+            horizontal-stretch: 60;
             preferred-width: 0px;
             vertical-stretch: 1;
-            inner-padding: round(20.0 * Theme.ui-scale) * 1px;
-            content-spacing: round(16.0 * Theme.ui-scale) * 1px;
+            inner-padding: round(18.0 * Theme.ui-scale) * 1px;
+            content-spacing: round(14.0 * Theme.ui-scale) * 1px;
 
             Text { text: "Персонализация"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
@@ -184,7 +257,7 @@ export component SettingsPage inherits Flickable {
                         }
                     }
                 }
-                Text { text: "Имя отображается в персонализированных элементах NEXUS."; color: Theme.text-tertiary; font-size: Theme.fs-xs; }
+                Text { text: "Имя используется в приветствиях и локальном профиле NEXUS."; color: Theme.text-tertiary; font-size: Theme.fs-xs; }
             }
 
             VerticalLayout {
@@ -201,7 +274,7 @@ export component SettingsPage inherits Flickable {
                         accent-bar: #F43F5E;
                         panel-tint: #261218CC;
                         selected: Theme.preset == 0;
-                        clicked => { Theme.preset = 0; Live.save(); }
+                        clicked => { Theme.preset = 0; Live.save(); root.theme-changed(); }
                     }
                     ThemePreviewTile {
                         label: "Violet";
@@ -210,7 +283,7 @@ export component SettingsPage inherits Flickable {
                         accent-bar: #A855F7;
                         panel-tint: #201634CC;
                         selected: Theme.preset == 1;
-                        clicked => { Theme.preset = 1; Live.save(); }
+                        clicked => { Theme.preset = 1; Live.save(); root.theme-changed(); }
                     }
                     ThemePreviewTile {
                         label: "Ocean";
@@ -219,7 +292,7 @@ export component SettingsPage inherits Flickable {
                         accent-bar: #22D3EE;
                         panel-tint: #152438CC;
                         selected: Theme.preset == 2;
-                        clicked => { Theme.preset = 2; Live.save(); }
+                        clicked => { Theme.preset = 2; Live.save(); root.theme-changed(); }
                     }
                     ThemePreviewTile {
                         label: "Monochrome";
@@ -228,7 +301,7 @@ export component SettingsPage inherits Flickable {
                         accent-bar: #CBD5E1;
                         panel-tint: #272A30CC;
                         selected: Theme.preset == 3;
-                        clicked => { Theme.preset = 3; Live.save(); }
+                        clicked => { Theme.preset = 3; Live.save(); root.theme-changed(); }
                     }
                 }
             }
@@ -254,22 +327,24 @@ export component SettingsPage inherits Flickable {
                             background: Theme.theme-mode == i
                                 ? @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%)
                                 : (m-ta.has-hover ? Theme.surface-hover : transparent);
-                            drop-shadow-blur: Theme.theme-mode == i ? 12px : 0px;
-                            drop-shadow-color: Theme.theme-mode == i ? Theme.cta-end.with-alpha(0.4) : transparent;
+                            drop-shadow-blur: Theme.theme-mode == i ? 10px : 0px;
+                            drop-shadow-color: Theme.theme-mode == i ? Theme.cta-end.with-alpha(0.35) : transparent;
+                            animate background { duration: Theme.anim-fast; }
 
                             m-ta := TouchArea {
                                 mouse-cursor: pointer;
-                                clicked => { Theme.theme-mode = i; }
+                                clicked => { Theme.theme-mode = i; root.theme-changed(); }
                             }
                             Text {
                                 width: parent.width;
                                 height: parent.height;
                                 text: mode;
-                                color: Theme.theme-mode == i ? #05131E : Theme.text-secondary;
+                                color: Theme.theme-mode == i ? Theme.on-accent : Theme.text-secondary;
                                 font-size: Theme.fs-sm;
                                 font-weight: Theme.theme-mode == i ? 700 : 500;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
+                                animate color { duration: Theme.anim-fast; }
                             }
                         }
                     }
@@ -279,80 +354,82 @@ export component SettingsPage inherits Flickable {
             VerticalLayout {
                 vertical-stretch: 0;
                 spacing: 10px;
-                Text { text: "Акцентный цвет"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Text { text: "Акцентный цвет"; color: Theme.text-secondary; font-size: Theme.fs-sm; vertical-alignment: center; }
+                    Text {
+                        text: "• " + root.accent-names[clamp(Theme.tint, 0, 5)];
+                        color: Theme.accent-text;
+                        font-size: Theme.fs-sm;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
 
                 HorizontalLayout {
-                    spacing: round(16.0 * Theme.ui-scale) * 1px;
+                    spacing: round(14.0 * Theme.ui-scale) * 1px;
                     alignment: start;
 
-                    for swatch[i] in Theme.accents: Rectangle {
-                        width: round(42.0 * Theme.ui-scale) * 1px;
-                        height: self.width;
-                        border-radius: self.width / 2;
-                        background: transparent;
-                        border-width: Theme.tint == i ? 2px : 0px;
-                        border-color: Theme.tint == i ? Theme.text-primary : transparent;
-
-                        sw-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { Theme.tint = i; Live.save(); }
-                        }
-
-                        Rectangle {
-                            width: parent.width - 10px;
-                            height: self.width;
-                            x: 5px;
-                            y: 5px;
-                            border-radius: self.width / 2;
-                            background: swatch;
-                            border-width: 1px;
-                            border-color: #FFFFFF35;
-                        }
+                    for swatch[i] in Theme.accents: AccentSwatch {
+                        swatch-color: swatch;
+                        selected: Theme.tint == i;
+                        dark-check: i == 3 || i == 4 || i == 5;
+                        clicked => { Theme.tint = i; Live.save(); root.theme-changed(); }
                     }
+                }
+
+                Text {
+                    text: "Применяется ко всему интерфейсу: логотипу NEXUS, графикам, кольцам и активным элементам.";
+                    color: Theme.text-tertiary;
+                    font-size: Theme.fs-xs;
+                    wrap: word-wrap;
                 }
             }
 
             Rectangle { vertical-stretch: 1; background: transparent; }
         }
 
-        // RIGHT COLUMN (~38%): Внешний вид + Основные настройки + О программе
+        // RIGHT COLUMN (~40%): Внешний вид + Параметры системы и ИИ + О программе
         VerticalLayout {
-            horizontal-stretch: 38;
+            horizontal-stretch: 40;
             preferred-width: 0px;
-            min-width: 300px;
+            min-width: 310px;
             spacing: Theme.gap;
 
             MotionSurface {
                 vertical-stretch: 0;
                 inner-padding: Theme.pad-card;
-                content-spacing: 10px;
+                content-spacing: 8px;
 
                 Text { text: "Внешний вид"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
                 AppearanceSliderRow {
                     label: "Интенсивность свечения";
+                    hint: "Яркость мягкой фоновой подсветки за панелями";
                     value <=> root.blur-pct;
                     changed-val(v) => { Theme.blur-intensity = v; }
                 }
                 AppearanceSliderRow {
                     label: "Скругление углов";
+                    hint: "Форма углов карточек, кнопок и полей ввода";
                     value <=> root.radius-pct;
                     changed-val(v) => { Theme.corner-radius-px = 6.0 + v * 14.0; }
                 }
                 AppearanceSliderRow {
                     label: "Прозрачность панелей";
+                    hint: "Насколько прозрачным остаётся фон карточек";
                     value <=> root.opacity-pct;
                     changed-val(v) => { Theme.panel-opacity = 0.55 + v * 0.40; }
                 }
 
                 HorizontalLayout {
-                    height: 28px;
-                    Text {
+                    spacing: 10px;
+                    VerticalLayout {
                         horizontal-stretch: 1;
-                        text: "Анимации интерфейса";
-                        color: Theme.text-primary;
-                        font-size: Theme.fs-sm;
-                        vertical-alignment: center;
+                        spacing: 1px;
+                        Text { text: "Анимации интерфейса"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 500; }
+                        Text { text: "Плавные переходы вкладок, графиков и раскрытий"; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
                     }
                     NexusSwitch {
                         checked: !Theme.reduced-motion;
@@ -370,20 +447,38 @@ export component SettingsPage inherits Flickable {
                 Text { text: "Параметры системы и ИИ"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
                 HorizontalLayout {
-                    height: 28px;
-                    Text { horizontal-stretch: 1; text: "Передавать телеметрию в Ollama"; color: Theme.text-primary; font-size: Theme.fs-sm; vertical-alignment: center; overflow: elide; }
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 1px;
+                        Text { text: "Передавать телеметрию в ИИ"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 500; overflow: elide; }
+                        Text { text: "Помощник видит загрузку ЦП, ГП и ОЗУ для диагностики"; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
+                    }
                     NexusSwitch { checked <=> Live.attach; y: (parent.height - self.height) / 2; toggled(_) => { Live.save(); } }
                 }
-                HorizontalLayout {
-                    height: 28px;
-                    Text { horizontal-stretch: 1; text: "Добавлять топ-5 процессов в ИИ"; color: Theme.text-primary; font-size: Theme.fs-sm; vertical-alignment: center; overflow: elide; }
-                    NexusSwitch { checked <=> Live.include-processes; y: (parent.height - self.height) / 2; toggled(_) => { Live.save(); } }
-                }
+
                 HorizontalLayout {
                     spacing: 10px;
-                    Text { horizontal-stretch: 1; text: "Интервал телеметрии"; color: Theme.text-primary; font-size: Theme.fs-sm; vertical-alignment: center; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 1px;
+                        Text { text: "Добавлять топ процессов в ИИ"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 500; overflow: elide; }
+                        Text { text: "Помогает найти программу, которая нагружает ПК"; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
+                    }
+                    NexusSwitch { checked <=> Live.include-processes; y: (parent.height - self.height) / 2; toggled(_) => { Live.save(); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 1px;
+                        Text { text: "Интервал телеметрии"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 500; }
+                        Text { text: "Частота обновления датчиков и графиков"; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
+                    }
                     NexusSelect {
-                        width: round(122.0 * Theme.ui-scale) * 1px;
+                        width: round(114.0 * Theme.ui-scale) * 1px;
+                        y: (parent.height - self.height) / 2;
                         model: ["0,5 сек", "1 сек", "2 сек", "5 сек"];
                         current-index: root.refresh-interval-ms <= 500 ? 0 : (root.refresh-interval-ms <= 1000 ? 1 : (root.refresh-interval-ms <= 2000 ? 2 : 3));
                         selected(_) => {
@@ -391,21 +486,12 @@ export component SettingsPage inherits Flickable {
                         }
                     }
                 }
-                HorizontalLayout {
-                    spacing: 10px;
-                    Text { horizontal-stretch: 1; text: "Язык интерфейса"; color: Theme.text-primary; font-size: Theme.fs-sm; vertical-alignment: center; }
-                    NexusSelect {
-                        width: round(122.0 * Theme.ui-scale) * 1px;
-                        model: ["Русский"];
-                        current-index: 0;
-                    }
-                }
             }
 
             MotionSurface {
                 vertical-stretch: 1;
                 inner-padding: Theme.pad-card;
-                content-spacing: 10px;
+                content-spacing: 8px;
 
                 Text { text: "О программе NEXUS"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
 
@@ -424,16 +510,28 @@ export component SettingsPage inherits Flickable {
 
                     NexusButton {
                         text: root.show-about ? "Скрыть" : "Подробнее";
-                        width: round(112.0 * Theme.ui-scale) * 1px;
+                        width: round(108.0 * Theme.ui-scale) * 1px;
                         clicked => { root.show-about = !root.show-about; }
                     }
                 }
 
-                if root.show-about: Text {
-                    text: "Конфиг: " + root.config-path + "  •  RSS: " + root.self-rss-text;
-                    color: Theme.text-tertiary;
-                    font-size: Theme.fs-xs;
-                    overflow: elide;
+                Fold {
+                    expanded: root.show-about;
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text {
+                            text: "Конфиг: " + root.config-path;
+                            color: Theme.text-tertiary;
+                            font-size: Theme.fs-xs;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: "Потребление памяти NEXUS (RSS): " + root.self-rss-text;
+                            color: Theme.text-tertiary;
+                            font-size: Theme.fs-xs;
+                            overflow: elide;
+                        }
+                    }
                 }
 
                 Rectangle { vertical-stretch: 1; background: transparent; }

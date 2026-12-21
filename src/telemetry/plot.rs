@@ -47,6 +47,45 @@ pub fn ease_out_cubic(t: f32) -> f32 {
     1.0 - inv * inv * inv
 }
 
+/// Theme-derived palette for the live history spline chart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlotPalette {
+    pub cpu: [u8; 3],
+    pub gpu: [u8; 3],
+    pub ram: [u8; 3],
+    pub grid_major: [u8; 4],
+    pub grid_minor: [u8; 4],
+}
+
+impl Default for PlotPalette {
+    fn default() -> Self {
+        Self {
+            cpu: [21, 139, 255],
+            gpu: [0, 229, 255],
+            ram: [129, 140, 248],
+            grid_major: [214, 231, 242, 26],
+            grid_minor: [214, 231, 242, 18],
+        }
+    }
+}
+
+impl PlotPalette {
+    pub fn from_theme(cpu: [u8; 3], gpu: [u8; 3], ram: [u8; 3], light: bool) -> Self {
+        let (grid_major, grid_minor) = if light {
+            ([15, 23, 42, 34], [15, 23, 42, 20])
+        } else {
+            ([214, 231, 242, 26], [214, 231, 242, 18])
+        };
+        Self {
+            cpu,
+            gpu,
+            ram,
+            grid_major,
+            grid_minor,
+        }
+    }
+}
+
 /// Renders the live load history plot at `phase = 1.0` (settled state).
 pub fn render_history_plot(
     ring: &HistoryRing,
@@ -54,22 +93,50 @@ pub fn render_history_plot(
     height: u32,
     show_gpu: bool,
 ) -> SharedPixelBuffer<Rgba8Pixel> {
-    render_history_plot_phase(ring, width, height, show_gpu, 1.0)
+    render_history_plot_phase_with_palette(
+        ring,
+        width,
+        height,
+        show_gpu,
+        1.0,
+        PlotPalette::default(),
+    )
 }
 
-/// 1:1 port of `qml/components/HistoryPlot.qml`:
-/// - Minor divisions (12x8) at 5.5% textSecondary (#B8B8C1)
-/// - Major gridlines (6x4) at Theme.border (#D6E7F2 @ 32/255)
-/// - Precision bottom scale ticks (13 ticks, 4px major / 2px minor) at 45% textSecondary
-/// - Smooth OutCubic head & horizontal shift interpolation across `phase` in 0.0..=1.0
-/// - Soft emerald vertical gradient wash under CPU curve (19% -> 1.5%) + glowing head dots
-/// - Never interpolates across `None` telemetry gaps.
+pub fn render_history_plot_with_palette(
+    ring: &HistoryRing,
+    width: u32,
+    height: u32,
+    show_gpu: bool,
+    palette: PlotPalette,
+) -> SharedPixelBuffer<Rgba8Pixel> {
+    render_history_plot_phase_with_palette(ring, width, height, show_gpu, 1.0, palette)
+}
+
 pub fn render_history_plot_phase(
     ring: &HistoryRing,
     width: u32,
     height: u32,
     show_gpu: bool,
     phase: f32,
+) -> SharedPixelBuffer<Rgba8Pixel> {
+    render_history_plot_phase_with_palette(
+        ring,
+        width,
+        height,
+        show_gpu,
+        phase,
+        PlotPalette::default(),
+    )
+}
+
+pub fn render_history_plot_phase_with_palette(
+    ring: &HistoryRing,
+    width: u32,
+    height: u32,
+    show_gpu: bool,
+    phase: f32,
+    palette: PlotPalette,
 ) -> SharedPixelBuffer<Rgba8Pixel> {
     let w = width.max(32) as usize;
     let h = height.max(32) as usize;
@@ -82,15 +149,14 @@ pub fn render_history_plot_phase(
     let plot_w = w.saturating_sub(pad_x * 2).max(1);
     let plot_h = h.saturating_sub(pad_top + pad_bottom).max(1);
 
-    // 1. Subtle dashed horizontal & vertical gridlines (matching NEXUS concept charts)
-    let grid_color = [214u8, 231, 242, 26];
+    // 1. Subtle dashed horizontal & vertical gridlines (theme-aware light/dark)
     for i in 0..=5 {
         let y = pad_top + (plot_h * i) / 5;
-        draw_dashed_hline(pixels, w, h, pad_x, pad_x + plot_w, y, grid_color);
+        draw_dashed_hline(pixels, w, h, pad_x, pad_x + plot_w, y, palette.grid_major);
     }
     for i in 1..6 {
         let x = pad_x + (plot_w * i) / 6;
-        draw_dashed_vline(pixels, w, h, x, pad_top, pad_top + plot_h, [214, 231, 242, 18]);
+        draw_dashed_vline(pixels, w, h, x, pad_top, pad_top + plot_h, palette.grid_minor);
     }
 
     let cap = ring.capacity().max(2);
@@ -139,21 +205,21 @@ pub fn render_history_plot_phase(
         pts
     };
 
-    // RAM glowing spline area (Violet-Indigo #818CF8)
+    // RAM glowing spline area (Theme.chart-ram)
     let ram_pts = build_points(|s| s.ram);
     draw_smooth_series(
         pixels,
         w,
         h,
         &ram_pts,
-        [129, 140, 248],
+        palette.ram,
         2.0,
         pad_top,
         pad_top + plot_h,
         56.0,
     );
 
-    // Optional GPU glowing spline area (Cyan #22D3EE)
+    // Optional GPU glowing spline area (Theme.chart-gpu)
     if show_gpu {
         let gpu_pts = build_points(|s| s.gpu);
         draw_smooth_series(
@@ -161,7 +227,7 @@ pub fn render_history_plot_phase(
             w,
             h,
             &gpu_pts,
-            [34, 211, 238],
+            palette.gpu,
             2.1,
             pad_top,
             pad_top + plot_h,
@@ -169,14 +235,14 @@ pub fn render_history_plot_phase(
         );
     }
 
-    // CPU glowing spline area (Electric Blue #2B9BFF)
+    // CPU glowing spline area (Theme.chart-cpu)
     let cpu_pts = build_points(|s| s.cpu);
     draw_smooth_series(
         pixels,
         w,
         h,
         &cpu_pts,
-        [43, 155, 255],
+        palette.cpu,
         2.3,
         pad_top,
         pad_top + plot_h,

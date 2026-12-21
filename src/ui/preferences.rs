@@ -16,6 +16,7 @@ fn apply(app: &AppWindow, o: &Options) {
     l.set_remote_model(o.model.clone().into());
     l.set_preferred(o.local_model.clone().into());
     select(app);
+    super::refresh_plot_theme(app);
 }
 fn select(app: &AppWindow) {
     let l = app.global::<Live>();

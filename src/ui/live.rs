@@ -942,7 +942,15 @@ mod tests {
                 ram: Some((40.0 + 14.0 * (t * 0.5 + 2.4).sin()).clamp(18.0, 72.0)),
             });
         }
-        app.set_history_image(Image::from_rgba8(render_history_plot(&ring, 720, 240, true)));
+        app.set_history_image(Image::from_rgba8(
+            crate::telemetry::plot::render_history_plot_with_palette(
+                &ring,
+                720,
+                240,
+                true,
+                plot_palette_from_window(&app),
+            ),
+        ));
         app.set_cpu_cores(
             Rc::new(VecModel::from(
                 (0..16)

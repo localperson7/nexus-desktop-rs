@@ -1,27 +1,27 @@
 import { Theme } from "../theme.slint";
 
-// Concept-faithful 360° circular donut gauge with responsive scaling and optional bottom sub-text.
+// Proportional 360° circular donut gauge with responsive diameter, thick crisp arc, and theme-bound track.
 export component CircularGauge inherits Rectangle {
     in property <string> label: "ЦП";
     in property <float> value: -1.0;        // 0.0..100.0, negative means unavailable ("—")
     in property <string> suffix: "%";
     in property <string> sub-text: "";
-    in property <color> gauge-color: Theme.blue;
+    in property <color> gauge-color: Theme.chart-cpu;
 
     property <bool> available: root.value >= 0.0;
     property <float> target-val: root.available ? clamp(root.value, 0.0, 100.0) : 0.0;
     property <float> animated-val: root.target-val;
     animate animated-val {
         duration: Theme.anim-normal;
-        easing: cubic-bezier(0.33, 1.0, 0.68, 1.0);
+        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
     }
 
     property <angle> start-deg: -90deg;
     property <angle> sweep-deg: 360deg * clamp(root.animated-val / 100.0, 0.001, 0.998);
     property <angle> end-deg: root.start-deg + root.sweep-deg;
 
-    min-width: 78px;
-    min-height: 108px;
+    min-width: 96px;
+    min-height: 132px;
     background: transparent;
 
     VerticalLayout {
@@ -29,24 +29,26 @@ export component CircularGauge inherits Rectangle {
         y: 0px;
         width: parent.width;
         height: parent.height;
-        spacing: 6px;
+        spacing: round(6.0 * Theme.ui-scale) * 1px;
         alignment: center;
 
         Text {
+            vertical-stretch: 0;
             text: root.label;
             color: Theme.text-secondary;
-            font-size: Theme.fs-sm;
-            font-weight: 500;
+            font-size: Theme.fs-md;
+            font-weight: 600;
             horizontal-alignment: center;
             overflow: elide;
         }
 
         Rectangle {
-            height: round(96.0 * Theme.ui-scale) * 1px;
+            vertical-stretch: 1;
+            min-height: round(108.0 * Theme.ui-scale) * 1px;
             background: transparent;
 
             dial := Rectangle {
-                property <length> side: min(parent.width, parent.height);
+                property <length> side: clamp(min(parent.width, parent.height), round(112.0 * Theme.ui-scale) * 1px, round(172.0 * Theme.ui-scale) * 1px);
                 width: side;
                 height: side;
                 x: (parent.width - self.width) / 2;
@@ -57,28 +59,28 @@ export component CircularGauge inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-                    stroke: Theme.light ? #CBD5E1 : #2C3646;
-                    stroke-width: 7.5px;
+                    stroke: Theme.chart-track;
+                    stroke-width: 9.0px;
                     fill: transparent;
 
-                    MoveTo { x: 50; y: 12; }
-                    ArcTo { radius-x: 38; radius-y: 38; x: 50; y: 88; large-arc: false; sweep: true; }
-                    ArcTo { radius-x: 38; radius-y: 38; x: 50; y: 12; large-arc: false; sweep: true; }
+                    MoveTo { x: 50; y: 11; }
+                    ArcTo { radius-x: 39; radius-y: 39; x: 50; y: 89; large-arc: false; sweep: true; }
+                    ArcTo { radius-x: 39; radius-y: 39; x: 50; y: 11; large-arc: false; sweep: true; }
                 }
 
                 if root.available && root.animated-val > 0.4: Path {
                     width: parent.width;
                     height: parent.height;
                     viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-                    stroke: root.gauge-color.with-alpha(0.28);
-                    stroke-width: 12px;
+                    stroke: root.gauge-color.with-alpha(0.24);
+                    stroke-width: 14px;
                     stroke-line-cap: round;
                     fill: transparent;
 
-                    MoveTo { x: 50 + 38 * cos(root.start-deg); y: 50 + 38 * sin(root.start-deg); }
+                    MoveTo { x: 50 + 39 * cos(root.start-deg); y: 50 + 39 * sin(root.start-deg); }
                     ArcTo {
-                        radius-x: 38; radius-y: 38;
-                        x: 50 + 38 * cos(root.end-deg); y: 50 + 38 * sin(root.end-deg);
+                        radius-x: 39; radius-y: 39;
+                        x: 50 + 39 * cos(root.end-deg); y: 50 + 39 * sin(root.end-deg);
                         large-arc: root.sweep-deg > 180deg; sweep: true;
                     }
                 }
@@ -88,14 +90,14 @@ export component CircularGauge inherits Rectangle {
                     height: parent.height;
                     viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
                     stroke: root.gauge-color;
-                    stroke-width: 7.5px;
+                    stroke-width: 9.0px;
                     stroke-line-cap: round;
                     fill: transparent;
 
-                    MoveTo { x: 50 + 38 * cos(root.start-deg); y: 50 + 38 * sin(root.start-deg); }
+                    MoveTo { x: 50 + 39 * cos(root.start-deg); y: 50 + 39 * sin(root.start-deg); }
                     ArcTo {
-                        radius-x: 38; radius-y: 38;
-                        x: 50 + 38 * cos(root.end-deg); y: 50 + 38 * sin(root.end-deg);
+                        radius-x: 39; radius-y: 39;
+                        x: 50 + 39 * cos(root.end-deg); y: 50 + 39 * sin(root.end-deg);
                         large-arc: root.sweep-deg > 180deg; sweep: true;
                     }
                 }
@@ -105,7 +107,7 @@ export component CircularGauge inherits Rectangle {
                     height: parent.height;
                     text: root.available ? (round(root.animated-val) + root.suffix) : "—";
                     color: Theme.text-primary;
-                    font-size: Theme.fs-lg;
+                    font-size: clamp(dial.side * 0.23, Theme.fs-lg, round(30.0 * Theme.ui-scale) * 1px);
                     font-weight: 700;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -114,6 +116,7 @@ export component CircularGauge inherits Rectangle {
         }
 
         if root.sub-text != "": Text {
+            vertical-stretch: 0;
             text: root.sub-text;
             color: Theme.text-tertiary;
             font-size: Theme.fs-xs;

@@ -1,6 +1,9 @@
 use crate::config::AppConfig;
 use crate::intelligence::{OllamaStatus, spawn_ollama_poller};
-use crate::telemetry::plot::{HistoryRing, render_history_plot, render_history_plot_phase};
+use crate::telemetry::plot::{
+    HistoryRing, PlotPalette, render_history_plot_phase_with_palette,
+    render_history_plot_with_palette,
+};
 use crate::telemetry::{
     TelemetryControls, TelemetrySnapshot, format_gib, format_opt_mib, format_opt_percent,
     format_opt_temp, format_opt_watts, spawn_telemetry_loop,
@@ -29,6 +32,27 @@ struct PlotAnimator {
     started_at: Instant,
 }
 
+fn plot_palette_from_window(window: &AppWindow) -> PlotPalette {
+    let t = window.global::<Theme>();
+    let c = t.get_chart_cpu();
+    let g = t.get_chart_gpu();
+    let r = t.get_chart_ram();
+    PlotPalette::from_theme(
+        [c.red(), c.green(), c.blue()],
+        [g.red(), g.green(), g.blue()],
+        [r.red(), r.green(), r.blue()],
+        t.get_light(),
+    )
+}
+
+pub(super) fn refresh_plot_theme(window: &AppWindow) {
+    UI_PLOT_ANIMATOR.with(|slot| {
+        if let Some(anim) = slot.borrow().as_ref() {
+            PlotAnimator::snap_now(anim, window);
+        }
+    });
+}
+
 impl PlotAnimator {
     const SWEEP_MS: f32 = 220.0;
 
@@ -44,7 +68,8 @@ impl PlotAnimator {
     fn snap_now(animator: &Rc<RefCell<Self>>, window: &AppWindow) {
         let st = animator.borrow();
         st.timer.stop();
-        let buf = render_history_plot(&st.ring, 720, 220, st.show_gpu);
+        let palette = plot_palette_from_window(window);
+        let buf = render_history_plot_with_palette(&st.ring, 720, 220, st.show_gpu, palette);
         window.set_history_image(Image::from_rgba8(buf));
     }
 
@@ -56,6 +81,7 @@ impl PlotAnimator {
     ) {
         let reduced = window.global::<Theme>().get_reduced_motion();
         let can_animate = !reduced && ring.samples().len() >= 2;
+        let palette = plot_palette_from_window(window);
         {
             let mut st = animator.borrow_mut();
             st.timer.stop();
@@ -63,7 +89,14 @@ impl PlotAnimator {
             st.show_gpu = show_gpu;
             st.started_at = Instant::now();
             let initial_phase = if can_animate { 0.0 } else { 1.0 };
-            let buf = render_history_plot_phase(&st.ring, 720, 220, st.show_gpu, initial_phase);
+            let buf = render_history_plot_phase_with_palette(
+                &st.ring,
+                720,
+                220,
+                st.show_gpu,
+                initial_phase,
+                palette,
+            );
             window.set_history_image(Image::from_rgba8(buf));
         }
 
@@ -82,6 +115,7 @@ impl PlotAnimator {
                     return;
                 };
                 let reduced_now = win.global::<Theme>().get_reduced_motion();
+                let pal_now = plot_palette_from_window(&win);
                 let (buf, done) = {
                     let st = anim_ref.borrow();
                     let elapsed = st.started_at.elapsed().as_secs_f32() * 1000.0;
@@ -91,7 +125,14 @@ impl PlotAnimator {
                         (elapsed / Self::SWEEP_MS).clamp(0.0, 1.0)
                     };
                     (
-                        render_history_plot_phase(&st.ring, 720, 220, st.show_gpu, phase),
+                        render_history_plot_phase_with_palette(
+                            &st.ring,
+                            720,
+                            220,
+                            st.show_gpu,
+                            phase,
+                            pal_now,
+                        ),
                         phase >= 1.0,
                     )
                 };
@@ -232,7 +273,8 @@ pub fn apply_telemetry_metrics(app: &AppWindow, snap: &TelemetrySnapshot) {
 
 pub fn apply_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     apply_telemetry_metrics(app, snap);
-    let buf = render_history_plot(&snap.history, 720, 220, snap.gpu.available);
+    let palette = plot_palette_from_window(app);
+    let buf = render_history_plot_with_palette(&snap.history, 720, 220, snap.gpu.available, palette);
     app.set_history_image(Image::from_rgba8(buf));
 }
 
@@ -292,8 +334,23 @@ pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::Plat
     UI_PLOT_ANIMATOR.with(|slot| {
         *slot.borrow_mut() = Some(Rc::clone(&plot_animator));
     });
-    let initial_plot = render_history_plot(&HistoryRing::new(60), 720, 220, false);
+    let initial_plot = render_history_plot_with_palette(
+        &HistoryRing::new(60),
+        720,
+        220,
+        false,
+        plot_palette_from_window(&app),
+    );
     app.set_history_image(Image::from_rgba8(initial_plot));
+
+    {
+        let weak = app.as_weak();
+        app.on_theme_changed(move || {
+            if let Some(window) = weak.upgrade() {
+                refresh_plot_theme(&window);
+            }
+        });
+    }
 
     let initial_interval = config.lock().expect("config lock").refresh_interval_ms;
     let controls = TelemetryControls::new(initial_interval);
