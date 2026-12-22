@@ -1,132 +1,205 @@
-export struct Stream { id:int,name:string,volume:int,muted:bool }
+export struct Stream { id: int, name: string, volume: int, muted: bool }
 export struct Preset {
-    name: string, description: string, icon: string, audio: string, quiet: bool,
-    reduced: bool, focus: string, custom: bool,
+    name: string, description: string, icon: string, volume: int, quiet: bool, reduced: bool, custom: bool,
 }
 export struct Entry { user: bool, body: string }
 export struct Channel { ids: [int], devices: [string], index: int, volume: int, muted: bool }
+export struct FileRow { name: string, path: string, size: string }
+export struct Core { label: string, usage: float }
+export struct Storage { mount: string, fs: string, usage: float, capacity: string }
+export struct Process { name: string, pid: string, cpu: string, memory: string }
+export struct Tool { name: string, purpose: string, found: bool }
+
+// Measured values. A negative number means "no reading", never zero.
+export global Telemetry {
+    in property <bool> ready;
+    in property <float> cpu: -1;
+    in property <string> cpu-model: "Процессор";
+    in property <string> cpu-cores-text;
+    in property <string> cpu-temp: "—";
+    in property <string> cpu-freq: "—";
+    in property <[Core]> cores;
+    in property <bool> has-gpu;
+    in property <float> gpu: -1;
+    in property <string> gpu-name;
+    in property <string> gpu-temp: "—";
+    in property <string> gpu-power: "—";
+    in property <float> vram: -1;
+    in property <string> vram-text: "—";
+    in property <float> ram: -1;
+    in property <string> ram-text: "—";
+    in property <string> swap-text;
+    in property <float> disk: -1;
+    in property <string> disk-text: "—";
+    in property <[Storage]> disks;
+    in property <[Process]> processes;
+    in property <string> os;
+    in property <string> uptime: "—";
+    in property <string> clock;
+    in property <string> self-memory: "—";
+    in property <string> span: "1 мин";
+    // Bumped once per sample; the plot depends on it.
+    in property <int> tick;
+    // Series 0 CPU, 1 GPU, 2 RAM; `area` closes the shape down to the baseline.
+    pure callback plot(int, bool, length, length, int) -> string;
+}
+
 export global Live {
-    in-out property <bool> work-clean;
+    // Toast
+    in-out property <string> toast;
+    in-out property <bool> toast-error;
+    in-out property <int> toast-id;
+    in-out property <bool> toast-open;
+
+    // Automations
     in-out property <bool> clean;
     in-out property <bool> performance;
     in-out property <bool> stream-mic;
-    in-out property <string> effect: "Системные действия — при выборе";
-    in-out property <string> clip-status;
-    in-out property <string> hotkey-bind: "bind = SUPER SHIFT, R, exec, nexus-desktop-rs --fix-layout";
-    in-out property <string> hotkey-status;
-    in-out property <bool> otp-dbus;
-    in-out property <string> otp-code;
-    in-out property <string> otp-source;
-    in-out property <bool> gmail-enabled;
-    in-out property <string> gmail-email;
-    in-out property <bool> gmail-ready;
-    in-out property <string> picked-hex: "#00E5FF";
-    in-out property <color> picked-color: #00E5FF;
-    in-out property <bool> has-picked-color: false;
-    in-out property <bool> caffeine;
-    callback clip(bool);
-    callback bind-hotkey(bool);
-    callback bind-cli-hotkey(int);
-    callback run-ocr();
-    callback run-color-picker();
-    callback strip-formatting();
-    callback copy-otp();
-    callback clear-otp();
-    callback save-gmail(string, string);
-    callback forget-gmail();
-    callback check-gmail-now();
-    callback run-profile(bool);
-    callback apply-profile(string);
-    in-out property <bool> quiet;
-    in-out property <bool> alert;
-    in-out property <string> source;
-    in-out property <string> job;
-    in-out property <bool> working;
-    in-out property <float> fraction;
-    in-out property <string> media-dir: "~/Downloads/NEXUS Media";
-    in-out property <string> media-preview-title;
-    in-out property <string> media-preview-meta;
-    in-out property <string> media-speed: "—";
-    in-out property <string> media-eta: "—";
-    in-out property <bool> media-probing;
-    in-out property <[string]> downloads;
-    in-out property <[string]> conversions;
-    callback start(bool,string,int,int);
-    callback probe-media(string);
-    callback pick-media-dir();
-    callback pick();
-    callback preview(string,int);
-    in-out property <string> destination;
-    callback folder(string);
-    in-out property <[Stream]> streams;
-    in-out property <string> mixer;
-    callback mix(int,string,int);
-    callback preset(int);
-    in-out property <string> details;
     in-out property <bool> layout;
     in-out property <string> rules;
     in-out property <bool> game;
     in-out property <bool> night;
     in-out property <bool> gpu;
-    in-out property <string> auto-state;
+    in-out property <bool> caffeine;
+    in-out property <bool> otp-dbus;
+    in-out property <string> otp-code;
+    in-out property <string> otp-source;
+    in-out property <bool> gmail-enabled;
+    in-out property <bool> gmail-ready;
+    in-out property <string> gmail-email;
+    in-out property <bool> hotkey-layout;
+    in-out property <bool> hotkey-word;
+    in-out property <bool> hotkey-ocr;
+    in-out property <bool> hotkey-picker;
+    in-out property <string> picked-hex;
+    in-out property <color> picked-color;
+    in-out property <bool> alert;
     callback automate();
-    callback extract(string) -> string;
-    in-out property <int> startup;
-    in-out property <bool> attach;
-    in-out property <bool> include-processes;
-    in-out property <[string]> models: ["Автовыбор"];
-    in-out property <int> model-index;
-    in-out property <string> preferred;
-    in-out property <string> endpoint;
-    in-out property <string> remote-model;
-    in-out property <string> feedback;
-    in-out property <bool> setup;
-    in-out property <bool> pulling;
-    in-out property <float> progress;
-    callback save();
-    callback credentials(string,string,string);
-    callback forget();
-    callback diagnose(int);
-    in-out property <bool> cloud;
-    in-out property <bool> cloud-ready;
+    callback copy-bind(int);
+    callback clip(bool);
+    callback strip-formatting();
+    callback run-ocr();
+    callback run-color-picker();
+    callback copy-otp();
+    callback clear-otp();
+    callback save-gmail(string, string);
+    callback forget-gmail();
+    in-out property <bool> action-busy;
+    in-out property <int> action-id;
+    callback action(int);
+
+    // Profiles
     in-out property <[Preset]> profiles;
+    in-out property <string> active-profile;
     in-out property <string> profile-error;
     in-out property <bool> editing;
+    in-out property <bool> quiet;
+    callback select-profile(string);
     callback create(Preset);
     callback remove(string);
-    in-out property <string> action-state;
-    in-out property <bool> action-busy;
-    callback action(int);
-    in-out property <Channel> output: { ids: [], devices: [], index: -1, volume: -1, muted: false };
-    in-out property <Channel> input: { ids: [], devices: [], index: -1, volume: -1, muted: false };
-    in-out property <string> audio-state: "Поиск устройств…";
-    in-out property <bool> audio-mic-mode: false;
-    in-out property <float> vu-left: 0.0;
-    in-out property <float> vu-right: 0.0;
-    in-out property <string> vu-db-left: "−∞ dB";
-    in-out property <string> vu-db-right: "−∞ dB";
-    in-out property <bool> vu-active: false;
+    callback apply-profile(string, int);
+
+    // Files and downloads
+    in-out property <bool> has-ytdlp: true;
+    in-out property <bool> has-ffmpeg: true;
+    in-out property <string> source;
+    in-out property <string> destination;
+    in-out property <string> source-name;
+    in-out property <string> destination-name;
+    in-out property <string> destination-folder;
+    in-out property <bool> working;
+    in-out property <bool> working-download;
+    in-out property <float> fraction;
+    in-out property <string> media-dir;
+    in-out property <string> media-preview-title;
+    in-out property <string> media-preview-meta;
+    in-out property <string> media-speed;
+    in-out property <string> media-eta;
+    in-out property <bool> media-probing;
+    in-out property <[FileRow]> downloads;
+    in-out property <[FileRow]> conversions;
+    callback start(bool, string, int, int);
+    callback cancel-job();
+    callback probe-media(string);
+    callback pick-media-dir();
+    callback pick();
+    callback preview(string, int);
+    callback folder(string);
+
+    // Audio
+    in-out property <Channel> output: { index: -1, volume: -1 };
+    in-out property <Channel> input: { index: -1, volume: -1 };
+    in-out property <string> audio-state;
+    in-out property <[Stream]> streams;
+    in-out property <string> mixer;
+    in-out property <bool> mic-mode;
+    in-out property <float> vu-left;
+    in-out property <float> vu-right;
+    in-out property <string> vu-db-left: "−∞";
+    in-out property <string> vu-db-right: "−∞";
+    in-out property <bool> vu-active;
     callback audio(bool, int, int);
-    callback set-audio-mode(bool);
+    callback set-mic-mode(bool);
+    callback mix(int, string, int);
+
+    // Player
     in-out property <string> player;
     in-out property <string> instance;
     in-out property <string> title;
     in-out property <string> artist;
     in-out property <string> playback;
-    in-out property <string> media-state: "Поиск плеера…";
-    in-out property <string> tools-status: "Проверка yt-dlp и FFmpeg…";
-    callback page(int);
+    in-out property <string> media-state;
     callback media(int);
+
+    // Assistant
+    in-out property <bool> ollama;
+    in-out property <string> ollama-text: "Проверка Ollama…";
+    in-out property <[string]> models;
+    in-out property <int> model-index: -1;
     in-out property <string> model-name;
-    in-out property <bool> no-models;
+    in-out property <bool> has-qwen;
+    in-out property <bool> cloud;
+    in-out property <bool> cloud-ready;
+    in-out property <string> endpoint;
+    in-out property <string> remote-model;
+    in-out property <bool> setup;
+    in-out property <bool> attach;
+    in-out property <bool> include-processes;
     in-out property <[Entry]> messages;
     in-out property <string> chat-state;
     in-out property <bool> busy;
+    in-out property <bool> pulling;
+    in-out property <float> progress;
     in-out property <string> attachment-name;
     in-out property <string> attachment-text;
     callback send(string);
+    callback stop();
+    callback clear-chat();
     callback pull();
+    callback diagnose(int);
     callback attach-file();
     callback clear-attachment();
-    callback voice-input();
+    callback refresh-models();
+    callback choose-model(int);
+    callback set-cloud(bool);
+    callback credentials(string, string, string);
+    callback forget();
+
+    // Settings
+    in-out property <string> user-name;
+    in-out property <int> startup;
+    in-out property <bool> keep-in-tray: true;
+    callback tray-changed();
+    callback to-tray();
+    callback explain-tray();
+    in-out property <int> refresh-ms: 1000;
+    in-out property <string> config-path;
+    in-out property <string> version;
+    in-out property <[Tool]> tools;
+    in-out property <bool> paused;
+    callback save();
+    callback set-reduced-motion(bool);
+    callback set-refresh(int);
+    callback toggle-monitoring();
+    callback page(int);
 }

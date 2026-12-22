@@ -52,9 +52,7 @@ impl GpuProbe {
             return GpuSnapshot::unavailable();
         };
 
-        let name = device
-            .name()
-            .unwrap_or_else(|_| "NVIDIA GPU".to_string());
+        let name = device.name().unwrap_or_else(|_| "NVIDIA GPU".to_string());
         let driver_version = nvml.sys_driver_version().ok();
 
         let utilization_percent = device
@@ -62,15 +60,13 @@ impl GpuProbe {
             .ok()
             .map(|u| (u.gpu as f32).clamp(0.0, 100.0));
 
-        let (vram_used_bytes, vram_total_bytes, vram_usage_percent) =
-            match device.memory_info() {
-                Ok(mem) if mem.total > 0 => {
-                    let pct = ((mem.used as f64 / mem.total as f64) * 100.0).clamp(0.0, 100.0)
-                        as f32;
-                    (Some(mem.used), Some(mem.total), Some(pct))
-                }
-                _ => (None, None, None),
-            };
+        let (vram_used_bytes, vram_total_bytes, vram_usage_percent) = match device.memory_info() {
+            Ok(mem) if mem.total > 0 => {
+                let pct = ((mem.used as f64 / mem.total as f64) * 100.0).clamp(0.0, 100.0) as f32;
+                (Some(mem.used), Some(mem.total), Some(pct))
+            }
+            _ => (None, None, None),
+        };
 
         let temperature_celsius = device
             .temperature(TemperatureSensor::Gpu)

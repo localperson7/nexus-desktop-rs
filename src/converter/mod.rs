@@ -4,19 +4,27 @@ use std::{
     process::Stdio,
 };
 use tokio::{
-    io::{AsyncBufReadExt, BufReader},
+    io::{AsyncBufReadExt, AsyncReadExt, BufReader},
     process::Command,
 };
 
-pub(crate) fn output(path: &Path, format: usize) -> Result<PathBuf> {
+pub fn output(path: &Path, format: usize) -> Result<PathBuf> {
     let ext = [
         "mp4", "webm", "gif", "mp3", "wav", "flac", "png", "jpg", "webp",
     ]
     .get(format)
     .ok_or("Формат")?;
-    let mut name = path.file_stem().ok_or("Имя файла")?.to_owned();
-    name.push(format!("-nexus.{ext}"));
-    Ok(path.with_file_name(name))
+    let stem = path.file_stem().ok_or("Имя файла")?;
+    let named = |suffix: String| {
+        let mut name = stem.to_owned();
+        name.push(format!("-nexus{suffix}.{ext}"));
+        path.with_file_name(name)
+    };
+    // First free name: converting again must not touch the earlier result.
+    Ok(std::iter::once(named(String::new()))
+        .chain((2..1000).map(|n| named(format!("-{n}"))))
+        .find(|p| !p.exists())
+        .ok_or("Слишком много копий рядом с файлом")?)
 }
 fn args(src: &str, dst: &str, f: usize, q: usize) -> Vec<String> {
     let mut v = vec![
@@ -39,6 +47,9 @@ fn args(src: &str, dst: &str, f: usize, q: usize) -> Vec<String> {
             ["18", "24", "32"][q],
             "-pix_fmt",
             "yuv420p",
+            // 4:2:0 needs even dimensions; screen recordings and GIFs often have odd ones.
+            "-vf",
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         ]),
         2 => v.extend(["-vf", ["fps=25", "fps=15", "fps=10"][q]]),
         3 => v.extend(["-vn", "-b:a", ["320k", "192k", "128k"][q]]),
@@ -55,37 +66,32 @@ fn args(src: &str, dst: &str, f: usize, q: usize) -> Vec<String> {
     v.push(dst);
     v.into_iter().map(String::from).collect()
 }
-pub async fn picker() -> Result<String> {
-    let mut last = String::new();
-    for (bin, arg) in [
-        ("zenity", "--file-selection"),
-        ("kdialog", "--getopenfilename"),
-    ] {
-        match Command::new(bin).arg(arg).output().await {
-            Ok(o) if o.status.success() => {
-                return Ok(String::from_utf8_lossy(&o.stdout).trim_end().into());
-            }
-            Ok(_) => return Err("Выбор отменён".into()),
-            Err(_) => last = "Укажите путь вручную или установите zenity / kdialog".into(),
+async fn dialog(zenity: &[&str], kdialog: &[&str]) -> Result<Option<String>> {
+    for (bin, args) in [("zenity", zenity), ("kdialog", kdialog)] {
+        if let Ok(out) = Command::new(bin)
+            .args(args)
+            .stdin(Stdio::null())
+            .kill_on_drop(true)
+            .output()
+            .await
+        {
+            let path = String::from_utf8_lossy(&out.stdout).trim_end().to_string();
+            return Ok((out.status.success() && !path.is_empty()).then_some(path));
         }
     }
-    Err(last)
+    Err("Установите zenity или kdialog, чтобы выбирать файлы".into())
 }
-pub async fn dir_picker() -> Result<String> {
-    let mut last = String::new();
-    for (bin, args) in [
-        ("zenity", &["--file-selection", "--directory"][..]),
-        ("kdialog", &["--getexistingdirectory"][..]),
-    ] {
-        match Command::new(bin).args(args).output().await {
-            Ok(o) if o.status.success() => {
-                return Ok(String::from_utf8_lossy(&o.stdout).trim_end().into());
-            }
-            Ok(_) => return Err("Выбор папки отменён".into()),
-            Err(_) => last = "Укажите папку вручную или установите zenity / kdialog".into(),
-        }
-    }
-    Err(last)
+
+/// `Ok(None)` means the user closed the dialog.
+pub async fn picker() -> Result<Option<String>> {
+    dialog(&["--file-selection"], &["--getopenfilename"]).await
+}
+pub async fn dir_picker() -> Result<Option<String>> {
+    dialog(
+        &["--file-selection", "--directory"],
+        &["--getexistingdirectory"],
+    )
+    .await
 }
 
 pub async fn default_media_dir() -> String {
@@ -100,50 +106,67 @@ pub async fn default_media_dir() -> String {
         .unwrap_or_else(|| "~/Downloads/NEXUS Media".to_string())
 }
 
+pub struct Job {
+    pub input: String,
+    pub format: usize,
+    pub quality: usize,
+    /// Target folder for downloads; `None` converts a local file next to the original.
+    pub folder: Option<String>,
+}
+
+fn target_folder(raw: &str) -> Result<PathBuf> {
+    let raw = raw.trim();
+    let path = match raw.strip_prefix("~/") {
+        Some(rest) => PathBuf::from(std::env::var_os("HOME").ok_or("Не задан HOME")?).join(rest),
+        None => PathBuf::from(raw),
+    };
+    if !path.is_absolute() {
+        return Err("Укажите полный путь к папке".into());
+    }
+    Ok(path)
+}
+
+/// Last meaningful line of a tool's error output, without its log prefix.
+pub(crate) fn reason(stderr: &str) -> String {
+    stderr
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with("Conversion failed"))
+        .map(|l| l.trim_start_matches("ERROR: ").chars().take(160).collect())
+        .unwrap_or_else(|| "неизвестная ошибка".into())
+}
+
 pub async fn run(
-    download: bool,
-    input: String,
-    f: usize,
-    q: usize,
-    custom_dir: Option<String>,
+    job: Job,
+    cancelled: impl Future<Output = ()>,
     progress: impl Fn(f32, Option<String>, Option<String>),
 ) -> Result<String> {
+    let download = job.folder.is_some();
     let mut duration = 0.;
     let mut path = String::new();
-    let (bin, args) = if download {
-        let dir = custom_dir
-            .map(|d| d.trim().to_string())
-            .filter(|d| !d.is_empty() && !d.starts_with('~'))
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .unwrap_or_else(|| PathBuf::from(futures_fallback_dir()));
-        let dir = if dir.as_os_str().is_empty() {
-            let home = Linux
-                .run("xdg-user-dir", &["DOWNLOAD"])
-                .await
-                .ok()
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
-                .ok_or("Не найдены Загрузки")?;
-            home.join("NEXUS Media")
-        } else {
-            dir
-        };
-        let args = crate::media::download_args(&input, f, q, dir.to_str().ok_or("Путь")?)?;
-        Linux.run("ffmpeg", &["-version"]).await?;
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let mut partial = None::<PathBuf>;
+    let (bin, args) = if let Some(folder) = &job.folder {
+        let dir = target_folder(folder)?;
+        let args = crate::media::download_args(
+            job.input.trim(),
+            job.format,
+            job.quality,
+            dir.to_str().ok_or("Путь к папке не в UTF-8")?,
+        )?;
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Папка недоступна: {e}"))?;
         ("yt-dlp", args)
     } else {
-        let src = Path::new(&input);
+        let src = Path::new(&job.input);
         if !src.is_absolute() || !src.is_file() {
-            return Err("Укажите полный путь к файлу".into());
+            return Err("Файл не найден".into());
         }
-        let dst = output(src, f)?;
-        if dst.exists() {
-            return Err("Результат уже существует. Переименуйте его.".into());
-        }
-        path = dst.to_string_lossy().into_owned();
+        let dst = output(src, job.format)?;
+        path = dst.to_str().ok_or("Имя файла не в UTF-8")?.to_owned();
+        // Unfinished work never carries the final name.
+        let name = dst.file_name().unwrap_or_default().to_string_lossy();
+        let part = dst.with_file_name(format!(".{}-{name}", std::process::id()));
+        partial = Some(part);
         duration = Linux
             .run(
                 "ffprobe",
@@ -156,54 +179,214 @@ pub async fn run(
                     "format=duration",
                     "-of",
                     "csv=p=0",
-                    &input,
+                    &job.input,
                 ],
             )
             .await
             .ok()
             .and_then(|v| v.trim().parse::<f32>().ok())
             .unwrap_or(0.);
-        ("ffmpeg", args(&input, &path, f, q.min(2)))
+        (
+            "ffmpeg",
+            args(
+                &job.input,
+                partial.as_deref().and_then(Path::to_str).unwrap_or(&path),
+                job.format,
+                job.quality.min(2),
+            ),
+        )
     };
     let mut child = Command::new(bin)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
+        // yt-dlp starts ffmpeg itself; stopping has to reach both.
+        .process_group(0)
         .spawn()
-        .map_err(|e| format!("{bin}: {e}"))?;
-    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-    while let Some(line) = lines.next_line().await.map_err(|e| e.to_string())? {
-        if download && let Some(file) = line.strip_prefix("FILE:") {
-            path = file.into()
+        .map_err(|_| format!("Установите {bin}"))?;
+    let mut leftovers = Leftovers {
+        group: child.id(),
+        file: partial,
+    };
+    let mut lines = BufReader::new(child.stdout.take().ok_or("Нет вывода")?).lines();
+    let mut errors = child.stderr.take().ok_or("Нет вывода")?;
+    // Drained concurrently: a full stderr pipe would stall the tool.
+    let errors = tokio::spawn(async move {
+        let mut text = Vec::new();
+        let mut part = [0u8; 4096];
+        while let Ok(n @ 1..) = errors.read(&mut part).await {
+            text.extend_from_slice(&part[..n]);
+            // Only the end matters, and a broken file can produce endless messages.
+            if text.len() > 128 * 1024 {
+                text.drain(..text.len() - 64 * 1024);
+            }
         }
-        if let Some(p) = crate::media::progress_info(&line) {
-            progress(p.fraction, p.speed, p.eta)
+        String::from_utf8_lossy(&text).into_owned()
+    });
+    let work = async {
+        while let Some(line) = lines.next_line().await.map_err(|e| e.to_string())? {
+            if download && let Some(file) = line.strip_prefix("FILE:") {
+                path = file.into()
+            }
+            if let Some(p) = crate::media::progress_info(&line) {
+                progress(p.fraction, p.speed, p.eta)
+            }
+            if duration > 0.
+                && let Some(t) = line
+                    .strip_prefix("out_time_us=")
+                    .and_then(|v| v.parse::<f32>().ok())
+            {
+                progress((t / 1e6 / duration).clamp(0., 0.99), None, None)
+            }
         }
-        if duration > 0.
-            && let Some(t) = line
-                .strip_prefix("out_time_us=")
-                .and_then(|v| v.parse::<f32>().ok())
-        {
-            progress((t / 1e6 / duration).clamp(0., 0.99), None, None)
+        child.wait().await.map_err(|e| e.to_string())
+    };
+    let finished = tokio::select! {
+        status = work => Some(status?),
+        _ = cancelled => None,
+    };
+    if finished.is_none() {
+        drop(leftovers);
+        let _ = child.wait().await;
+        return Err("Остановлено".into());
+    }
+    leftovers.group = None;
+    if finished.is_some_and(|s| s.success()) {
+        if let Some(part) = &leftovers.file {
+            // A hard link, unlike a rename, never replaces a file that appeared meanwhile.
+            std::fs::hard_link(part, &path)
+                .or_else(|e| match e.kind() {
+                    std::io::ErrorKind::AlreadyExists => Err(e),
+                    _ => std::fs::rename(part, &path),
+                })
+                .map_err(|e| format!("Не удалось сохранить файл: {e}"))?;
+        }
+        if Path::new(&path).is_file() {
+            return Ok(path);
         }
     }
-    if !child.wait().await.map_err(|e| e.to_string())?.success() || !Path::new(&path).is_file() {
-        return Err(format!(
-            "{bin}: проверьте источник, формат и кодеки. Возможен неполный файл."
-        ));
-    }
-    Ok(path)
+    Err(format!(
+        "{bin}: {}",
+        reason(&errors.await.unwrap_or_default())
+    ))
 }
 
-fn futures_fallback_dir() -> String {
-    String::new()
+/// What has to go when a job ends early, including when NEXUS itself is closing.
+struct Leftovers {
+    group: Option<u32>,
+    file: Option<PathBuf>,
 }
+
+impl Drop for Leftovers {
+    fn drop(&mut self) {
+        if let Some(id) = self.group {
+            let _ = std::process::Command::new("kill")
+                .args(["-KILL", "--", &format!("-{id}")])
+                .stderr(Stdio::null())
+                .status();
+        }
+        if let Some(file) = &self.file {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+}
+
 #[test]
 fn safe_conversion() {
     let p = output(Path::new("/tmp/a b.mp4"), 3).unwrap();
     assert_eq!(p, Path::new("/tmp/a b-nexus.mp3"));
     let a = args("/tmp/a b.mp4", p.to_str().unwrap(), 3, 0);
     assert!(a.contains(&"-n".into()) && a.contains(&"320k".into()));
+}
+
+#[test]
+fn folders_and_errors() {
+    assert!(target_folder("Downloads").is_err());
+    assert!(target_folder("").is_err());
+    assert_eq!(target_folder("/tmp/a").unwrap(), Path::new("/tmp/a"));
+    assert!(target_folder("~/a").unwrap().is_absolute());
+    assert_eq!(reason("x\nERROR: Unsupported URL\n\n"), "Unsupported URL");
+}
+
+#[tokio::test]
+async fn converts_odd_sizes_and_cleans_up() {
+    if Linux.run("ffmpeg", &["-version"]).await.is_err() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("odd имя.gif");
+    let src_text = src.to_str().unwrap().to_string();
+    Linux
+        .run(
+            "ffmpeg",
+            &[
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=101x75:duration=1",
+                &src_text,
+            ],
+        )
+        .await
+        .unwrap();
+    let job = |input: &Path| Job {
+        input: input.to_str().unwrap().into(),
+        format: 0,
+        quality: 2,
+        folder: None,
+    };
+    let out = run(job(&src), std::future::pending(), |_, _, _| {})
+        .await
+        .unwrap();
+    assert!(std::fs::metadata(&out).unwrap().len() > 0);
+    // The same file again, for example in another quality, gets its own name.
+    let again = run(job(&src), std::future::pending(), |_, _, _| {})
+        .await
+        .unwrap();
+    assert!(again.ends_with("-nexus-2.mp4") && Path::new(&out).is_file());
+
+    let bad = dir.path().join("bad.mp4");
+    std::fs::write(&bad, "not a video").unwrap();
+    assert!(
+        run(job(&bad), std::future::pending(), |_, _, _| {})
+            .await
+            .is_err()
+    );
+    assert!(!dir.path().join("bad-nexus.mp4").exists());
+
+    let copy = dir.path().join("stop.gif");
+    std::fs::copy(&src, &copy).unwrap();
+    let stopped = run(job(&copy), std::future::ready(()), |_, _, _| {}).await;
+    assert_eq!(stopped.unwrap_err(), "Остановлено");
+    let names: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with('.') || n.starts_with("stop-") || n.starts_with("bad-"))
+        .collect();
+    assert!(names.is_empty(), "{names:?}");
+}
+
+/// Regression: only yt-dlp was killed, and the ffmpeg it had started went on.
+#[tokio::test]
+async fn stopping_reaches_the_whole_group() {
+    let mut child = Command::new("sh")
+        .args(["-c", "sleep 60 & echo $!; wait"])
+        .stdout(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let inner = lines.next_line().await.unwrap().unwrap();
+    drop(Leftovers {
+        group: child.id(),
+        file: None,
+    });
+    child.wait().await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let state = std::fs::read_to_string(format!("/proc/{inner}/stat")).unwrap_or_default();
+    assert!(state.is_empty() || state.contains(") Z "), "{state}");
 }

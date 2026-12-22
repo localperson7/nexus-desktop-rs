@@ -1,41 +1,114 @@
-use nexus_desktop_rs::{automations, ui};
+use nexus_desktop_rs::{automations, smart_layout, ui};
 
-fn run_cli_mode(flag: &str) -> ! {
+const USAGE: &str = "NEXUS Desktop
+
+  nexus-desktop-rs                 открыть окно
+  nexus-desktop-rs --tray          запустить в трее, без окна
+  nexus-desktop-rs --fix-layout    исправить раскладку выделенного текста
+  nexus-desktop-rs --fix-word      исправить последнее слово перед курсором
+  nexus-desktop-rs --ocr           скопировать текст с области экрана
+  nexus-desktop-rs --color-picker  скопировать цвет с экрана
+  nexus-desktop-rs --version       показать версию";
+
+fn run_cli(flag: &str) -> Result<String, String> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .expect("Failed to initialize Tokio runtime");
-    let result = match flag {
-        "--fix-layout" => rt.block_on(automations::fix_layout_cli()),
-        "--ocr" => rt.block_on(automations::ocr_region_cli()),
-        "--color-picker" => rt.block_on(automations::pick_color_hex()),
-        _ => unreachable!(),
+        .map_err(|e| e.to_string())?;
+    rt.block_on(async {
+        let result = match flag {
+            "--fix-layout" => smart_layout::run(smart_layout::Mode::Selection).await,
+            "--fix-word" => smart_layout::run(smart_layout::Mode::LastWord).await,
+            "--ocr" => automations::ocr_region_cli().await,
+            "--color-picker" => automations::pick_color_hex().await,
+            _ => unreachable!("flag list is checked by the caller"),
+        };
+        // Hotkeys have no terminal: without a notification a failure looks like nothing happened.
+        let quiet = result.is_ok() && flag.starts_with("--fix");
+        if !quiet {
+            let text = result.as_ref().unwrap_or_else(|e| e);
+            automations::notify(text).await;
+        }
+        result
+    })
+}
+
+fn main() -> std::process::ExitCode {
+    use std::process::ExitCode;
+    let result = match std::env::args().nth(1).as_deref() {
+        None => return open_window(false),
+        Some("--tray") => return open_window(true),
+        Some(flag @ ("--fix-layout" | "--fix-word" | "--ocr" | "--color-picker")) => run_cli(flag),
+        Some("--version" | "-V") => Ok(format!("nexus-desktop-rs {}", env!("CARGO_PKG_VERSION"))),
+        Some("--help" | "-h") => Ok(USAGE.into()),
+        Some(other) => Err(format!("Неизвестный параметр: {other}\n\n{USAGE}")),
     };
     match result {
-        Ok(msg) => {
-            println!("{msg}");
-            std::process::exit(0);
+        Ok(text) => {
+            println!("{text}");
+            ExitCode::SUCCESS
         }
-        Err(err) => {
-            eprintln!("{err}");
-            std::process::exit(1);
+        Err(text) => {
+            eprintln!("{text}");
+            ExitCode::FAILURE
         }
     }
 }
 
-fn main() -> Result<(), slint::PlatformError> {
-    for flag in ["--fix-layout", "--ocr", "--color-picker"] {
-        if std::env::args().any(|arg| arg == flag) {
-            run_cli_mode(flag);
+/// Two windows would overwrite each other's settings, so the second one shows the first.
+/// Without a runtime directory there is nothing to lock, and the window simply opens.
+///
+/// `Err` holds the process number of the running copy, if it is already known.
+fn only_window() -> Result<Option<std::fs::File>, String> {
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return Ok(None);
+    };
+    let path = std::path::Path::new(&dir).join("nexus-desktop.lock");
+    // Not truncated: the file may belong to the running copy.
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path);
+    let Ok(file) = file else {
+        return Ok(None);
+    };
+    match file.try_lock() {
+        Err(std::fs::TryLockError::WouldBlock) => {
+            Err(std::fs::read_to_string(path).unwrap_or_default())
         }
+        _ => Ok(Some(file)),
     }
+}
 
+fn open_window(hidden: bool) -> std::process::ExitCode {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .thread_name("nexus-tokio")
         .build()
         .expect("Failed to initialize Tokio runtime");
-
-    ui::run_app(runtime.handle().clone())
+    let lock = match only_window() {
+        Ok(lock) => lock,
+        Err(pid) => {
+            println!("NEXUS уже запущен, показываю его окно");
+            let shown = pid.parse::<u32>().is_ok()
+                && std::process::Command::new("kill")
+                    .args(["-USR1", &pid])
+                    .status()
+                    .is_ok_and(|s| s.success());
+            if !shown {
+                runtime.block_on(automations::notify("NEXUS уже запущен"));
+            }
+            return std::process::ExitCode::SUCCESS;
+        }
+    };
+    match ui::run_app(runtime.handle().clone(), ui::Launch { hidden, lock }) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("Не удалось открыть окно: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
 }

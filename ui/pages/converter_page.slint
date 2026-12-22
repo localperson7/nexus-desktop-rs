@@ -1,509 +1,175 @@
-import { LineIcon } from "../components/line_icon.slint";
-import { Live } from "../live.slint";
 import { Theme } from "../theme.slint";
-import { MotionSurface } from "../components/motion_surface.slint";
-import { NexusButton } from "../components/nexus_button.slint";
-import { NexusSelect } from "../components/nexus_select.slint";
+import { Live } from "../live.slint";
+import { LineIcon } from "../components/line_icon.slint";
+import { FileList, JobProgress } from "../components/files.slint";
+import { Button, Card, FocusRing, Label, Note, Page, Segmented, Spacer } from "../components/kit.slint";
 
-component ToolCategoryCard inherits Rectangle {
-    in property <string> title;
-    in property <string> items-text;
-    in property <string> symbol;
-    in property <bool> selected: false;
-    callback clicked();
-
-    property <length> press-y: (ta.pressed && !Theme.reduced-motion) ? 1px : 0px;
-    animate press-y { duration: Theme.anim-fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-
-    vertical-stretch: 1;
-    border-radius: Theme.radius-sm;
-    background: root.selected ? Theme.accent.with-alpha(0.15) : (ta.has-hover ? Theme.surface-hover : Theme.input-bg);
-    border-width: root.selected ? 1.5px : 1px;
-    border-color: root.selected ? Theme.cta-start : (ta.has-hover ? Theme.border-strong : Theme.border);
-    animate background { duration: Theme.anim-fast; }
-    animate border-color { duration: Theme.anim-fast; }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    // Active left accent indicator bar
-    Rectangle {
-        x: 0px;
-        y: 10px;
-        width: 3px;
-        height: parent.height - 20px;
-        border-radius: 1.5px;
-        background: @linear-gradient(180deg, Theme.cta-start 0%, Theme.cta-end 100%);
-        opacity: root.selected ? 1.0 : 0.0;
-        animate opacity { duration: Theme.anim-fast; }
-    }
-
-    VerticalLayout {
-        padding: round(14.0 * Theme.ui-scale) * 1px;
-        padding-left: round(16.0 * Theme.ui-scale) * 1px;
-        padding-top: round(14.0 * Theme.ui-scale) * 1px + root.press-y;
-        spacing: 8px;
-        alignment: center;
-
-        Text {
-            text: root.title;
-            color: root.selected ? Theme.accent-text : Theme.text-primary;
-            font-size: Theme.fs-md;
-            font-weight: 600;
-            animate color { duration: Theme.anim-fast; }
-        }
-
-        HorizontalLayout {
-            spacing: 12px;
-
-            LineIcon {
-                symbol: root.symbol;
-                icon-size: round(24.0 * Theme.ui-scale) * 1px;
-                ink: root.selected ? Theme.accent-text : Theme.text-secondary;
-                y: (parent.height - self.height) / 2;
-            }
-
-            Text {
-                horizontal-stretch: 1;
-                text: root.items-text;
-                color: Theme.text-secondary;
-                font-size: Theme.fs-xs;
-                wrap: word-wrap;
-                vertical-alignment: center;
-            }
-        }
-    }
-}
-
-component RadialWedge inherits Rectangle {
-    in property <angle> start-deg;
-    in property <angle> end-deg;
-    in property <angle> mid-deg;
+component Wedge inherits Rectangle {
+    in property <int> index;
     in property <string> label;
-    in property <string> symbol;
-    in property <bool> selected: false;
-    callback clicked();
-
+    in property <bool> selected;
+    in property <bool> hovered;
+    callback chosen();
+    property <angle> from: index * 40deg - 109deg;
+    property <angle> to: self.from + 38deg;
+    property <angle> mid: self.from + 19deg;
     width: 100%;
     height: 100%;
-    background: transparent;
-
-    property <float> r-out: 47.5;
-    property <float> r-in: 21.0;
-
     Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        fill: root.selected
-            ? @linear-gradient(135deg, Theme.cta-start.with-alpha(0.82) 0%, Theme.cta-end.with-alpha(0.68) 100%)
-            : (hit.has-hover ? Theme.surface-hover : Theme.surface-elevated);
-        stroke: root.selected ? Theme.cta-end : (hit.has-hover ? Theme.border-accent-soft : Theme.border);
-        stroke-width: root.selected ? 1.5px : 1px;
-
-        MoveTo { x: 50 + root.r-in * cos(root.start-deg); y: 50 + root.r-in * sin(root.start-deg); }
-        LineTo { x: 50 + root.r-out * cos(root.start-deg); y: 50 + root.r-out * sin(root.start-deg); }
-        ArcTo {
-            radius-x: root.r-out; radius-y: root.r-out;
-            x: 50 + root.r-out * cos(root.end-deg); y: 50 + root.r-out * sin(root.end-deg);
-            large-arc: false; sweep: true;
-        }
-        LineTo { x: 50 + root.r-in * cos(root.end-deg); y: 50 + root.r-in * sin(root.end-deg); }
-        ArcTo {
-            radius-x: root.r-in; radius-y: root.r-in;
-            x: 50 + root.r-in * cos(root.start-deg); y: 50 + root.r-in * sin(root.start-deg);
-            large-arc: false; sweep: false;
-        }
-        Close {}
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        fill: root.selected ? Theme.accent : root.hovered ? Theme.hover : Theme.raised;
+        MoveTo { x: 50 + 23 * cos(root.from); y: 50 + 23 * sin(root.from); }
+        LineTo { x: 50 + 48 * cos(root.from); y: 50 + 48 * sin(root.from); }
+        ArcTo { radius-x: 48; radius-y: 48; x: 50 + 48 * cos(root.to); y: 50 + 48 * sin(root.to); sweep: true; }
+        LineTo { x: 50 + 23 * cos(root.to); y: 50 + 23 * sin(root.to); }
+        ArcTo { radius-x: 23; radius-y: 23; x: 50 + 23 * cos(root.from); y: 50 + 23 * sin(root.from); }
+        Close { }
     }
-
     Rectangle {
-        width: round(86.0 * Theme.ui-scale) * 1px;
-        height: round(50.0 * Theme.ui-scale) * 1px;
-        x: parent.width * (0.5 + 0.345 * cos(root.mid-deg)) - self.width / 2;
-        y: parent.height * (0.5 + 0.345 * sin(root.mid-deg)) - self.height / 2;
-        background: transparent;
-
-        hit := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.clicked(); }
+        width: parent.width * 0.2;
+        height: self.width;
+        x: parent.width * (0.5 + 0.355 * cos(root.mid)) - self.width / 2;
+        y: parent.height * (0.5 + 0.355 * sin(root.mid)) - self.height / 2;
+        accessible-role: radio-button;
+        accessible-label: root.label;
+        accessible-checkable: true;
+        accessible-checked: root.selected;
+        accessible-action-default => { root.chosen(); }
+        fs := FocusScope {
+            focus-on-click: false;
+            key-pressed(e) => {
+                if (e.text == " " || e.text == Key.Return) { root.chosen(); return accept; }
+                return reject;
+            }
         }
-
-        VerticalLayout {
-            alignment: center;
-            spacing: 3px;
-            HorizontalLayout {
-                alignment: center;
-                LineIcon {
-                    symbol: root.symbol;
-                    icon-size: round(17.0 * Theme.ui-scale) * 1px;
-                    ink: root.selected ? Theme.on-accent : (hit.has-hover ? Theme.accent-text : Theme.text-secondary);
-                }
-            }
-            Text {
-                text: root.label;
-                color: root.selected ? Theme.on-accent : Theme.text-primary;
-                font-size: Theme.fs-xs;
-                font-weight: root.selected ? 700 : 500;
-                horizontal-alignment: center;
-                overflow: elide;
-            }
+        FocusRing { shown: fs.has-focus; }
+        Label {
+            width: 100%;
+            height: 100%;
+            text: root.label;
+            font-weight: 600;
+            horizontal-alignment: center;
+            color: root.selected ? Theme.on-accent : Theme.text-1;
         }
     }
 }
 
-component RecentFileCard inherits Rectangle {
-    in property <string> badge;
-    in property <string> name;
-    in property <string> meta;
-    in property <string> time-text;
-    in property <bool> clickable: false;
-    callback clicked();
-
-    height: round(66.0 * Theme.ui-scale) * 1px;
-    border-radius: Theme.radius-sm;
-    background: ta.has-hover && root.clickable ? Theme.surface-hover : Theme.input-bg;
-    border-width: 1px;
-    border-color: ta.has-hover && root.clickable ? Theme.border-accent-soft : Theme.border;
-    animate background { duration: Theme.anim-fast; }
-    animate border-color { duration: Theme.anim-fast; }
-
-    ta := TouchArea {
-        enabled: root.clickable;
-        mouse-cursor: root.clickable ? pointer : default;
-        clicked => { root.clicked(); }
-    }
-
-    HorizontalLayout {
-        padding: 10px;
-        spacing: 10px;
-
-        Rectangle {
-            width: round(36.0 * Theme.ui-scale) * 1px;
-            height: round(42.0 * Theme.ui-scale) * 1px;
-            y: (parent.height - self.height) / 2;
-            border-radius: 6px;
-            background: Theme.surface-elevated;
-            border-width: 1px;
-            border-color: Theme.border;
-            Text {
-                width: parent.width;
-                height: parent.height;
-                text: root.badge;
-                color: Theme.accent-text;
-                font-size: 9px;
-                font-weight: 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 2px;
-            Text { text: root.name; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 600; overflow: elide; }
-            Text { text: root.meta; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
-            Text { text: root.time-text; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
-        }
-    }
-}
-
-// Файлы и инструменты (30/40/30 responsive hub with smooth NeoGlass FFmpeg progress)
-export component ConverterPage inherits Flickable {
-    property <int> category: 0;       // 0=Изображения, 1=Видео, 2=Аудио
-    property <int> wheel-idx: 3;      // default: Конвертация
-    property <int> format-idx: 0;
-    property <int> quality-idx: 0;
-    property <int> backend-cat: root.category == 0 ? 2 : (root.category == 1 ? 0 : 1);
-    property <int> target: root.backend-cat * 3 + root.format-idx;
+export component ConverterPage inherits Page {
+    property <int> format;
+    property <int> quality;
+    property <[string]> names: ["MP4", "WebM", "GIF", "MP3", "WAV", "FLAC", "PNG", "JPG", "WebP"];
+    // WAV, FLAC and PNG are lossless: there is nothing to trade.
+    property <bool> lossless: root.format >= 4 && root.format <= 6;
     property <string> source: Live.source;
-
-    changed source => { Live.preview(root.source, root.target); }
-    changed target => { Live.preview(root.source, root.target); }
-
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
-
-    body := HorizontalLayout {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
+    property <bool> working: Live.working;
+    changed working => { if (!root.working) { Live.preview(root.source, root.format); } }
+    changed source => { Live.preview(root.source, root.format); }
+    changed format => { Live.preview(root.source, root.format); }
+    HorizontalLayout {
         spacing: Theme.gap;
-
-        // LEFT COLUMN (~30%): Категории инструментов
-        MotionSurface {
-            horizontal-stretch: 30;
+        Card {
+            title: "Во что преобразовать";
+            horizontal-stretch: 5;
             preferred-width: 0px;
-            min-width: 220px;
-            vertical-stretch: 1;
-            inner-padding: Theme.pad-card;
-            content-spacing: 10px;
-
-            Text { text: "Категории инструментов"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
-
-            ToolCategoryCard {
-                title: "Изображения";
-                items-text: "PNG • JPG • WebP • Сжатие и смена формата без потери исходника";
-                symbol: "preview";
-                selected: root.category == 0;
-                clicked => { root.category = 0; root.format-idx = 0; root.quality-idx = 0; }
-            }
-
-            ToolCategoryCard {
-                title: "Видео и Медиа";
-                items-text: "MP4 • WebM • GIF • Перекодировка и компактный битрейт FFmpeg";
-                symbol: "media";
-                selected: root.category == 1;
-                clicked => { root.category = 1; root.format-idx = 0; root.quality-idx = 0; }
-            }
-
-            ToolCategoryCard {
-                title: "Аудиодорожки";
-                items-text: "MP3 • WAV • FLAC • Извлечение звука из видео и конвертация";
-                symbol: "sound";
-                selected: root.category == 2;
-                clicked => { root.category = 2; root.format-idx = 0; root.quality-idx = 0; }
-            }
-        }
-
-        // CENTER COLUMN (~40%): Радиальное меню NEXUS
-        MotionSurface {
-            horizontal-stretch: 40;
-            preferred-width: 0px;
-            min-width: 300px;
-            vertical-stretch: 1;
-            inner-padding: Theme.pad-card;
-            content-spacing: 10px;
-
-            HorizontalLayout {
-                Text { text: "Радиальное меню NEXUS"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; horizontal-stretch: 1; }
-                Text { text: Live.tools-status; color: Theme.text-tertiary; font-size: Theme.fs-xs; vertical-alignment: center; }
-            }
-
             Rectangle {
                 vertical-stretch: 1;
-                min-height: round(290.0 * Theme.ui-scale) * 1px;
-                background: transparent;
-
+                min-height: Theme.u * 76;
                 wheel := Rectangle {
-                    property <length> side: min(parent.width, parent.height);
-                    width: clamp(side, 272px, round(380.0 * Theme.ui-scale) * 1px);
+                    width: min(parent.width, parent.height, Theme.u * 116);
                     height: self.width;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    background: transparent;
-
+                    ring := TouchArea {
+                        property <float> dx: (self.mouse-x - self.width / 2) / self.width;
+                        property <float> dy: (self.mouse-y - self.height / 2) / self.width;
+                        property <float> radius: sqrt(self.dx * self.dx + self.dy * self.dy);
+                        property <int> at: self.radius > 0.23 && self.radius < 0.48 ? floor(mod(atan2(self.dy, self.dx) / 1deg + 470, 360) / 40) : -1;
+                        mouse-cursor: self.at >= 0 ? pointer : default;
+                        clicked => { if (self.at >= 0) { root.format = self.at; } }
+                    }
+                    for name[i] in root.names: Wedge {
+                        index: i;
+                        hovered: ring.has-hover && ring.at == i;
+                        label: name;
+                        selected: root.format == i;
+                        chosen => { root.format = i; }
+                    }
                     Rectangle {
-                        width: parent.width * 1.1;
-                        height: parent.height * 1.1;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: self.width / 2;
-                        background: @radial-gradient(circle, Theme.glow-primary 0%, transparent 66%);
-                    }
-
-                    RadialWedge {
-                        start-deg: -148deg; end-deg: -92deg; mid-deg: -120deg;
-                        label: "Качество"; symbol: "resize";
-                        selected: root.wheel-idx == 0;
-                        clicked => { root.wheel-idx = 0; root.quality-idx = 0; }
-                    }
-                    RadialWedge {
-                        start-deg: -88deg; end-deg: -32deg; mid-deg: -60deg;
-                        label: "Баланс"; symbol: "crop";
-                        selected: root.wheel-idx == 1;
-                        clicked => { root.wheel-idx = 1; root.quality-idx = 1; }
-                    }
-                    RadialWedge {
-                        start-deg: -28deg; end-deg: 28deg; mid-deg: 0deg;
-                        label: "Сжать"; symbol: "compress";
-                        selected: root.wheel-idx == 2;
-                        clicked => { root.wheel-idx = 2; root.quality-idx = 2; }
-                    }
-                    RadialWedge {
-                        start-deg: 32deg; end-deg: 88deg; mid-deg: 60deg;
-                        label: "Конверт."; symbol: "convert";
-                        selected: root.wheel-idx == 3;
-                        clicked => { root.wheel-idx = 3; }
-                    }
-                    RadialWedge {
-                        start-deg: 92deg; end-deg: 148deg; mid-deg: 120deg;
-                        label: "Аудио"; symbol: "sound";
-                        selected: root.wheel-idx == 4;
-                        clicked => { root.wheel-idx = 4; root.category = 2; root.format-idx = 0; }
-                    }
-                    RadialWedge {
-                        start-deg: 152deg; end-deg: 208deg; mid-deg: 180deg;
-                        label: "Кадр"; symbol: "preview";
-                        selected: root.wheel-idx == 5;
-                        clicked => { root.wheel-idx = 5; root.category = 0; root.format-idx = 0; }
-                    }
-
-                    Rectangle {
-                        width: parent.width * 0.36;
+                        width: parent.width * 0.4;
                         height: self.width;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
                         border-radius: self.width / 2;
-                        background: drop-ta.has-hover ? Theme.surface-hover : Theme.surface-elevated;
-                        border-width: 1.5px;
-                        border-color: Live.source != "" ? Theme.cta-end : (drop-ta.has-hover ? Theme.border-accent-soft : Theme.border-strong);
-                        drop-shadow-blur: 14px;
-                        drop-shadow-color: Live.source != "" ? Theme.cta-start.with-alpha(0.45) : #00000033;
-                        animate background { duration: Theme.anim-fast; }
-                        animate border-color { duration: Theme.anim-fast; }
-
-                        drop-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { Live.pick(); }
+                        background: pick.has-hover ? Theme.hover : Theme.field;
+                        border-width: 2px;
+                        border-color: Live.source != "" ? Theme.accent : Theme.line-strong;
+                        animate background, border-color { duration: Theme.fast; }
+                        accessible-role: button;
+                        accessible-label: "Выбрать файл";
+                        accessible-action-default => { Live.pick(); }
+                        centre := FocusScope {
+                            focus-on-click: false;
+                            key-pressed(e) => {
+                                if (e.text == " " || e.text == Key.Return) { Live.pick(); return accept; }
+                                return reject;
+                            }
                         }
-
+                        FocusRing { shown: centre.has-focus; radius: parent.width / 2; }
+                        pick := TouchArea { mouse-cursor: pointer; clicked => { Live.pick(); } }
                         VerticalLayout {
                             alignment: center;
-                            spacing: 4px;
+                            spacing: Theme.u;
                             HorizontalLayout {
                                 alignment: center;
-                                LineIcon {
-                                    symbol: "file";
-                                    icon-size: round(28.0 * Theme.ui-scale) * 1px;
-                                    ink: Live.source != "" ? Theme.accent-text : Theme.text-primary;
-                                }
+                                LineIcon { symbol: Live.source != "" ? "check" : "file"; size: Theme.icon * 1.4; ink: Live.source != "" ? Theme.accent : Theme.text-2; }
                             }
-                            Text {
-                                text: Live.working ? (round(Live.fraction * 100) + "%") : (Live.source != "" ? format-box.current-value : "Файл");
-                                color: Live.source != "" ? Theme.accent-text : Theme.text-secondary;
-                                font-size: Theme.fs-xs;
-                                font-weight: 600;
-                                horizontal-alignment: center;
-                            }
+                            Label { text: Live.source != "" ? "Другой файл" : "Выбрать файл"; horizontal-alignment: center; font-weight: 500; }
                         }
                     }
                 }
-            }
-
-            // Smooth NeoGlass Progress Track
-            Rectangle {
-                height: 6px;
-                border-radius: 3px;
-                background: Theme.input-bg;
-                border-width: 1px;
-                border-color: Theme.border;
-                clip: true;
-
-                Rectangle {
-                    x: 0px;
-                    height: parent.height;
-                    width: parent.width * clamp(Live.fraction, 0.0, 1.0);
-                    border-radius: 3px;
-                    background: @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%);
-                    animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-                format-box := NexusSelect {
-                    width: round(102.0 * Theme.ui-scale) * 1px;
-                    current-index <=> root.format-idx;
-                    model: root.backend-cat == 0
-                        ? ["MP4", "WebM", "GIF"]
-                        : root.backend-cat == 1
-                            ? ["MP3", "WAV", "FLAC"]
-                            : ["PNG", "JPG", "WebP"];
-                }
-                NexusButton {
-                    horizontal-stretch: 1;
-                    text: Live.working ? "Обработка…" : (Live.source != "" ? "Конвертировать" : "Выбрать файл…");
-                    primary: Live.source != "";
-                    enabled: !Live.working;
-                    clicked => {
-                        if (Live.source == "") {
-                            Live.pick();
-                        } else {
-                            Live.start(false, Live.source, root.target, root.quality-idx);
-                        }
-                    }
-                }
-            }
-
-            Text {
-                text: Live.source != ""
-                    ? (Live.destination != "" ? Live.destination : Live.source)
-                    : "Нажмите на центр круга для выбора файла и укажите нужный режим";
-                color: Theme.accent-text;
-                font-size: Theme.fs-xs;
-                horizontal-alignment: center;
-                overflow: elide;
             }
         }
-
-        // RIGHT COLUMN (~30%): Недавние файлы + Info Summary
         VerticalLayout {
-            horizontal-stretch: 30;
-            preferred-width: 0px;
-            min-width: 220px;
+            width: Theme.u * 96;
             spacing: Theme.gap;
-
-            MotionSurface {
-                vertical-stretch: 1;
-                inner-padding: Theme.pad-card;
-                content-spacing: 10px;
-
-                Text { text: "Недавние файлы"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
-
-                VerticalLayout {
-                    vertical-stretch: 1;
-                    spacing: 8px;
-
-                    if Live.conversions.length == 0: VerticalLayout {
-                        spacing: 8px;
-                        RecentFileCard { badge: "PNG"; name: "Скриншоты и графика"; meta: "PNG · JPG · WebP"; time-text: "Готово к обработке"; }
-                        RecentFileCard { badge: "MP4"; name: "Видео и клипы"; meta: "MP4 · WebM · GIF"; time-text: "Оригинал сохраняется"; }
-                        RecentFileCard { badge: "MP3"; name: "Аудиодорожки"; meta: "MP3 · WAV · FLAC"; time-text: "Движок FFmpeg"; }
-                    }
-
-                    if Live.conversions.length > 0: Flickable {
-                        vertical-stretch: 1;
-                        content-width: self.width;
-                        content-height: recent-list.preferred-height;
-                        recent-list := VerticalLayout {
-                            width: parent.width;
-                            spacing: 8px;
-                            for file in Live.conversions: RecentFileCard {
-                                badge: "FILE";
-                                name: file;
-                                meta: "FFmpeg · Готово";
-                                time-text: "Нажмите, чтобы открыть папку";
-                                clickable: true;
-                                clicked => { Live.folder(file); }
-                            }
-                        }
-                    }
-
-                    Rectangle { vertical-stretch: 1; background: transparent; }
-                }
-            }
-
-            MotionSurface {
+            Card {
+                title: "Преобразование в " + root.names[root.format];
                 vertical-stretch: 0;
-                inner-padding: Theme.pad-card;
-                content-spacing: 6px;
-
-                Text { text: "Обработка файлов FFmpeg"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 600; }
-
-                HorizontalLayout {
-                    spacing: 10px;
-                    Rectangle { width: 2.5px; border-radius: 1.5px; background: Theme.cta-end; }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 3px;
-                        Text { text: "• Исходный файл не перезаписывается"; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
-                        Text { text: "• Суффикс результата: -nexus." + format-box.current-value; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
-                        Text { text: Live.job != "" ? ("• " + Live.job) : ("• " + Live.tools-status); color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
+                VerticalLayout {
+                    spacing: Theme.u;
+                    Note { text: "Исходный файл"; }
+                    Label { text: Live.source != "" ? Live.source-name : "Не выбран"; color: Live.source != "" ? Theme.text-1 : Theme.text-3; min-width: 0px; }
+                }
+                VerticalLayout {
+                    spacing: Theme.u;
+                    Note { text: root.lossless ? "Качество: " + root.names[root.format] + " сохраняет без потерь" : "Качество"; }
+                    Segmented {
+                        label: "Качество";
+                        model: ["Высокое", "Среднее", "Меньше файл"];
+                        index <=> root.quality;
+                        enabled: !root.lossless;
                     }
                 }
+                VerticalLayout {
+                    spacing: Theme.u;
+                    Note { text: "Результат сохранится рядом, исходник не изменится"; }
+                    Label { text: Live.source != "" ? Live.destination-name : "—"; min-width: 0px; }
+                    if Live.source != "": Note { text: Live.destination-folder; }
+                }
+                if Live.working && !Live.working-download: JobProgress { name: "Преобразование"; }
+                if !Live.working || Live.working-download: Button {
+                    text: Live.source == "" ? "Выбрать файл" : "Преобразовать";
+                    primary: true;
+                    enabled: !Live.working && Live.has-ffmpeg;
+                    clicked => {
+                        if (Live.source == "") { Live.pick(); } else { Live.start(false, Live.source, root.format, root.quality); }
+                    }
+                }
+                if Live.working && Live.working-download: Note { text: "Идёт загрузка видео, преобразование станет доступно после неё."; }
+                if !Live.has-ffmpeg: Note { text: "Установите ffmpeg: sudo pacman -S ffmpeg"; color: Theme.warn; }
+            }
+            FileList {
+                title: "Готовые файлы";
+                vertical-stretch: 1;
+                files: Live.conversions;
+                empty-title: "Пока ничего нет";
+                empty-note: "Здесь появятся файлы, преобразованные с момента запуска.";
             }
         }
     }

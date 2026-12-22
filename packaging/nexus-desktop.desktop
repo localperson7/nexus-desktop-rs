@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NEXUS Desktop
+Comment=Пульт управления Linux-станцией
+Exec=nexus-desktop-rs
+Icon=nexus-desktop
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=nexus-desktop

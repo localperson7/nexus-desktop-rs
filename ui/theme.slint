@@ -1,106 +1,92 @@
+import { Palette } from "std-widgets.slint";
+
 export global Theme {
-    in-out property <bool> reduced-motion: false;
+    in-out property <bool> reduced-motion;
+    // Set by the window from its size: 0.9 at 960x640, 1.0 at 1280x720, 1.5 at 2560x1440.
+    in-out property <float> scale: 1.0;
 
-    // Live responsive UI scale factor driven by AppWindow size (0.88 @ 960x640, 1.0 @ 1280x720, ~1.24 @ 1920x1080)
-    in-out property <float> ui-scale: 1.0;
-
-    // 4 Exact Concept Themes: 0=Crimson, 1=Violet, 2=Ocean (default), 3=Monochrome
+    // 0 Crimson, 1 Violet, 2 Ocean, 3 Monochrome
     in-out property <int> preset: 2;
-    // 6 Exact Accent Swatches: 0=Blue, 1=Red, 2=Purple, 3=Cyan, 4=Green, 5=White
-    in-out property <int> tint: 0;
-    // 0=Тёмный, 1=Светлый, 2=Системный
-    in-out property <int> theme-mode: 0;
+    // 0 blue, 1 red, 2 purple, 3 cyan, 4 green, 5 neutral
+    in-out property <int> tint;
+    // 0 dark, 1 light, 2 system
+    in-out property <int> mode;
+    in-out property <float> glow: 40;
+    in-out property <float> radius: 12;
+    in-out property <float> opacity: 90;
 
-    // Live Appearance Sliders (Settings -> Внешний вид)
-    in-out property <float> blur-intensity: 0.72;
-    in-out property <float> corner-radius-px: 14.0;
-    in-out property <float> panel-opacity: 0.84;
-    in-out property <string> user-name: "Пользователь";
+    out property <bool> light: mode == 1 || (mode == 2 && Palette.color-scheme == ColorScheme.light);
 
-    out property <bool> light: theme-mode == 1;
+    property <int> p: clamp(preset, 0, 3);
+    property <int> t: clamp(tint, 0, 5);
+    property <float> panel-alpha: clamp(opacity / 100, 0.5, 1.0);
 
-    out property <[color]> dark-bgs: [#100A0D, #0E0B18, #0C1118, #101114];
-    out property <[color]> dark-panels: [#1D1318, #191529, #161D29, #1B1D22];
-    out property <[color]> dark-raised: [#271A21, #231D38, #1E2736, #24272E];
-    out property <[color]> glow-primary-list: [#EF4444, #A855F7, #0EA5E9, #94A3B8];
-    out property <[color]> glow-secondary-list: [#B91C1C, #6366F1, #00E5FF, #64748B];
+    // Neutrals carry the hue of the theme.
+    property <[color]> dark-bg: [#120B0E, #0F0C19, #0B1118, #0F1012];
+    property <[color]> dark-panel: [#1F1419, #1A162A, #151D28, #1A1B1F];
+    property <[color]> dark-raised: [#2C1D24, #262040, #202B3A, #26282D];
+    property <[color]> dark-hover: [#3A2830, #332B54, #2B394C, #33363D];
+    property <[color]> light-bg: [#F6EFF0, #F1EFF8, #ECF1F6, #F0F0F1];
+    property <[color]> light-raised: [#F3E8EA, #EAE6F6, #E3EBF3, #E8E8EA];
+    property <[color]> light-hover: [#EADADD, #DDD6F0, #D3DFEB, #DBDBDE];
+    property <[color]> ambient: [#EF4444, #A855F7, #0EA5E9, #94A3B8];
 
-    // 6 Accent Swatches
-    out property <[color]> accents: [#1E88E5, #EF4444, #A855F7, #22C3C8, #22C55E, #E2E8F0];
-    out property <[color]> cta-starts: [#158BFF, #E11D48, #8B5CF6, #06B6D4, #10B981, #CBD5E1];
-    out property <[color]> cta-ends: [#00E5FF, #FB7185, #C084FC, #38BDF8, #34D399, #F8FAFC];
+    out property <color> bg: light ? light-bg[p] : dark-bg[p];
+    out property <color> panel: light ? #FFFFFF.with-alpha(panel-alpha) : dark-panel[p].with-alpha(panel-alpha);
+    out property <color> popup: light ? #FFFFFF : dark-panel[p];
+    out property <color> raised: light ? light-raised[p] : dark-raised[p];
+    out property <color> hover: light ? light-hover[p] : dark-hover[p];
+    out property <color> field: light ? light-bg[p] : dark-bg[p];
+    out property <color> line: light ? #0F172A1F : #FFFFFF17;
+    out property <color> line-strong: light ? #0F172A52 : #FFFFFF3D;
+    // Outlines of controls, at least 3:1 against panels.
+    out property <color> control-line: light ? #0F172A8C : #FFFFFF66;
+    out property <color> ambient-glow: ambient[p].with-alpha((light ? 0.16 : 0.34) * clamp(glow / 100, 0, 1));
 
-    // Core Colors
-    out property <color> bg: light ? #EEF2F7 : dark-bgs[clamp(preset, 0, 3)];
-    out property <color> sidebar-bg: light
-        ? #FFFFFFDC
-        : dark-panels[clamp(preset, 0, 3)].with-alpha(clamp(panel-opacity + 0.05, 0.58, 0.98));
-    out property <color> surface: light
-        ? #FFFFFFD8
-        : dark-panels[clamp(preset, 0, 3)].with-alpha(clamp(panel-opacity, 0.52, 0.96));
-    out property <color> surface-elevated: light
-        ? #E4EBF3D0
-        : dark-raised[clamp(preset, 0, 3)].with-alpha(clamp(panel-opacity + 0.04, 0.56, 0.96));
-    out property <color> surface-hover: light ? #DCE6F2 : dark-raised[clamp(preset, 0, 3)].brighter(0.22);
-    out property <color> input-bg: light ? #F4F7FB : dark-bgs[clamp(preset, 0, 3)].with-alpha(0.84);
+    out property <color> text-1: light ? #111827 : #F1F4F8;
+    out property <color> text-2: light ? #465264 : #A9B4C3;
+    out property <color> text-3: light ? #5A6679 : #8C98A9;
 
-    out property <color> border: light ? #0F172A1E : #FFFFFF1C;
-    out property <color> border-strong: light ? #0F172A32 : #FFFFFF30;
-    out property <color> border-specular: light ? #FFFFFFAA : #FFFFFF24;
-    out property <color> border-hairline: light ? accent.with-alpha(0.45) : cta-end.with-alpha(0.35);
-    out property <color> border-accent-soft: accent.with-alpha(0.62);
+    // Dark and light variants of each accent keep at least 4.5:1 against panels and `on-accent`.
+    property <[color]> accent-dark: [#4A9EF5, #F4686B, #B983F9, #2CC7CC, #3CC97A, #DDE3EB];
+    property <[color]> accent-light: [#1766B8, #C22F35, #7A36D1, #0B7278, #14733A, #37424F];
+    property <[color]> gpu-dark: [#35D3B4, #F5BE4B, #4DBBF0, #F5BE4B, #58B7F5, #7FA9D6];
+    property <[color]> gpu-light: [#0B7A66, #A65B08, #0B6A9C, #A65B08, #1766B8, #386A9E];
+    property <[color]> ram-dark: [#C594F8, #A99BF7, #F083B6, #B69CF9, #F2B84E, #D0A878];
+    property <[color]> ram-light: [#7D35C4, #6146CC, #B32A6B, #6A45CC, #9C5806, #85602A];
 
-    // Ambient Radial Glows (harmonized with active theme & blur slider)
-    out property <color> glow-primary: glow-primary-list[clamp(preset, 0, 3)].with-alpha(light ? 0.12 : (0.12 + 0.20 * blur-intensity));
-    out property <color> glow-secondary: glow-secondary-list[clamp(preset, 0, 3)].with-alpha(light ? 0.08 : (0.08 + 0.16 * blur-intensity));
+    out property <[color]> accents: light ? accent-light : accent-dark;
+    out property <color> accent: accents[t];
+    out property <color> on-accent: light ? #FFFFFF : #081019;
+    out property <color> accent-soft: accent.with-alpha(light ? 0.12 : 0.16);
+    out property <color> accent-line: accent.with-alpha(0.55);
 
-    // Typography Colors
-    out property <color> text-primary: light ? #0F172A : #F1F5F9;
-    out property <color> text-secondary: light ? #475569 : #9AA6B8;
-    out property <color> text-tertiary: light ? #64748B : #728096;
+    out property <color> cpu: accent;
+    out property <color> gpu: light ? gpu-light[t] : gpu-dark[t];
+    out property <color> ram: light ? ram-light[t] : ram-dark[t];
+    out property <color> disk: text-2;
+    out property <color> track: light ? #0F172A1C : #FFFFFF1A;
 
-    // Brand & Harmonized Accent Tokens
-    out property <color> accent: accents[clamp(tint, 0, 5)];
-    out property <color> cta-start: cta-starts[clamp(tint, 0, 5)];
-    out property <color> cta-end: cta-ends[clamp(tint, 0, 5)];
-    out property <color> on-accent: (tint == 1 || tint == 2) ? #FFFFFF : #06131E;
-    out property <color> accent-text: light ? accent.darker(0.22) : cta-end;
-    out property <color> accent-muted: accent.with-alpha(light ? 0.14 : 0.18);
-    out property <color> accent-glow: accent.with-alpha(light ? 0.10 : 0.24);
-    out property <color> blue: cta-start;
-    out property <color> cyan: cta-end;
-    out property <color> violet: preset == 0 ? #FB7185 : preset == 1 ? #C084FC : preset == 3 ? #94A3B8 : #818CF8;
+    out property <color> ok: light ? #14733A : #3CC97A;
+    out property <color> warn: light ? #9C5806 : #F2B84E;
+    out property <color> danger: light ? #C22F35 : #F4686B;
 
-    // Unified Theme-Aware Chart & Gauge Series Palette
-    out property <color> chart-cpu: cta-start;
-    out property <color> chart-gpu: cta-end;
-    out property <color> chart-ram: violet;
-    out property <color> chart-disk: tint == 5 ? #94A3B8 : accent.brighter(0.12);
-    out property <color> chart-track: light ? #CBD5E199 : #FFFFFF1A;
+    // 4 px grid, scaled with the window.
+    out property <length> u: scale * 4px;
+    out property <length> gap: round(scale * 12) * 1px;
+    out property <length> pad: round(scale * 16) * 1px;
+    out property <length> control: round(scale * 36) * 1px;
+    out property <length> icon: round(scale * 18) * 1px;
 
-    out property <color> success: #22C55E;
-    out property <color> warning: #F59E0B;
-    out property <color> danger: #EF4444;
-    out property <color> slate-led: #64748B;
+    out property <length> fs-s: round(max(12, 12.5 * scale)) * 1px;
+    out property <length> fs-m: round(14 * scale) * 1px;
+    out property <length> fs-l: round(16 * scale) * 1px;
+    out property <length> fs-xl: round(22 * scale) * 1px;
+    out property <length> fs-num: round(32 * scale) * 1px;
 
-    // Responsive Typography Scale (balanced density across 960x640, 1280x720, 1920x1080)
-    out property <length> fs-xs: round(11.5 * ui-scale) * 1px;
-    out property <length> fs-sm: round(13.0 * ui-scale) * 1px;
-    out property <length> fs-md: round(14.5 * ui-scale) * 1px;
-    out property <length> fs-lg: round(17.5 * ui-scale) * 1px;
-    out property <length> fs-xl: round(22.5 * ui-scale) * 1px;
-    out property <length> fs-kpi: round(34.0 * ui-scale) * 1px;
+    out property <length> r: clamp(radius, 0, 20) * 1px;
+    out property <length> r-s: clamp(radius * 0.66, 0, 14) * 1px;
 
-    // Responsive Spacing & Geometry (tight 4px-aligned instrument density)
-    out property <length> pad-card: round(14.0 * ui-scale) * 1px;
-    out property <length> pad-compact: round(10.0 * ui-scale) * 1px;
-    out property <length> gap: round(12.0 * ui-scale) * 1px;
-    out property <length> radius-sm: max(6px, (corner-radius-px - 4.0) * 1px);
-    out property <length> radius-md: clamp(corner-radius-px, 6.0, 22.0) * 1px;
-    out property <length> radius-lg: (clamp(corner-radius-px, 6.0, 22.0) + 4.0) * 1px;
-
-    // Motion durations (strictly 0ms when Reduced Motion is active)
-    out property <duration> anim-fast: reduced-motion ? 0ms : 130ms;
-    out property <duration> anim-normal: reduced-motion ? 0ms : 220ms;
-    out property <duration> anim-slow: reduced-motion ? 0ms : 320ms;
+    out property <duration> fast: reduced-motion ? 0ms : 120ms;
+    out property <duration> normal: reduced-motion ? 0ms : 200ms;
 }

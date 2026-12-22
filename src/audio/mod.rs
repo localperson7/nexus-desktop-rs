@@ -208,19 +208,12 @@ pub(crate) async fn mix(r: &impl Runner, id: i32, name: &str, v: i32) -> Result<
         .await
         .map(drop)
 }
-pub(crate) async fn preset(r: &impl Runner, id: i32) -> Result<()> {
-    let vol = *[55, 45, 35, 12]
-        .get(id as usize)
-        .ok_or("Недоступный режим")?;
-    change(r, false, Change::Volume(vol)).await
-}
-
 /// Computes real stereo RMS levels (normalized 0.0..=1.0 across -60..0 dBFS) and formatted dBFS labels
 /// from interleaved 16-bit signed little-endian stereo PCM bytes. Returns (0.0, 0.0) on silence.
 pub(crate) fn compute_stereo_levels(pcm_s16le: &[u8]) -> (f32, f32, String, String) {
     let frames = pcm_s16le.len() / 4;
     if frames == 0 {
-        return (0.0, 0.0, "−∞ dB".into(), "−∞ dB".into());
+        return (0.0, 0.0, "−∞".into(), "−∞".into());
     }
     let mut sum_l = 0.0f64;
     let mut sum_r = 0.0f64;
@@ -236,11 +229,11 @@ pub(crate) fn compute_stereo_levels(pcm_s16le: &[u8]) -> (f32, f32, String, Stri
     let to_meter = |rms: f64| -> (f32, String) {
         if rms <= 1e-3 {
             // Below -60 dBFS -> genuine silence resting at 0
-            (0.0, "−∞ dB".into())
+            (0.0, "−∞".into())
         } else {
             let db = (20.0 * rms.log10()).clamp(-60.0, 0.0);
             let norm = ((db + 60.0) / 60.0).clamp(0.0, 1.0) as f32;
-            (norm, format!("{db:.0} dB"))
+            (norm, format!("{db:.0}"))
         }
     };
 
@@ -283,19 +276,19 @@ pub(crate) async fn stream_levels(
     {
         Ok(c) => c,
         Err(_) => {
-            on_level(0.0, 0.0, "−∞ dB".into(), "−∞ dB".into(), false);
+            on_level(0.0, 0.0, "−∞".into(), "−∞".into(), false);
             return;
         }
     };
 
     let Some(mut stdout) = child.stdout.take() else {
-        on_level(0.0, 0.0, "−∞ dB".into(), "−∞ dB".into(), false);
+        on_level(0.0, 0.0, "−∞".into(), "−∞".into(), false);
         return;
     };
 
     // 40 ms @ 16000 Hz stereo s16le = 2560 bytes
     let mut buf = [0u8; 2560];
-    on_level(0.0, 0.0, "−∞ dB".into(), "−∞ dB".into(), true);
+    on_level(0.0, 0.0, "−∞".into(), "−∞".into(), true);
 
     loop {
         if *stop.borrow() {
@@ -314,7 +307,7 @@ pub(crate) async fn stream_levels(
                     Ok(Err(_)) => break,
                     Err(_) => {
                         // Stream idle / paused -> honest resting zero
-                        on_level(0.0, 0.0, "−∞ dB".into(), "−∞ dB".into(), true);
+                        on_level(0.0, 0.0, "−∞".into(), "−∞".into(), true);
                     }
                 }
             }
@@ -322,7 +315,7 @@ pub(crate) async fn stream_levels(
     }
 
     let _ = child.kill().await;
-    on_level(0.0, 0.0, "−∞ dB".into(), "−∞ dB".into(), false);
+    on_level(0.0, 0.0, "−∞".into(), "−∞".into(), false);
 }
 
 #[test]
@@ -331,8 +324,8 @@ fn stereo_rms_levels_silence_and_signal() {
     let (l, r, dl, dr) = compute_stereo_levels(&silence);
     assert_eq!(l, 0.0);
     assert_eq!(r, 0.0);
-    assert_eq!(dl, "−∞ dB");
-    assert_eq!(dr, "−∞ dB");
+    assert_eq!(dl, "−∞");
+    assert_eq!(dr, "−∞");
 
     // Left = full scale (+32767 -> ~0 dBFS -> ~1.0), Right = ~10% amplitude (~-20 dBFS -> ~0.67)
     let mut pcm = Vec::with_capacity(2560);
@@ -352,8 +345,6 @@ async fn mock_mixer() {
     let r = crate::actions::tests::Mock(std::sync::Mutex::new(vec![
         ("pactl -f json list sink-inputs", raw),
         ("pactl set-sink-input-mute 45 toggle", ""),
-        ("wpctl set-volume @DEFAULT_AUDIO_SINK@ 12%", ""),
     ]));
     mix(&r, 45, "VLC", -1).await.unwrap();
-    preset(&r, 3).await.unwrap();
 }

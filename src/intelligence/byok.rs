@@ -4,6 +4,8 @@ use reqwest::{Client, Url};
 use serde_json::{Value, json};
 use std::time::Duration;
 
+const MAX_REPLY: usize = 4 * 1024 * 1024;
+
 pub fn endpoint(raw: &str) -> Result<Url, String> {
     let mut url = Url::parse(raw.trim()).map_err(|_| "Проверьте адрес сервера")?;
     if url.scheme() != "https"
@@ -63,10 +65,16 @@ async fn complete_with(
     if !response.status().is_success() {
         return Err(format!("Ошибка API · HTTP {}", response.status().as_u16()));
     }
-    let v = response
-        .json::<Value>()
-        .await
-        .map_err(|_| "Некорректный ответ API")?;
+    let mut response = response;
+    let mut body = Vec::new();
+    while let Some(part) = response.chunk().await.map_err(|_| "Ответ API оборвался")?
+    {
+        body.extend_from_slice(&part);
+        if body.len() > MAX_REPLY {
+            return Err("Ответ API слишком большой".into());
+        }
+    }
+    let v: Value = serde_json::from_slice(&body).map_err(|_| "Некорректный ответ API")?;
     v["choices"][0]["message"]["content"]
         .as_str()
         .filter(|s| !s.trim().is_empty())

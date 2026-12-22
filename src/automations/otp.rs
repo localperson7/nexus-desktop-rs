@@ -1,7 +1,7 @@
 use regex::Regex;
 use std::process::Stdio;
 use std::sync::OnceLock;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::watch;
 
@@ -14,18 +14,25 @@ pub fn extract_otp(text: &str) -> Option<String> {
     static SPLIT_CODE: OnceLock<Regex> = OnceLock::new();
     static LABELED: OnceLock<Regex> = OnceLock::new();
     static PLAIN: OnceLock<Regex> = OnceLock::new();
+    static NOT_LOGIN: OnceLock<Regex> = OnceLock::new();
 
-    let lower = text.to_lowercase();
-    let has_keyword = KEYWORDS
+    // The sender's name proves nothing: any number in a Telegram chat would become a "code"
+    // and overwrite the clipboard. The text itself has to talk about signing in.
+    let mentions_code = KEYWORDS
         .get_or_init(|| {
             Regex::new(
-                r"(?i)(код|подтвержд|парол[ья]|вход[ае]?|авторизац|одноразов|провероч|вериф|otp|2fa|two[- ]factor|verification|verify|passcode|security code|login code|auth code|sign[- ]in|confirmation|pin\b|g-\d{6}|telegram|discord|steam|google|github)",
+                r"(?i)(\bкод(а|ом|у)?\b|подтвержд|\bпарол|одноразов|\botp\b|\b2fa\b|two[- ]factor|verification|verify|passcode|\bcode\b|\bpin\b|\bg-\d{6}\b)",
             )
             .expect("valid keyword regex")
         })
-        .is_match(&lower);
-
-    if !has_keyword {
+        .is_match(text);
+    let other_code = NOT_LOGIN
+        .get_or_init(|| {
+            Regex::new(r"(?i)(код\s+(товара|заказа|города|домофона|региона)|(zip|area|promo|error|postal)\s+code)")
+                .expect("valid exclusion regex")
+        })
+        .is_match(text);
+    if !mentions_code || other_code {
         return None;
     }
 
@@ -41,7 +48,7 @@ pub fn extract_otp(text: &str) -> Option<String> {
     if let Some(cap) = LABELED
         .get_or_init(|| {
             Regex::new(
-                r"(?i)(?:код(?:\s+подтверждения|\s+входа|\s+доступа)?|verification\s+code|security\s+code|login\s+code|auth\s+code|passcode|otp|pin|code)\s*[:#—–\-]?\s*(\d{3}[\s\-]\d{3}|\d{4,8})\b",
+                r"(?i)(?:код(?:\s+подтверждения|\s+входа|\s+доступа)?|verification\s+code|security\s+code|login\s+code|auth\s+code|passcode|otp|pin|code)\s*[:#—–\-]?\s*(\d{3}[\s\-]\d{3}|\d{4}[\s\-]\d{4}|\d{4,8})\b",
             )
             .expect("valid labeled regex")
         })
@@ -97,19 +104,49 @@ fn is_plausible_otp(digits: &str, full_text: &str) -> bool {
         && !full_text.to_lowercase().contains(&format!("код {digits}"))
         && !full_text.to_lowercase().contains(&format!("code {digits}"))
         && !full_text.to_lowercase().contains(&format!("код: {digits}"))
-        && !full_text.to_lowercase().contains(&format!("code: {digits}"))
+        && !full_text
+            .to_lowercase()
+            .contains(&format!("code: {digits}"))
     {
         return false;
     }
     true
 }
 
-/// Parses a `dbus-monitor` quoted string line (`   string "..."`).
-pub(crate) fn parse_dbus_string_arg(line: &str) -> Option<String> {
-    let trimmed = line.trim();
-    let rest = trimmed.strip_prefix("string \"")?;
-    let body = rest.strip_suffix('"')?;
-    Some(body.replace("\\\"", "\"").replace("\\n", "\n"))
+/// Collects string arguments from `dbus-monitor` output. A value with line breaks spans
+/// several lines and ends with a quote on the last one.
+#[derive(Default)]
+struct DbusStrings {
+    done: Vec<String>,
+    open: Option<String>,
+}
+
+impl DbusStrings {
+    /// Returns app name, summary and body once the first four strings of a Notify call arrived:
+    /// app name, icon, summary, body.
+    fn feed(&mut self, line: &str) -> Option<(String, String)> {
+        if line.starts_with("method call ") {
+            *self = Self::default();
+            return None;
+        }
+        let text = match self.open.take() {
+            Some(open) => format!("{open}\n{line}"),
+            None => line.trim_start().strip_prefix("string \"")?.to_string(),
+        };
+        let Some(value) = text.strip_suffix('"') else {
+            if text.len() < 16 * 1024 {
+                self.open = Some(text);
+            }
+            return None;
+        };
+        self.done.push(value.to_string());
+        (self.done.len() == 4).then(|| {
+            (
+                self.done[0].clone(),
+                format!("{}\n{}", self.done[2], self.done[3]),
+            )
+        })
+    }
 }
 
 /// Watches desktop notifications on the session D-Bus (`org.freedesktop.Notifications.Notify`)
@@ -155,7 +192,7 @@ pub async fn watch_dbus_notifications(
             break;
         };
         let mut lines = BufReader::new(stdout).lines();
-        let mut strings: Vec<String> = Vec::with_capacity(6);
+        let mut strings = DbusStrings::default();
 
         loop {
             tokio::select! {
@@ -168,133 +205,28 @@ pub async fn watch_dbus_notifications(
                 line = lines.next_line() => {
                     match line {
                         Ok(Some(l)) => {
-                            if l.starts_with("method call ") {
-                                strings.clear();
+                            let Some((app, text)) = strings.feed(&l) else { continue };
+                            let Some(code) = extract_otp(&text) else { continue };
+                            if code == last_code && last_at.elapsed().as_secs() < 15 {
                                 continue;
                             }
-                            if let Some(s) = parse_dbus_string_arg(&l) {
-                                strings.push(s);
-                                // Notify(app_name[0], app_icon[1], summary[2], body[3])
-                                if strings.len() == 4 {
-                                    let app = strings[0].clone();
-                                    let combined = format!("{} {} {}", strings[0], strings[2], strings[3]);
-                                    if let Some(code) = extract_otp(&combined)
-                                        && (code != last_code || last_at.elapsed().as_secs() >= 15)
-                                    {
-                                        last_code = code.clone();
-                                        last_at = std::time::Instant::now();
-                                        let _ = super::copy_text(&code, false).await;
-                                        let source = if app.is_empty() {
-                                            "Уведомление".to_string()
-                                        } else {
-                                            format!("Уведомление · {app}")
-                                        };
-                                        on_code(code, source);
-                                    }
-                                }
-                            }
+                            last_code = code.clone();
+                            last_at = std::time::Instant::now();
+                            on_code(code, if app.is_empty() { "Уведомление".into() } else { app });
                         }
-                        Ok(None) | Err(_) => break,
+                        Ok(None) | Err(_) => {
+                            // The helper quit by itself: do not restart it in a tight loop.
+                            tokio::select! {
+                                _ = enabled_rx.changed() => {}
+                                _ = tokio::time::sleep(std::time::Duration::from_secs(10)) => {}
+                            }
+                            break;
+                        }
                     }
                 }
             }
         }
     }
-}
-
-/// Performs a single read-only TLS IMAP check against Gmail (`imaps://imap.gmail.com:993/INBOX`)
-/// using `curl -K -` (credentials passed via stdin only, never on argv or logs).
-/// Uses `BODY.PEEK` so unread messages stay unread in Gmail.
-pub async fn check_gmail_imap_once(
-    email: &str,
-    app_password: &str,
-) -> Result<Option<(String, String)>, String> {
-    let email = email.trim();
-    let pass = app_password.replace(' ', "");
-    if email.is_empty() || pass.is_empty() {
-        return Err("Укажите Gmail и пароль приложения".into());
-    }
-    if email.contains('\n') || email.contains('"') || pass.contains('\n') || pass.contains('"') {
-        return Err("Некорректные символы в учётных данных".into());
-    }
-
-    let search_out = run_curl_imap(
-        email,
-        &pass,
-        "imaps://imap.gmail.com:993/INBOX",
-        Some("UID SEARCH UNSEEN"),
-    )
-    .await?;
-
-    // Example output: "* SEARCH 1042 1043"
-    let newest_uid = search_out
-        .lines()
-        .find_map(|l| l.strip_prefix("* SEARCH "))
-        .and_then(|rest| rest.split_whitespace().last())
-        .filter(|u| u.chars().all(|c| c.is_ascii_digit()))
-        .map(str::to_string);
-
-    let Some(uid) = newest_uid else {
-        return Ok(None);
-    };
-
-    let fetch_cmd =
-        format!("UID FETCH {uid} (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)] BODY.PEEK[TEXT]<0.2048>)");
-    let raw_msg = run_curl_imap(
-        email,
-        &pass,
-        "imaps://imap.gmail.com:993/INBOX",
-        Some(&fetch_cmd),
-    )
-    .await?;
-
-    Ok(extract_otp(&raw_msg).map(|code| (uid, code)))
-}
-
-async fn run_curl_imap(
-    email: &str,
-    pass: &str,
-    url: &str,
-    custom_request: Option<&str>,
-) -> Result<String, String> {
-    let mut cmd = Command::new("curl");
-    cmd.args([
-        "--silent",
-        "--show-error",
-        "--ssl-reqd",
-        "--max-time",
-        "10",
-        "-K",
-        "-",
-        url,
-    ]);
-    if let Some(req) = custom_request {
-        cmd.args(["-X", req]);
-    }
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|_| "Установите curl для проверки Gmail IMAP".to_string())?;
-
-    if let Some(mut stdin) = child.stdin.take() {
-        let cfg = format!("user = \"{email}:{pass}\"\n");
-        stdin
-            .write_all(cfg.as_bytes())
-            .await
-            .map_err(|_| "Ошибка передачи данных IMAP".to_string())?;
-    }
-
-    let output = child
-        .wait_with_output()
-        .await
-        .map_err(|_| "Ошибка выполнения curl IMAP".to_string())?;
-    if !output.status.success() {
-        return Err("Ошибка подключения к Gmail IMAP (проверьте App Password)".into());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 #[cfg(test)]
@@ -325,13 +257,20 @@ mod tests {
         );
         assert_eq!(
             extract_otp("GitHub 2FA passcode: 1284 9501"),
-            Some("1284".into())
+            Some("12849501".into())
         );
     }
 
     #[test]
     fn ignores_non_otp_messages_and_years() {
         assert_eq!(extract_otp("Встреча в 14:30 в офисе"), None);
+        assert_eq!(
+            extract_otp("Telegram Desktop Аня Заказ 45123 уже едет"),
+            None
+        );
+        assert_eq!(extract_otp("Steam Сейчас в игре 84211 человек"), None);
+        assert_eq!(extract_otp("Ваш промокод 5544 действует до пятницы"), None);
+        assert_eq!(extract_otp("Код товара 889123 снова в наличии"), None);
         assert_eq!(extract_otp("Списание 2500 ₽ в магазине"), None);
         assert_eq!(extract_otp("Добро пожаловать в 2026 год!"), None);
         assert_eq!(
@@ -341,15 +280,24 @@ mod tests {
     }
 
     #[test]
-    fn parses_dbus_monitor_string_line() {
-        assert_eq!(
-            parse_dbus_string_arg("   string \"Telegram Desktop\""),
-            Some("Telegram Desktop".into())
-        );
-        assert_eq!(
-            parse_dbus_string_arg("   string \"Код: \\\"554433\\\"\""),
-            Some("Код: \"554433\"".into())
-        );
-        assert_eq!(parse_dbus_string_arg("   uint32 42"), None);
+    fn collects_multiline_notifications() {
+        let mut d = DbusStrings::default();
+        let mut got = None;
+        for line in [
+            "method call time=1 sender=:1.5 -> destination=:1.9 member=Notify",
+            "   string \"Telegram Desktop\"",
+            "   uint32 0",
+            "   string \"\"",
+            "   string \"Telegram\"",
+            "   string \"Код для входа:",
+            "",
+            "55443\"",
+            "   array [",
+        ] {
+            got = got.or(d.feed(line));
+        }
+        let (app, text) = got.unwrap();
+        assert_eq!(app, "Telegram Desktop");
+        assert_eq!(extract_otp(&text).as_deref(), Some("55443"));
     }
 }

@@ -11,10 +11,10 @@ use memory::MemorySnapshot;
 use plot::{HistoryRing, HistorySample};
 use processes::ProcessEntry;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::time::Duration;
 use storage::StorageEntry;
-use sysinfo::{Components, Disks, ProcessesToUpdate, System};
+use sysinfo::{Components, Disks, ProcessRefreshKind, ProcessesToUpdate, System};
 use tokio::sync::Notify;
 
 #[derive(Debug, Clone)]
@@ -25,7 +25,6 @@ pub struct TelemetrySnapshot {
     pub storage: Vec<StorageEntry>,
     pub processes: Vec<ProcessEntry>,
     pub history: HistoryRing,
-    pub active: bool,
 }
 
 impl TelemetrySnapshot {
@@ -43,7 +42,7 @@ pub fn format_opt_percent(value: Option<f32>) -> String {
 
 pub fn format_opt_temp(value: Option<f32>) -> String {
     match value {
-        Some(v) if v.is_finite() => format!("{v:.1} °C"),
+        Some(v) if v.is_finite() => format!("{v:.0} °C"),
         _ => "—".to_string(),
     }
 }
@@ -56,13 +55,23 @@ pub fn format_opt_watts(draw: Option<f32>, limit: Option<f32>) -> String {
     }
 }
 
+/// One decimal with a Russian comma; whole numbers from 100 up.
+pub fn format_number(value: f64) -> String {
+    if value >= 99.95 {
+        format!("{value:.0}")
+    } else {
+        format!("{value:.1}").replace('.', ",")
+    }
+}
+
 pub fn format_gib(bytes: u64) -> String {
-    format!("{:.1} ГБ", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+    let gib = bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+    format!("{} ГБ", format_number(gib))
 }
 
 pub fn format_opt_mib(value: Option<f64>) -> String {
     match value {
-        Some(v) if v.is_finite() => format!("{v:.1} MiB"),
+        Some(v) if v.is_finite() => format!("{v:.0} МБ"),
         _ => "—".to_string(),
     }
 }
@@ -92,56 +101,17 @@ pub fn uptime_label() -> String {
     let total = secs_f.max(0.0) as u64;
     let h = total / 3600;
     let m = (total % 3600) / 60;
-    let s = total % 60;
-    format!("{h:02}:{m:02}:{s:02}")
+    if h >= 24 {
+        format!("{} д {} ч", h / 24, h % 24)
+    } else {
+        format!("{h} ч {m:02} мин")
+    }
 }
 
 pub fn local_datetime_label() -> String {
-    use std::sync::OnceLock;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    static TZ_OFFSET_SECS: OnceLock<i64> = OnceLock::new();
-    let offset = *TZ_OFFSET_SECS.get_or_init(|| {
-        std::process::Command::new("date")
-            .arg("+%z")
-            .output()
-            .ok()
-            .and_then(|o| String::from_utf8(o.stdout).ok())
-            .and_then(|s| {
-                let s = s.trim();
-                if s.len() < 5 {
-                    return None;
-                }
-                let sign = if s.starts_with('-') { -1 } else { 1 };
-                let hh = s[1..3].parse::<i64>().ok()?;
-                let mm = s[3..5].parse::<i64>().ok()?;
-                Some(sign * (hh * 3600 + mm * 60))
-            })
-            .unwrap_or(0)
-    });
-
-    let unix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
-        + offset;
-    let days = unix.div_euclid(86_400);
-    let secs_of_day = unix.rem_euclid(86_400);
-    let hour = secs_of_day / 3600;
-    let min = (secs_of_day % 3600) / 60;
-    let wd_idx = (days + 3).rem_euclid(7) as usize;
-    let weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = if m <= 2 { y + 1 } else { y };
-    let months = [
+    use chrono::{Datelike, Timelike};
+    const DAYS: [&str; 7] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+    const MONTHS: [&str; 12] = [
         "января",
         "февраля",
         "марта",
@@ -155,16 +125,45 @@ pub fn local_datetime_label() -> String {
         "ноября",
         "декабря",
     ];
-    let month_name = months.get((m - 1) as usize).copied().unwrap_or("");
+    let now = chrono::Local::now();
     format!(
-        "{}, {} {} {} • {:02}:{:02}",
-        weekdays[wd_idx], d, month_name, year, hour, min
+        "{}, {} {}, {:02}:{:02}",
+        DAYS[now.weekday().num_days_from_monday() as usize],
+        now.day(),
+        MONTHS[now.month0() as usize],
+        now.hour(),
+        now.minute()
     )
+}
+
+pub fn local_hour() -> u32 {
+    chrono::Timelike::hour(&chrono::Local::now())
+}
+
+pub fn format_size(bytes: u64) -> String {
+    let mib = bytes as f64 / (1024.0 * 1024.0);
+    if mib >= 1024.0 {
+        format_gib(bytes)
+    } else if mib >= 1.0 {
+        format!("{} МБ", format_number(mib))
+    } else {
+        format!("{} КБ", bytes.div_ceil(1024))
+    }
+}
+
+/// How much to read on each tick. Reading every process costs far more than the rest together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Detail {
+    /// The window is not on screen: only what the history needs.
+    History,
+    Sensors,
+    Processes,
 }
 
 pub struct TelemetryControls {
     pub active: AtomicBool,
     pub interval_ms: AtomicU64,
+    pub detail: AtomicU8,
     pub force_refresh: Notify,
 }
 
@@ -173,8 +172,17 @@ impl TelemetryControls {
         Arc::new(Self {
             active: AtomicBool::new(true),
             interval_ms: AtomicU64::new(interval_ms.clamp(500, 5000)),
+            detail: AtomicU8::new(Detail::Sensors as u8),
             force_refresh: Notify::new(),
         })
+    }
+
+    fn detail(&self) -> Detail {
+        match self.detail.load(Ordering::Relaxed) {
+            0 => Detail::History,
+            1 => Detail::Sensors,
+            _ => Detail::Processes,
+        }
     }
 }
 
@@ -186,6 +194,7 @@ pub struct TelemetryCollector {
     history: HistoryRing,
     baseline_ready: bool,
     tick_count: u64,
+    processes_ready: bool,
 }
 
 impl TelemetryCollector {
@@ -193,9 +202,8 @@ impl TelemetryCollector {
         let mut system = System::new().expect("sysinfo System supported on Linux");
         system.refresh_cpu_all();
         system.refresh_memory();
-        system.refresh_processes(ProcessesToUpdate::All, true);
-        let components = Components::new_with_refreshed_list()
-            .expect("sysinfo Components supported on Linux");
+        let components =
+            Components::new_with_refreshed_list().expect("sysinfo Components supported on Linux");
         let disks = Disks::new_with_refreshed_list().expect("sysinfo Disks supported on Linux");
         let gpu_probe = GpuProbe::init();
 
@@ -207,24 +215,44 @@ impl TelemetryCollector {
             history: HistoryRing::new(60),
             baseline_ready: false,
             tick_count: 0,
+            processes_ready: false,
         }
     }
 
-    pub fn sample(&mut self, active: bool) -> TelemetrySnapshot {
+    pub fn sample(&mut self, detail: Detail) -> TelemetrySnapshot {
         self.system.refresh_cpu_all();
         self.system.refresh_memory();
-        self.system.refresh_processes(ProcessesToUpdate::All, true);
-        self.components.refresh(true);
-        if self.tick_count.is_multiple_of(5) {
-            self.disks.refresh(true);
+        if detail >= Detail::Sensors {
+            self.components.refresh(true);
+            if self.tick_count.is_multiple_of(10) {
+                self.disks.refresh(true);
+            }
+            self.tick_count = self.tick_count.wrapping_add(1);
         }
-        self.tick_count = self.tick_count.wrapping_add(1);
+        // CPU shares are differences between two readings, so the first one after a break is
+        // not shown.
+        let processes_ready = self.processes_ready && detail == Detail::Processes;
+        if detail == Detail::Processes {
+            self.system.refresh_processes_specifics(
+                ProcessesToUpdate::All,
+                true,
+                ProcessRefreshKind::nothing()
+                    .with_cpu()
+                    .with_memory()
+                    .without_tasks(),
+            );
+        }
+        self.processes_ready = detail == Detail::Processes;
 
         let cpu = CpuSnapshot::collect(&self.system, &self.components, self.baseline_ready);
         let memory = MemorySnapshot::collect(&self.system);
         let gpu = self.gpu_probe.collect();
         let storage = storage::collect_storage(&self.disks);
-        let processes = processes::collect_top_processes(&self.system, 14, self.baseline_ready);
+        let processes = if detail == Detail::Processes {
+            processes::collect_top_processes(&self.system, 14, processes_ready)
+        } else {
+            Vec::new()
+        };
 
         if self.baseline_ready {
             self.history.push(HistorySample {
@@ -242,7 +270,6 @@ impl TelemetryCollector {
             storage,
             processes,
             history: self.history.clone(),
-            active,
         }
     }
 }
@@ -271,39 +298,39 @@ pub fn spawn_telemetry_loop<F>(
         // Warm-up delay so first CPU delta is genuine rather than 0%
         tokio::time::sleep(Duration::from_millis(240)).await;
 
+        let mut interval = controls.interval_ms.load(Ordering::Relaxed);
         loop {
-            let active = controls.active.load(Ordering::Relaxed);
-            if active {
-                let (c, snap) = tokio::task::spawn_blocking(move || {
-                    let s = collector.sample(true);
-                    (collector, s)
-                })
-                .await
-                .expect("telemetry blocking task");
-                collector = c;
-                callback(snap);
-            } else {
-                // Even when paused, still keep NEXUS own RSS fresh via /proc/self/statm
-                let (c, snap) = tokio::task::spawn_blocking(move || {
-                    let mut s = collector.sample(false);
-                    s.active = false;
-                    (collector, s)
-                })
-                .await
-                .expect("telemetry rss task");
-                collector = c;
+            if !controls.active.load(Ordering::Relaxed) {
+                controls.force_refresh.notified().await;
+                // The time axis has no room for a gap of unknown length.
+                collector.history = HistoryRing::new(60);
+                continue;
+            }
+            let next = controls
+                .interval_ms
+                .load(Ordering::Relaxed)
+                .clamp(500, 5000);
+            if next != interval {
+                interval = next;
+                collector.history = HistoryRing::new(60);
+            }
+            let detail = controls.detail();
+            let (c, snap) = tokio::task::spawn_blocking(move || {
+                let s = collector.sample(detail);
+                (collector, s)
+            })
+            .await
+            .expect("telemetry blocking task");
+            collector = c;
+            if detail > Detail::History {
                 callback(snap);
             }
-
-            let wait_ms = if active {
-                controls.interval_ms.load(Ordering::Relaxed).clamp(500, 5000)
-            } else {
-                4000
-            };
-
             tokio::select! {
-                _ = tokio::time::sleep(Duration::from_millis(wait_ms)) => {}
-                _ = controls.force_refresh.notified() => {}
+                _ = tokio::time::sleep(Duration::from_millis(interval)) => {}
+                _ = controls.force_refresh.notified() => {
+                    // Too short a gap makes CPU shares meaningless.
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
             }
         }
     });
@@ -314,30 +341,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn numbers_use_a_comma() {
+        assert_eq!(format_gib(0), "0,0 ГБ");
+        assert_eq!(format_size(1536 * 1024), "1,5 МБ");
+        assert_eq!(format_size(450 * 1024 * 1024 * 1024), "450 ГБ");
+        assert_eq!(format_size(10), "1 КБ");
+    }
+
+    #[test]
     fn formatting_never_fakes_none_as_zero() {
         assert_eq!(format_opt_percent(None), "—");
         assert_eq!(format_opt_percent(Some(f32::NAN)), "—");
         assert_eq!(format_opt_percent(Some(42.4)), "42%");
         assert_eq!(format_opt_temp(None), "—");
-        assert_eq!(format_opt_temp(Some(54.25)), "54.2 °C");
+        assert_eq!(format_opt_temp(Some(54.25)), "54 °C");
         assert_eq!(format_opt_watts(None, None), "—");
         assert_eq!(format_opt_watts(Some(68.0), Some(300.0)), "68 / 300 Вт");
         assert_eq!(format_opt_mib(None), "—");
-        assert_eq!(format_opt_mib(Some(48.35)), "48.4 MiB");
+        assert_eq!(format_opt_mib(Some(48.35)), "48 МБ");
     }
 
     #[test]
     fn collector_produces_valid_linux_snapshot() {
         let mut collector = TelemetryCollector::new();
-        let first = collector.sample(true);
+        let first = collector.sample(Detail::Processes);
         // Before baseline settles, CPU usage must be None (never faked as 0%)
         assert!(first.cpu.total_usage_percent.is_none());
         assert!(first.memory.total_bytes > 0);
         assert!(first.memory.self_rss_mib.is_some());
 
         std::thread::sleep(Duration::from_millis(120));
-        let second = collector.sample(true);
+        let second = collector.sample(Detail::Processes);
         assert!(second.cpu.total_usage_percent.is_some());
         assert_eq!(second.history.samples().len(), 1);
+        assert!(second.processes.iter().any(|p| p.cpu_percent.is_some()));
+        // Hidden window: history continues, the process list is not read.
+        let hidden = collector.sample(Detail::History);
+        assert!(hidden.processes.is_empty());
+        assert_eq!(hidden.history.samples().len(), 2);
+        let back = collector.sample(Detail::Processes);
+        assert!(back.processes.iter().all(|p| p.cpu_percent.is_none()));
     }
 }
