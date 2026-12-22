@@ -20,6 +20,7 @@ pub(super) fn apply(app: &AppWindow, cfg: &AppConfig) {
     theme.set_reduced_motion(cfg.motion_reduced());
     l.set_user_name(o.user_name.clone().into());
     l.set_startup(o.start.clamp(0, 8));
+    l.set_keep_in_tray(o.tray);
     l.set_refresh_ms(cfg.refresh_interval_ms as i32);
     l.set_attach(o.context);
     l.set_include_processes(o.processes);
@@ -176,6 +177,7 @@ fn read_options(app: &AppWindow, c: &mut AppConfig) {
     o.opacity = theme.get_opacity().round() as i32;
     o.user_name = l.get_user_name().trim().chars().take(40).collect();
     o.start = l.get_startup();
+    o.tray = l.get_keep_in_tray();
     o.context = l.get_attach();
     o.processes = l.get_include_processes();
 }

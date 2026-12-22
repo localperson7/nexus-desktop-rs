@@ -188,6 +188,10 @@ export global Live {
     // Settings
     in-out property <string> user-name;
     in-out property <int> startup;
+    in-out property <bool> keep-in-tray: true;
+    callback tray-changed();
+    callback to-tray();
+    callback explain-tray();
     in-out property <int> refresh-ms: 1000;
     in-out property <string> config-path;
     in-out property <string> version;

@@ -55,6 +55,21 @@ component NavItem inherits Rectangle {
     }
 }
 
+// Shown while NEXUS runs. Has its own copy of the globals, so it only reports clicks.
+export component Tray inherits SystemTrayIcon {
+    callback open();
+    callback quit();
+    icon: @image-url("../packaging/nexus-desktop.svg");
+    title: "NEXUS Desktop";
+    tooltip: "NEXUS Desktop";
+    clicked => { root.open(); }
+    Menu {
+        MenuItem { title: "Открыть NEXUS"; activated => { root.open(); } }
+        MenuSeparator { }
+        MenuItem { title: "Выйти"; activated => { root.quit(); } }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "NEXUS Desktop";
     background: Theme.bg;

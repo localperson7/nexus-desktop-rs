@@ -107,7 +107,7 @@ pub fn match_window_rule(class: &str, rules: &str) -> Option<u8> {
 }
 
 /// Desktop notification for CLI modes started from a hotkey.
-pub async fn notify(text: &str) {
+pub async fn notify(text: impl AsRef<str>) {
     let _ = Linux
         .run(
             "notify-send",
@@ -116,7 +116,7 @@ pub async fn notify(text: &str) {
                 "--expire-time=3500",
                 "--hint=string:x-canonical-private-synchronous:nexus",
                 "NEXUS",
-                text,
+                text.as_ref(),
             ],
         )
         .await;

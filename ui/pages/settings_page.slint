@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { Live, Telemetry, Tool } from "../live.slint";
 import { LineIcon } from "../components/line_icon.slint";
 import { NexusLogo } from "../components/nexus_logo.slint";
-import { Button, Card, Divider, Field, FocusRing, Label, Note, Page, Row, Segmented, Select, Slider, Switch } from "../components/kit.slint";
+import { Button, Card, Divider, Field, FocusRing, Label, Note, Page, Row, Segmented, Select, Slider, Switch, SwitchRow } from "../components/kit.slint";
 
 component Swatch inherits Rectangle {
     in property <string> name;
@@ -183,6 +183,12 @@ export component SettingsPage inherits Page {
                         index: Live.refresh-ms <= 500 ? 0 : Live.refresh-ms <= 1000 ? 1 : Live.refresh-ms <= 2000 ? 2 : 3;
                         selected(i) => { Live.set-refresh(i == 0 ? 500 : i == 1 ? 1000 : i == 2 ? 2000 : 5000); }
                     }
+                }
+                SwitchRow {
+                    title: "Оставаться в трее";
+                    note: "После закрытия окна сочетания клавиш продолжат работать";
+                    checked <=> Live.keep-in-tray;
+                    toggled => { Live.save(); Live.tray-changed(); }
                 }
             }
             Card {

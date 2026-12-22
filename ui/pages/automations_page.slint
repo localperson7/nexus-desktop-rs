@@ -31,7 +31,7 @@ export component AutomationsPage inherits Page {
                 Hotkey { id: 2; icon: "crop"; title: "Текст с экрана"; note: "Super+Shift+O · из выделенной области"; keys: "Super+Shift+O"; on <=> Live.hotkey-ocr; }
                 Hotkey { id: 3; icon: "drop"; title: "Цвет с экрана"; note: "Super+Alt+P · код #HEX"; keys: "Super+Alt+P"; on <=> Live.hotkey-picker; }
                 Divider { }
-                Note { text: "Работают во всех окнах, пока открыт NEXUS. Чтобы работали всегда, нажмите значок копирования и вставьте строку в конфигурацию Hyprland."; }
+                Note { text: "Работают во всех окнах, пока NEXUS запущен, в том числе в трее. Значок копирования даёт строку для файла настроек Hyprland (не для терминала): с ней сочетание работает и без NEXUS."; }
             }
             Card {
                 title: "Окна и экран";
@@ -43,7 +43,7 @@ export component AutomationsPage inherits Page {
                     Button { text: "Сохранить"; enabled: rules.text != Live.rules; clicked => { Live.rules = rules.text; Live.automate(); } }
                 }
                 Note { text: "Класс окна и номер раскладки: 0 — первая, 1 — вторая."; }
-                SwitchRow { icon: "sun"; title: "Не гасить экран"; note: "Пока открыт NEXUS"; checked <=> Live.caffeine; toggled => { Live.automate(); } }
+                SwitchRow { icon: "sun"; title: "Не гасить экран"; note: "Пока запущен NEXUS"; checked <=> Live.caffeine; toggled => { Live.automate(); } }
                 SwitchRow { icon: "alert"; title: "Предупреждать о нагрузке видеокарты"; note: "Когда загрузка 95% и выше"; checked <=> Live.gpu; toggled => { Live.automate(); } }
             }
         }

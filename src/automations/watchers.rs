@@ -224,7 +224,7 @@ pub async fn watch_caffeine(
             caelestia = caelestia_inhibitor("isEnabled").await.as_deref() == Ok("false")
                 && caelestia_inhibitor("enable").await.is_ok();
             on_status(if lock.is_some() || caelestia {
-                Ok("Экран не погаснет, пока открыт NEXUS".into())
+                Ok("Экран не погаснет, пока запущен NEXUS".into())
             } else {
                 Err("Не удалось запретить гашение экрана".into())
             });

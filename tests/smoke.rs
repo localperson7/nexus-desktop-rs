@@ -16,7 +16,7 @@ fn starts_and_quits() {
     })))
     .unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    nexus_desktop_rs::ui::run_app(runtime.handle().clone()).unwrap();
+    nexus_desktop_rs::ui::run_app(runtime.handle().clone(), Default::default()).unwrap();
     assert!(
         !dir.path().join("nexus-rs").exists(),
         "запуск не должен сам создавать настройки"

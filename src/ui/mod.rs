@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::runtime::Handle;
 use tokio::sync::{Notify, watch};
 
 slint::include_modules!();
@@ -19,6 +20,7 @@ mod chat;
 mod live;
 mod preferences;
 mod tools;
+mod tray;
 
 /// What the user is looking at. Background work stops when nobody can see its result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,7 +207,20 @@ fn leave() -> ! {
     unsafe { libc::_exit(0) }
 }
 
-pub fn run_app(runtime: tokio::runtime::Handle) -> Result<(), slint::PlatformError> {
+/// How the process was started.
+#[derive(Default)]
+pub struct Launch {
+    /// Start in the tray without opening the window.
+    pub hidden: bool,
+    /// Lock file of the only window. Gets the process number once `SIGUSR1` is understood:
+    /// a second copy sends it to have this window shown.
+    pub lock: Option<std::fs::File>,
+}
+
+pub fn run_app(
+    runtime: tokio::runtime::Handle,
+    Launch { hidden, lock }: Launch,
+) -> Result<(), slint::PlatformError> {
     let path = AppConfig::default_path();
     let damaged = path.as_deref().is_some_and(AppConfig::damaged);
     let config = Arc::new(Mutex::new(AppConfig::load()));
@@ -233,6 +248,7 @@ pub fn run_app(runtime: tokio::runtime::Handle) -> Result<(), slint::PlatformErr
     });
     let view = Rc::new(view);
 
+    let controls_for_tray = controls.clone();
     let smoke = std::env::var_os("NEXUS_SMOKE_EXIT_MS");
     let normal_run = smoke.is_none();
     preferences::wire(&app, config.clone(), controls.clone(), AppConfig::save);
@@ -326,24 +342,46 @@ pub fn run_app(runtime: tokio::runtime::Handle) -> Result<(), slint::PlatformErr
         );
     }
 
+    if normal_run {
+        let (view, controls) = (view.clone(), controls_for_tray);
+        tray::wire(&app, &runtime, config.clone(), move || {
+            view.send_modify(|v| v.visible = false);
+            set_detail(&controls, *view.borrow());
+        });
+    }
+
     // Logging out sends SIGTERM; leave through the event loop so system changes are undone.
     let weak = app.as_weak();
     let pending = shutdown.clone();
     runtime.spawn(async move {
         use tokio::signal::unix::{SignalKind, signal};
-        let (Ok(mut term), Ok(mut int)) = (
+        let (Ok(mut term), Ok(mut int), Ok(mut show)) = (
             signal(SignalKind::terminate()),
             signal(SignalKind::interrupt()),
+            signal(SignalKind::user_defined1()),
         ) else {
             return;
         };
-        tokio::select! {
-            _ = term.recv() => {}
-            _ = int.recv() => {}
+        let mut lock = lock;
+        if let Some(file) = &mut lock {
+            use std::io::Write;
+            let _ = file
+                .set_len(0)
+                .and_then(|()| write!(file, "{}", std::process::id()));
         }
-        // Same path as the close button.
+        loop {
+            tokio::select! {
+                _ = term.recv() => break,
+                _ = int.recv() => break,
+                _ = show.recv() => {
+                    let rt = Handle::current();
+                    let _ = weak.upgrade_in_event_loop(move |app| tray::open(&app, &rt));
+                }
+            }
+        }
         let _ = weak.upgrade_in_event_loop(|app| {
             let _ = app.hide();
+            let _ = slint::quit_event_loop();
         });
         // With the screen off the UI thread sleeps until the next frame, which may never come.
         tokio::time::sleep(Duration::from_secs(2)).await;
@@ -354,7 +392,15 @@ pub fn run_app(runtime: tokio::runtime::Handle) -> Result<(), slint::PlatformErr
         }
     });
 
-    let result = app.run();
+    let result = if hidden && normal_run {
+        tray::open_without_icon(&app, &runtime);
+        Ok(())
+    } else {
+        app.show()
+    }
+    .and_then(|()| slint::run_event_loop_until_quit());
+    let _ = app.hide();
+    tray::remove();
     UI.with(|ui| ui.borrow_mut().take());
     let rest = shutdown.lock().unwrap().take();
     if let Some(shutdown) = rest {

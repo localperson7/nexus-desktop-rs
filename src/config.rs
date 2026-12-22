@@ -332,6 +332,10 @@ pub struct Options {
     pub key: String,
     pub model: String,
     pub user_name: String,
+    /// Closing the window leaves NEXUS in the tray.
+    pub tray: bool,
+    /// The first trip to the tray has been explained.
+    pub tray_explained: bool,
     /// 0 dark, 1 light, 2 follow the system.
     pub mode: i32,
     /// Percent.
@@ -357,6 +361,8 @@ impl Default for Options {
             key: String::new(),
             model: String::new(),
             user_name: String::new(),
+            tray: true,
+            tray_explained: false,
             mode: 0,
             glow: 40,
             radius: 12,
@@ -389,6 +395,8 @@ fn options_roundtrip() {
             model: "test".into(),
             key: "mock-secret".into(),
             user_name: "Тест".into(),
+            tray: false,
+            tray_explained: true,
             mode: 2,
             glow: 0,
             radius: 6,

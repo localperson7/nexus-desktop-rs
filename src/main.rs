@@ -3,6 +3,7 @@ use nexus_desktop_rs::{automations, smart_layout, ui};
 const USAGE: &str = "NEXUS Desktop
 
   nexus-desktop-rs                 открыть окно
+  nexus-desktop-rs --tray          запустить в трее, без окна
   nexus-desktop-rs --fix-layout    исправить раскладку выделенного текста
   nexus-desktop-rs --fix-word      исправить последнее слово перед курсором
   nexus-desktop-rs --ocr           скопировать текст с области экрана
@@ -35,7 +36,8 @@ fn run_cli(flag: &str) -> Result<String, String> {
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
     let result = match std::env::args().nth(1).as_deref() {
-        None => return open_window(),
+        None => return open_window(false),
+        Some("--tray") => return open_window(true),
         Some(flag @ ("--fix-layout" | "--fix-word" | "--ocr" | "--color-picker")) => run_cli(flag),
         Some("--version" | "-V") => Ok(format!("nexus-desktop-rs {}", env!("CARGO_PKG_VERSION"))),
         Some("--help" | "-h") => Ok(USAGE.into()),
@@ -55,40 +57,54 @@ fn main() -> std::process::ExitCode {
 
 /// Two windows would overwrite each other's settings, so the second one shows the first.
 /// Without a runtime directory there is nothing to lock, and the window simply opens.
+///
+/// `Err` holds the process number of the running copy, if it is already known.
 fn only_window() -> Result<Option<std::fs::File>, String> {
     let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
         return Ok(None);
     };
     let path = std::path::Path::new(&dir).join("nexus-desktop.lock");
-    let Ok(file) = std::fs::File::create(path) else {
+    // Not truncated: the file may belong to the running copy.
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path);
+    let Ok(file) = file else {
         return Ok(None);
     };
     match file.try_lock() {
-        Err(std::fs::TryLockError::WouldBlock) => Err("NEXUS уже открыт".into()),
+        Err(std::fs::TryLockError::WouldBlock) => {
+            Err(std::fs::read_to_string(path).unwrap_or_default())
+        }
         _ => Ok(Some(file)),
     }
 }
 
-fn open_window() -> std::process::ExitCode {
+fn open_window(hidden: bool) -> std::process::ExitCode {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .thread_name("nexus-tokio")
         .build()
         .expect("Failed to initialize Tokio runtime");
-    let _lock = match only_window() {
+    let lock = match only_window() {
         Ok(lock) => lock,
-        Err(text) => {
-            println!("{text}");
-            runtime.block_on(async {
-                if nexus_desktop_rs::hypr::focus_window().await.is_err() {
-                    automations::notify(&text).await;
-                }
-            });
+        Err(pid) => {
+            println!("NEXUS уже запущен, показываю его окно");
+            let shown = pid.parse::<u32>().is_ok()
+                && std::process::Command::new("kill")
+                    .args(["-USR1", &pid])
+                    .status()
+                    .is_ok_and(|s| s.success());
+            if !shown {
+                runtime.block_on(automations::notify("NEXUS уже запущен"));
+            }
             return std::process::ExitCode::SUCCESS;
         }
     };
-    match ui::run_app(runtime.handle().clone()) {
+    match ui::run_app(runtime.handle().clone(), ui::Launch { hidden, lock }) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("Не удалось открыть окно: {e}");
