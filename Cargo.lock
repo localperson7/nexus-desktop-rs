@@ -2892,10 +2892,13 @@ dependencies = [
 
 [[package]]
 name = "nexus-desktop-rs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "chrono",
  "http",
  "i-slint-backend-testing",
+ "libc",
+ "native-tls",
  "nvml-wrapper",
  "regex",
  "reqwest",
@@ -2906,6 +2909,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "tokio",
+ "tokio-native-tls",
 ]
 
 [[package]]

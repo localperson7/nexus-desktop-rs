@@ -1,16 +1,18 @@
+pub mod mail;
 pub mod otp;
 pub mod watchers;
 
 use crate::actions::{Linux, Runner};
+use crate::hypr::Hotkey;
+use crate::smart_layout::{convert, read_clipboard};
 use serde::{Deserialize, Serialize};
 use std::process::Stdio;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Rules {
-    pub work_clean: bool,
     pub clean: bool,
     pub performance: bool,
     pub stream_mic: bool,
@@ -24,6 +26,21 @@ pub struct Rules {
     pub gmail_email: String,
     pub gmail_app_password: String,
     pub caffeine: bool,
+    pub hotkey_layout: bool,
+    pub hotkey_word: bool,
+    pub hotkey_ocr: bool,
+    pub hotkey_picker: bool,
+}
+
+impl Rules {
+    pub fn hotkey(&self, key: Hotkey) -> bool {
+        match key {
+            Hotkey::Layout => self.hotkey_layout,
+            Hotkey::Word => self.hotkey_word,
+            Hotkey::Ocr => self.hotkey_ocr,
+            Hotkey::Picker => self.hotkey_picker,
+        }
+    }
 }
 
 impl std::fmt::Debug for Rules {
@@ -33,15 +50,6 @@ impl std::fmt::Debug for Rules {
             .field("layout", &self.layout)
             .field("otp_dbus", &self.otp_dbus)
             .field("gmail_enabled", &self.gmail_enabled)
-            .field("gmail_email", &self.gmail_email)
-            .field(
-                "gmail_app_password",
-                &if self.gmail_app_password.is_empty() {
-                    ""
-                } else {
-                    "<redacted>"
-                },
-            )
             .field("caffeine", &self.caffeine)
             .finish()
     }
@@ -51,7 +59,6 @@ impl Default for Rules {
     fn default() -> Self {
         Self {
             layout: false,
-            work_clean: false,
             clean: false,
             performance: false,
             stream_mic: false,
@@ -64,6 +71,10 @@ impl Default for Rules {
             gmail_email: String::new(),
             gmail_app_password: String::new(),
             caffeine: false,
+            hotkey_layout: false,
+            hotkey_word: false,
+            hotkey_ocr: false,
+            hotkey_picker: false,
         }
     }
 }
@@ -95,255 +106,120 @@ pub fn match_window_rule(class: &str, rules: &str) -> Option<u8> {
         .map(|(_, idx)| *idx)
 }
 
-pub(crate) fn single_code(message: &str) -> Option<&str> {
-    let numbers = regex::Regex::new(r"\b[0-9]{4,8}\b").ok()?;
-    let mut found = numbers.find_iter(message);
-    let code = found.next()?.as_str();
-    found.next().is_none().then_some(code)
+/// Desktop notification for CLI modes started from a hotkey.
+pub async fn notify(text: &str) {
+    let _ = Linux
+        .run(
+            "notify-send",
+            &[
+                "--app-name=NEXUS",
+                "--expire-time=3500",
+                "--hint=string:x-canonical-private-synchronous:nexus",
+                "NEXUS",
+                text,
+            ],
+        )
+        .await;
 }
 
-pub fn convert_layout(text: &str) -> String {
-    layout(text)
-}
-
-pub fn hyprland_bind_line(exe_path: &str) -> String {
-    let escaped = exe_path.replace('"', "\\\"");
-    format!("bind = SUPER SHIFT, R, exec, \"{escaped}\" --fix-layout")
-}
-
-pub async fn copy_text(text: &str, primary: bool) -> Result<(), String> {
+/// Puts text into the clipboard. `sensitive` asks history managers not to store it.
+pub async fn copy_text(text: &str, sensitive: bool) -> Result<(), String> {
     let mut cmd = Command::new("wl-copy");
-    if primary {
-        cmd.arg("--primary");
+    cmd.args(["--type", "text/plain;charset=utf-8"]);
+    if sensitive {
+        cmd.arg("--sensitive");
     }
     let mut child = cmd
         .stdin(Stdio::piped())
+        .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .kill_on_drop(true)
         .spawn()
-        .map_err(|_| "Нужен wl-copy")?;
-    child
-        .stdin
-        .take()
-        .unwrap()
+        .map_err(|_| "Установите wl-clipboard")?;
+    let mut stdin = child.stdin.take().ok_or("Буфер обмена недоступен")?;
+    stdin
         .write_all(text.as_bytes())
         .await
-        .map_err(|_| "Ошибка записи")?;
-    child
-        .wait()
+        .map_err(|_| "Не удалось записать в буфер обмена")?;
+    drop(stdin);
+    match tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await {
+        Ok(Ok(status)) if status.success() => Ok(()),
+        _ => Err("Не удалось записать в буфер обмена".into()),
+    }
+}
+
+/// Password managers mark their copies; the mark must survive a rewrite of the clipboard.
+async fn clipboard_is_secret() -> bool {
+    Linux
+        .run("wl-paste", &["--list-types"])
         .await
-        .is_ok_and(|s| s.success())
-        .then_some(())
-        .ok_or("Ошибка wl-copy".into())
+        .is_ok_and(|types| types.contains("x-kde-passwordManagerHint"))
 }
 
-async fn read_selection(primary: bool) -> Result<String, String> {
-    let mut cmd = Command::new("wl-paste");
-    if primary {
-        cmd.arg("--primary");
-    }
-    let mut child = cmd
-        .args(["--no-newline", "--type", "text"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|_| "Нужен wl-clipboard")?;
-    let mut s = String::new();
-    child
-        .stdout
-        .take()
-        .unwrap()
-        .take(65537)
-        .read_to_string(&mut s)
-        .await
-        .map_err(|_| "Нужен текст")?;
-    if s.len() > 65536 || s.is_empty() || !child.wait().await.is_ok_and(|st| st.success()) {
-        return Err("Нужен текст до 64 КиБ".into());
-    }
-    Ok(s)
-}
-
-async fn send_ctrl_key(key: &str) -> bool {
-    if let Ok(st) = Command::new("wtype")
-        .args(["-M", "ctrl", "-k", key, "-m", "ctrl"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .await
-        && st.success()
-    {
-        return true;
-    }
-    let code = match key {
-        "c" => "29:1 46:1 46:0 29:0",
-        "v" => "29:1 47:1 47:0 29:0",
-        _ => return false,
-    };
-    let args: Vec<&str> = std::iter::once("key").chain(code.split_whitespace()).collect();
-    Command::new("ydotool")
-        .args(&args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .await
-        .is_ok_and(|st| st.success())
-}
-
-/// CLI handler invoked by Hyprland hotkey (`nexus-desktop-rs --fix-layout`).
-/// Grabs Wayland primary selection (or falls back to Ctrl+C / clipboard), converts EN ↔ RU,
-/// copies the converted text, and pastes it back if `wtype`/`ydotool` is available.
-pub async fn fix_layout_cli() -> Result<String, String> {
-    let source = match read_selection(true).await {
-        Ok(s) => s,
-        Err(_) => {
-            if send_ctrl_key("c").await {
-                tokio::time::sleep(std::time::Duration::from_millis(65)).await;
-            }
-            read_selection(false).await?
-        }
-    };
-
-    let converted = convert_layout(&source);
-    if converted == source {
-        return Ok("Текст без изменений".into());
-    }
-
-    copy_text(&converted, false).await?;
-    let _ = copy_text(&converted, true).await;
-
-    if send_ctrl_key("v").await {
-        Ok("Раскладка исправлена и вставлена".into())
-    } else {
-        Ok("Раскладка исправлена в буфере (установите wtype/ydotool для автовставки)".into())
+/// Removes a one-time code from the clipboard unless something else was copied meanwhile.
+pub async fn forget_copied(code: &str) {
+    if read_clipboard().await.as_deref() == Ok(code) {
+        let _ = Linux.run("wl-copy", &["--clear"]).await;
     }
 }
 
-/// Checks `hyprctl binds -j` JSON output for an existing conflicting binding on `(modmask, key)`
-/// that does NOT already invoke `nexus-desktop-rs`.
-pub fn has_hyprland_bind_conflict(binds_json: &str, modmask: u32, key: &str) -> bool {
-    let Ok(binds) = serde_json::from_str::<Vec<serde_json::Value>>(binds_json) else {
-        return false;
-    };
-    binds.iter().any(|b| {
-        let same_mod = b["modmask"].as_u64() == Some(u64::from(modmask));
-        let same_key = b["key"]
-            .as_str()
-            .is_some_and(|k| k.eq_ignore_ascii_case(key));
-        let already_nexus = b["arg"]
-            .as_str()
-            .is_some_and(|a| a.contains("nexus-desktop-rs"));
-        same_mod && same_key && !already_nexus
-    })
-}
-
-/// Binds a NEXUS CLI hotkey in the active Hyprland session via `hyprctl keyword bind`.
-/// `kind`: 0 = Super+Shift+R (--fix-layout), 1 = Super+Shift+O (--ocr), 2 = Super+Alt+P (--color-picker).
-/// Uses `Super+Alt+P` instead of `Super+Shift+P` because `Super+Shift+P` commonly conflicts with Hyprland/DE binds.
-pub async fn register_hyprland_hotkey(exe_path: &str, kind: i32) -> Result<String, String> {
-    let escaped = exe_path.replace('"', "\\\"");
-    let (combo, modmask, key, flag, label) = match kind {
-        1 => ("SUPER SHIFT, O", 65u32, "O", "--ocr", "Super+Shift+O (OCR)"),
-        2 => (
-            "SUPER ALT, P",
-            72u32,
-            "P",
-            "--color-picker",
-            "Super+Alt+P (Пипетка)",
-        ),
-        _ => (
-            "SUPER SHIFT, R",
-            65u32,
-            "R",
-            "--fix-layout",
-            "Super+Shift+R (EN ↔ RU)",
-        ),
-    };
-    let spec = format!("{combo}, exec, \"{escaped}\" {flag}");
-    let bind_line = format!("bind = {spec}");
-
-    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none() {
-        let _ = copy_text(&bind_line, false).await;
-        return Err(format!(
-            "Hyprland не обнаружен · строка для {label} скопирована в буфер (внутри окна работает Ctrl+Shift)"
-        ));
-    }
-
-    if let Ok(binds_json) = Linux.run("hyprctl", &["binds", "-j"]).await
-        && has_hyprland_bind_conflict(&binds_json, modmask, key)
-    {
-        let _ = copy_text(&bind_line, false).await;
-        return Err(format!(
-            "Конфликт в Hyprland: {label} уже занята системой. Строка bind скопирована в буфер."
-        ));
-    }
-
-    Linux.run("hyprctl", &["keyword", "bind", &spec]).await?;
-    let _ = copy_text(&bind_line, false).await;
-    Ok(format!(
-        "{label} включена в этой сессии Hyprland (строка для hyprland.conf скопирована)"
-    ))
-}
-
-pub async fn register_hyprland_bind(exe_path: &str) -> Result<String, String> {
-    register_hyprland_hotkey(exe_path, 0).await
-}
-
-/// Screen Region OCR (`slurp` + `grim` -> `tesseract stdin stdout -l rus+eng` -> `wl-copy`).
+/// Selects a screen region and copies the recognised text.
 pub async fn ocr_region_cli() -> Result<String, String> {
-    // Check tesseract upfront for clear feedback
-    if Linux.run("tesseract", &["--version"]).await.is_err() {
-        return Err("Установите tesseract и tesseract-data-rus (pacman -S tesseract tesseract-data-rus tesseract-data-eng)".into());
-    }
-
-    let region = Linux.run("slurp", &[]).await.map_err(|e| {
-        if e.contains("Не найден") {
-            "Установите slurp и grim для выбора области экрана".to_string()
-        } else {
-            "Выбор области OCR отменён".to_string()
-        }
-    })?;
-    if region.trim().is_empty() {
-        return Err("Выбор области OCR отменён".into());
-    }
-
-    let grim_out = tokio::time::timeout(
+    let languages = Linux
+        .run("tesseract", &["--list-langs"])
+        .await
+        .map_err(|_| "Установите tesseract, tesseract-data-rus и tesseract-data-eng")?;
+    let has = |lang: &str| languages.lines().any(|l| l.trim() == lang);
+    let lang = match (has("rus"), has("eng")) {
+        (true, true) => "rus+eng",
+        (true, false) => "rus",
+        (false, true) => "eng",
+        (false, false) => return Err("Установите tesseract-data-rus и tesseract-data-eng".into()),
+    };
+    let region = select_region().await?;
+    let grim = tokio::time::timeout(
         std::time::Duration::from_secs(10),
         Command::new("grim")
-            .args(["-g", region.trim(), "-"])
+            // Tesseract misreads small screen fonts; a 2x capture is noticeably better.
+            .args(["-s", "2", "-g", &region, "-"])
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(Stdio::null())
             .kill_on_drop(true)
             .output(),
     )
     .await
-    .map_err(|_| "Таймаут grim".to_string())?
-    .map_err(|_| "Установите grim для захвата области экрана".to_string())?;
-
-    if !grim_out.status.success() || grim_out.stdout.is_empty() {
-        return Err("Не удалось захватить область экрана".into());
+    .map_err(|_| "Снимок экрана не удался: grim не ответил")?
+    .map_err(|_| "Установите grim")?;
+    if !grim.status.success() || grim.stdout.is_empty() {
+        return Err("Не удалось снять область экрана".into());
     }
-
-    // Try rus+eng first, gracefully fallback to eng if Russian traineddata isn't installed
-    let png_bytes = grim_out.stdout;
-    let text = match run_tesseract_stdin(&png_bytes, "rus+eng").await {
-        Ok(t) => t,
-        Err(_) => run_tesseract_stdin(&png_bytes, "eng").await?,
+    let text = run_tesseract_stdin(&grim.stdout, lang).await?;
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("В выбранной области текст не найден".into());
+    }
+    copy_text(text, false).await?;
+    // The text itself stays out of notifications: it may be a password or a recovery code.
+    let count = text.chars().count();
+    let hint = if has("rus") {
+        ""
+    } else {
+        ". Для русского текста установите tesseract-data-rus"
     };
-    let cleaned = text.trim();
-    if cleaned.is_empty() {
-        return Err("Текст в выбранной области не распознан".into());
+    Ok(format!("Текст скопирован, знаков: {count}{hint}"))
+}
+
+pub(crate) async fn select_region() -> Result<String, String> {
+    let region = Linux.run("slurp", &[]).await.map_err(|e| {
+        if e.starts_with("Не найден") {
+            "Установите slurp"
+        } else {
+            "Выбор области отменён"
+        }
+    })?;
+    match region.trim() {
+        "" => Err("Выбор области отменён".into()),
+        r => Ok(r.into()),
     }
-    copy_text(cleaned, false).await?;
-    let preview: String = cleaned
-        .replace('\n', " ")
-        .chars()
-        .take(72)
-        .collect();
-    Ok(format!("OCR скопирован: {preview}"))
 }
 
 async fn run_tesseract_stdin(png: &[u8], lang: &str) -> Result<String, String> {
@@ -373,13 +249,13 @@ async fn run_tesseract_stdin(png: &[u8], lang: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Launches `hyprpicker -a` to pick a pixel color from the screen, validates `#RRGGBB`,
+/// Launches `hyprpicker` to pick a pixel color from the screen, validates `#RRGGBB`,
 /// copies it to clipboard, and returns the uppercase `#HEX` string.
 pub async fn pick_color_hex() -> Result<String, String> {
     let out = tokio::time::timeout(
         std::time::Duration::from_secs(60),
         Command::new("hyprpicker")
-            .args(["-a", "-f", "hex"])
+            .args(["-f", "hex"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -395,7 +271,7 @@ pub async fn pick_color_hex() -> Result<String, String> {
     }
     let raw = String::from_utf8_lossy(&out.stdout).trim().to_uppercase();
     if is_valid_hex_color(&raw) {
-        let _ = copy_text(&raw, false).await;
+        copy_text(&raw, false).await?;
         Ok(raw)
     } else {
         Err("Не удалось определить HEX-цвет".into())
@@ -409,50 +285,15 @@ pub fn is_valid_hex_color(s: &str) -> bool {
     hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// Strips rich HTML/RTF formatting from the Wayland clipboard by re-writing pure UTF-8 plain text.
+/// Rewrites the clipboard as plain text, dropping fonts, colours and HTML.
 pub async fn strip_clipboard_formatting() -> Result<String, String> {
-    let text = read_text().await?;
+    let secret = clipboard_is_secret().await;
+    let text = read_clipboard().await?;
     let plain = text
         .replace(['\u{FEFF}', '\u{200B}'], "")
         .replace("\r\n", "\n");
-    let mut child = Command::new("wl-copy")
-        .args(["--type", "text/plain;charset=utf-8"])
-        .stdin(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|_| "Нужен wl-copy".to_string())?;
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(plain.as_bytes())
-        .await
-        .map_err(|_| "Ошибка записи в буфер".to_string())?;
-    if child.wait().await.is_ok_and(|s| s.success()) {
-        Ok("Форматирование очищено — в буфере чистый текст".into())
-    } else {
-        Err("Ошибка wl-copy".into())
-    }
-}
-
-fn layout(text: &str) -> String {
-    let en = "\u{60}qwertyuiop[]asdfghjkl;'zxcvbnm,./~QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>?";
-    let ru = "ёйцукенгшщзхъфывапролджэячсмитьбю.ЁЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ,";
-    let reverse = text
-        .chars()
-        .filter(|c| ru.contains(*c) && c.is_alphabetic())
-        .count()
-        > text.chars().filter(char::is_ascii_alphabetic).count();
-    let (from, to) = if reverse { (ru, en) } else { (en, ru) };
-    text.chars()
-        .map(|c| {
-            from.chars()
-                .zip(to.chars())
-                .find(|(a, _)| *a == c)
-                .map_or(c, |(_, b)| b)
-        })
-        .collect()
+    copy_text(&plain, secret).await?;
+    Ok("В буфере остался чистый текст".into())
 }
 
 pub fn clean_url(text: &str) -> Option<String> {
@@ -470,6 +311,13 @@ pub fn clean_url(text: &str) -> Option<String> {
     let (query, fragment) = query
         .split_once('#')
         .map_or((query, String::new()), |(q, f)| (q, format!("#{f}")));
+    let host = u.host_str().unwrap_or_default().trim_start_matches("www.");
+    let share_links = [
+        "youtube.com",
+        "youtu.be",
+        "music.youtube.com",
+        "open.spotify.com",
+    ];
     let kept = query
         .split('&')
         .filter(|pair| {
@@ -477,19 +325,20 @@ pub fn clean_url(text: &str) -> Option<String> {
             !k.starts_with("utm_")
                 && !matches!(
                     k.as_str(),
-                    "si" | "fbclid"
+                    "fbclid"
                         | "igsh"
                         | "igshid"
                         | "gclid"
                         | "mc_eid"
                         | "mc_cid"
-                        | "ref"
                         | "ref_src"
                         | "ref_url"
                         | "yclid"
                         | "spm"
-                        | "feature"
                 )
+                // Short generic names mean something else on other sites.
+                && !(share_links.contains(&host)
+                    && matches!(k.as_str(), "si" | "feature" | "pp"))
         })
         .collect::<Vec<_>>()
         .join("&");
@@ -501,40 +350,18 @@ pub fn clean_url(text: &str) -> Option<String> {
     })
 }
 
-async fn read_text() -> Result<String, String> {
-    let mut child = Command::new("wl-paste")
-        .args(["--no-newline", "--type", "text"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|_| "Нужен wl-clipboard")?;
-    let mut s = String::new();
-    child
-        .stdout
-        .take()
-        .unwrap()
-        .take(65537)
-        .read_to_string(&mut s)
-        .await
-        .map_err(|_| "Нужен текст")?;
-    if s.len() > 65536 || s.is_empty() || !child.wait().await.is_ok_and(|s| s.success()) {
-        return Err("Нужен текст до 64 КиБ".into());
-    }
-    Ok(s)
-}
-
 pub async fn clipboard(url: bool) -> Result<(), String> {
-    let old = read_text().await?;
+    let secret = clipboard_is_secret().await;
+    let old = read_clipboard().await?;
     let new = if url {
-        clean_url(&old).ok_or("Нет меток для удаления")?
+        clean_url(&old).ok_or("В буфере нет ссылки с метками")?
     } else {
-        layout(&old)
+        convert(&old)
     };
-    if old == new || read_text().await? != old {
-        return Err("Буфер без изменений".into());
+    if old == new || read_clipboard().await? != old {
+        return Err("В буфере нечего исправлять".into());
     }
-    copy_text(&new, false).await
+    copy_text(&new, secret).await
 }
 
 #[cfg(test)]
@@ -566,40 +393,9 @@ mod tests {
     }
 
     #[test]
-    fn manual_message() {
-        assert_eq!(single_code("Код: 001234."), Some("001234"));
-        for s in ["123", "123456789", "1234 5678", "ref12345"] {
-            assert_eq!(single_code(s), None)
-        }
-    }
-
-    #[test]
-    fn layouts() {
-        assert_eq!(layout("Ghbdtn\n123"), "Привет\n123");
-        assert_eq!(layout("руддщ"), "hello");
-        assert_eq!(convert_layout("ghbdtn"), "привет");
-        let bind = hyprland_bind_line("/usr/bin/nexus-desktop-rs");
-        assert_eq!(
-            bind,
-            "bind = SUPER SHIFT, R, exec, \"/usr/bin/nexus-desktop-rs\" --fix-layout"
-        );
-    }
-
-    #[test]
-    fn detects_hyprland_bind_conflicts() {
-        let sample = r#"[
-            {"modmask": 65, "key": "P", "dispatcher": "exec", "arg": "other-tool"},
-            {"modmask": 65, "key": "O", "dispatcher": "exec", "arg": "\"/bin/nexus-desktop-rs\" --ocr"}
-        ]"#;
-        assert!(has_hyprland_bind_conflict(sample, 65, "P"));
-        assert!(!has_hyprland_bind_conflict(sample, 65, "O"));
-        assert!(!has_hyprland_bind_conflict(sample, 72, "P"));
-    }
-
-    #[test]
     fn trackers() {
         assert_eq!(
-            clean_url("https://example.invalid/v?a=1&utm_source=x&si=9&ref=share#top"),
+            clean_url("https://example.invalid/v?a=1&utm_source=x&gclid=9#top"),
             Some("https://example.invalid/v?a=1#top".into())
         );
         assert_eq!(
@@ -607,6 +403,11 @@ mod tests {
             Some("https://youtu.be/abc".into())
         );
         assert_eq!(clean_url("https://example.invalid/v?a=1"), None);
+        // `ref` selects a branch on Git hosting; `si` is only a tracker on share links.
+        assert_eq!(
+            clean_url("https://git.example.invalid/f?ref=main&si=2"),
+            None
+        );
         assert!(is_valid_hex_color("#00E5FF"));
         assert!(!is_valid_hex_color("00E5FF"));
     }

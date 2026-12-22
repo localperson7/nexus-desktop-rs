@@ -1,4 +1,5 @@
 use crate::actions::{Linux, Runner};
+use crate::hypr::Hotkey;
 use std::path::PathBuf;
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -98,11 +99,15 @@ pub async fn watch_hyprland_socket2(
                             }
                             if cur.layout
                                 && let Some(idx) = super::match_window_rule(&class, &cur.rules)
-                                && let Err(e) = Linux
-                                    .run("hyprctl", &["switchxkblayout", "all", &idx.to_string()])
-                                    .await
                             {
-                                on_status(e);
+                                let reply = Linux
+                                    .run("hyprctl", &["switchxkblayout", "all", &idx.to_string()])
+                                    .await;
+                                match reply.as_deref().map(str::trim) {
+                                    Ok("ok") => {}
+                                    Ok(_) => on_status(format!("Раскладки №{idx} нет в настройках Hyprland")),
+                                    Err(e) => on_status(e.to_string()),
+                                }
                             }
                         }
                         Ok(None) | Err(_) => break,
@@ -127,9 +132,17 @@ pub async fn watch_clipboard_clean_urls(
             continue;
         }
 
-        // `wl-paste --watch` invokes a lightweight `printf tick\n` on every clipboard owner change.
+        // If NEXUS dies the pipe breaks, and the helper stops its own parent.
+        // Password managers mark their copies as `sensitive`; those are left unread.
         let mut child = match Command::new("wl-paste")
-            .args(["--type", "text", "--watch", "printf", "tick\n"])
+            .args([
+                "--type",
+                "text",
+                "--watch",
+                "sh",
+                "-c",
+                "trap '' PIPE; echo \"$CLIPBOARD_STATE\" 2>/dev/null || kill $PPID",
+            ])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -161,12 +174,19 @@ pub async fn watch_clipboard_clean_urls(
                 }
                 tick = lines.next_line() => {
                     match tick {
-                        Ok(Some(_)) => {
-                            if super::clipboard(true).await.is_ok() {
-                                on_cleaned("Ссылка автоматически очищена от трекеров".into());
+                        Ok(Some(state)) => {
+                            if state != "sensitive" && super::clipboard(true).await.is_ok() {
+                                on_cleaned("Из ссылки удалены рекламные метки".into());
                             }
                         }
-                        Ok(None) | Err(_) => break,
+                        Ok(None) | Err(_) => {
+                            // The helper quit by itself: do not restart it in a tight loop.
+                            tokio::select! {
+                                _ = enabled_rx.changed() => {}
+                                _ = tokio::time::sleep(std::time::Duration::from_secs(10)) => {}
+                            }
+                            break;
+                        }
                     }
                 }
             }
@@ -174,60 +194,142 @@ pub async fn watch_clipboard_clean_urls(
     }
 }
 
-/// Holds a Wayland/systemd idle+sleep inhibit lock (`systemd-inhibit`) while Caffeine is active,
-/// releasing it immediately when toggled off or when NEXUS exits (`kill_on_drop(true)`).
+/// Keeps the screen on while enabled. `systemd-inhibit` covers sleep and hypridle; Caelestia
+/// watches Wayland idle itself and ignores logind, so its own inhibitor is switched as well.
 pub async fn watch_caffeine(
     mut enabled_rx: watch::Receiver<bool>,
-    on_status: impl Fn(String) + Send + Sync + 'static,
+    on_status: impl Fn(Result<String, String>) + Send + Sync + 'static,
+    mut stop: tokio::sync::oneshot::Receiver<()>,
 ) {
+    let mut lock: Option<tokio::process::Child> = None;
+    let mut caelestia = false;
     loop {
-        if !*enabled_rx.borrow_and_update() {
-            if enabled_rx.changed().await.is_err() {
-                break;
+        let enabled = *enabled_rx.borrow_and_update();
+        if enabled && lock.is_none() {
+            lock = Command::new("systemd-inhibit")
+                .args([
+                    "--what=idle:sleep",
+                    "--who=NEXUS Desktop",
+                    "--why=Не гасить экран",
+                    "sleep",
+                    "infinity",
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true)
+                .spawn()
+                .ok();
+            // Leave the inhibitor alone if the user had already enabled it.
+            caelestia = caelestia_inhibitor("isEnabled").await.as_deref() == Ok("false")
+                && caelestia_inhibitor("enable").await.is_ok();
+            on_status(if lock.is_some() || caelestia {
+                Ok("Экран не погаснет, пока открыт NEXUS".into())
+            } else {
+                Err("Не удалось запретить гашение экрана".into())
+            });
+        } else if !enabled && let Some(mut running) = lock.take() {
+            let _ = running.kill().await;
+            if std::mem::take(&mut caelestia) {
+                let _ = caelestia_inhibitor("disable").await;
             }
-            continue;
+            on_status(Ok("Экран снова гаснет по расписанию".into()));
         }
+        tokio::select! {
+            _ = &mut stop => break,
+            changed = enabled_rx.changed() => if changed.is_err() { break },
+        }
+    }
+    if let Some(mut running) = lock {
+        let _ = running.kill().await;
+    }
+    if caelestia {
+        let _ = caelestia_inhibitor("disable").await;
+    }
+}
 
-        let mut child = match Command::new("systemd-inhibit")
-            .args([
-                "--what=idle:sleep",
-                "--who=NEXUS Desktop",
-                "--why=Режим Кофеин (не гасить экран)",
-                "sleep",
-                "infinity",
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-        {
-            Ok(c) => {
-                on_status("Кофеин включён: экран и сон заблокированы".into());
-                c
-            }
-            Err(_) => {
-                on_status("Не найден systemd-inhibit для режима Кофеин".into());
-                if enabled_rx.changed().await.is_err() {
-                    break;
-                }
+async fn caelestia_inhibitor(action: &str) -> Result<String, String> {
+    Linux
+        .run("caelestia", &["shell", "idleInhibitor", action])
+        .await
+        .map(|s| s.trim().to_string())
+}
+
+/// Keeps the enabled global shortcuts registered. `on_problem` names the shortcut that could
+/// not be switched on. `hyprctl reload` drops everything added at
+/// runtime, so they are restored after each `configreloaded` event.
+pub async fn watch_hotkeys(
+    mut rules_rx: watch::Receiver<(super::Rules, String)>,
+    exe: String,
+    on_problem: impl Fn(Option<Hotkey>, String) + Send + Sync + 'static,
+    mut stop: tokio::sync::oneshot::Receiver<()>,
+) {
+    let mut applied = [false; Hotkey::ALL.len()];
+    let mut created = applied;
+    let mut events: Option<tokio::io::Lines<BufReader<UnixStream>>> = None;
+    loop {
+        let rules = rules_rx.borrow_and_update().0.clone();
+        for (i, key) in Hotkey::ALL.into_iter().enumerate() {
+            let want = rules.hotkey(key);
+            if want == applied[i] {
                 continue;
             }
-        };
-
-        loop {
-            tokio::select! {
-                res = enabled_rx.changed() => {
-                    if res.is_err() || !*enabled_rx.borrow_and_update() {
-                        let _ = child.kill().await;
-                        on_status("Кофеин отключён".into());
-                        break;
-                    }
-                }
-                _ = child.wait() => {
+            let mut result = crate::hypr::set_hotkey(&Linux, key, &exe, want).await;
+            // Hyprland may be busy right after login or a reload; a taken shortcut stays taken.
+            for _ in 0..2 {
+                if !matches!(&result, Err(e) if !e.contains("занято")) {
                     break;
                 }
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                result = crate::hypr::set_hotkey(&Linux, key, &exe, want).await;
             }
+            match result {
+                Ok(new) => {
+                    created[i] = new;
+                    applied[i] = want;
+                }
+                Err(e) => {
+                    // Not retried here: `created` makes the exit path try the removal again.
+                    applied[i] = false;
+                    on_problem(want.then_some(key), e);
+                }
+            }
+        }
+        let any = applied.contains(&true);
+        if !any {
+            events = None;
+        } else if events.is_none()
+            && let Some(path) = hyprland_socket2_path()
+            && let Ok(stream) = UnixStream::connect(path).await
+        {
+            events = Some(BufReader::new(stream).lines());
+        }
+        let reloaded = async {
+            match &mut events {
+                Some(lines) => loop {
+                    match lines.next_line().await {
+                        Ok(Some(l)) if l.starts_with("configreloaded>>") => return true,
+                        Ok(Some(_)) => {}
+                        _ => return false,
+                    }
+                },
+                None if any => {
+                    tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+                    false
+                }
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            _ = &mut stop => break,
+            changed = rules_rx.changed() => if changed.is_err() { break },
+            ok = reloaded => if ok { applied = [false; Hotkey::ALL.len()] } else { events = None },
+        }
+    }
+    // Shortcuts NEXUS added go with it; those from the user's config stay.
+    for (i, key) in Hotkey::ALL.into_iter().enumerate() {
+        if created[i] {
+            let _ = crate::hypr::set_hotkey(&Linux, key, &exe, false).await;
         }
     }
 }

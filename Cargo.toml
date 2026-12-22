@@ -4,20 +4,24 @@ resolver = "3"
 
 [package]
 name = "nexus-desktop-rs"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "NEXUS Desktop — Native Rust + Slint System Control Center for Linux/Wayland"
 license = "MIT"
 
 [dependencies]
 slint = { version = "1.19.1", default-features = true }
-tokio = { version = "1.54", features = ["rt-multi-thread", "time", "sync", "macros", "process","io-util"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "time", "sync", "macros", "process", "io-util", "net", "signal"] }
 sysinfo = "0.40"
 nvml-wrapper = "0.13"
 reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+libc = "0.2"
+native-tls = "0.2"
+tokio-native-tls = "0.3"
 
 [build-dependencies]
 slint-build = "1.19.1"
@@ -32,3 +36,13 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# Page snapshots in tests are drawn on the CPU; without this they take half a minute.
+[profile.dev.package.i-slint-renderer-software]
+opt-level = 2
+[profile.dev.package.i-slint-core]
+opt-level = 2
+[profile.dev.package.zeno]
+opt-level = 2
+[profile.dev.package.swash]
+opt-level = 2

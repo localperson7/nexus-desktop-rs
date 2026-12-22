@@ -143,7 +143,7 @@ pub async fn probe_url(url: &str) -> Result<ProbeMetadata> {
     let trimmed = url.trim();
     validate_web_url(trimmed)?;
     let out = tokio::time::timeout(
-        std::time::Duration::from_secs(12),
+        std::time::Duration::from_secs(25),
         tokio::process::Command::new("yt-dlp")
             .args([
                 "--ignore-config",
@@ -154,16 +154,16 @@ pub async fn probe_url(url: &str) -> Result<ProbeMetadata> {
                 trimmed,
             ])
             .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
             .kill_on_drop(true)
             .output(),
     )
     .await
-    .map_err(|_| "Таймаут проверки ссылки")?
+    .map_err(|_| "Сайт не ответил за 25 секунд")?
     .map_err(|_| "Установите yt-dlp для проверки и загрузки видео")?;
 
     if !out.status.success() {
-        return Err("Не удалось получить метаданные видео".into());
+        let detail = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("yt-dlp: {}", crate::converter::reason(&detail)));
     }
     let v: serde_json::Value =
         serde_json::from_slice(&out.stdout).map_err(|_| "Некорректный ответ yt-dlp")?;
@@ -208,7 +208,12 @@ pub(crate) fn download_args(url: &str, f: usize, q: usize, dir: &str) -> Result<
         "-P",
         dir,
         "-o",
-        "%(title).120B [%(id)s].%(ext)s",
+        // The quality is part of the name: otherwise yt-dlp returns the earlier file.
+        match (f, q) {
+            (0, _) => "%(title).120B [%(id)s]%(height& {}p|)s.%(ext)s",
+            (1, 4) => "%(title).120B [%(id)s] 320k.%(ext)s",
+            _ => "%(title).120B [%(id)s].%(ext)s",
+        },
     ];
     let height = ["", "[height<=1080]", "[height<=720]", "[height<=480]"][q.min(3)];
     let spec = format!("bv*{height}+ba/b{height}");

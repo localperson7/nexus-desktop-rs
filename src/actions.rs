@@ -27,8 +27,10 @@ fn launch_command(bin: &str, home: Option<std::ffi::OsString>) -> Result<Command
 }
 impl Runner for Linux {
     async fn run(&self, bin: &str, args: &[&str]) -> Result<String> {
-        let seconds = if matches!(bin, "hyprshot" | "slurp") {
+        let seconds = if matches!(bin, "slurp") {
             120
+        } else if bin == "checkupdates" {
+            40
         } else {
             5
         };
@@ -45,17 +47,17 @@ impl Runner for Linux {
         .map_err(|_| format!("{bin}: превышено время ожидания"))?
         .map_err(|e| error(bin, e))?;
         if !output.status.success() {
-            let detail = String::from_utf8_lossy(&output.stderr);
-            return Err(format!(
-                "{bin}: {}",
-                detail
-                    .lines()
-                    .next()
-                    .unwrap_or("отменено")
-                    .chars()
-                    .take(140)
-                    .collect::<String>()
-            ));
+            // hyprctl prints its errors to stdout.
+            let detail = if output.stderr.trim_ascii().is_empty() {
+                String::from_utf8_lossy(&output.stdout)
+            } else {
+                String::from_utf8_lossy(&output.stderr)
+            };
+            let detail: String = match detail.lines().next() {
+                Some(line) => line.chars().take(140).collect(),
+                None => format!("код {}", output.status.code().unwrap_or(-1)),
+            };
+            return Err(format!("{bin}: {detail}"));
         }
         Ok(String::from_utf8_lossy(&output.stdout)
             .trim_end_matches('\n')
@@ -78,19 +80,11 @@ impl Runner for Linux {
 pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
     match id {
         0 => {
-            match r.run("hyprshot", &["-m", "region"]).await {
-                Err(e) if e == "Не найден hyprshot" => {
-                    let region = r.run("slurp", &[]).await?;
-                    if region.is_empty() {
-                        return Err("Выбор отменён".into());
-                    }
-                    r.run("grim", &["-g", &region]).await?;
-                }
-                result => {
-                    result?;
-                }
-            }
-            Ok("Снимок области экрана сохранён".into())
+            let region = crate::automations::select_region().await?;
+            let file = screenshot_path(r).await?;
+            let name = file.to_str().ok_or("Неверный путь")?;
+            r.run("grim", &["-g", &region, name]).await?;
+            Ok(format!("Снимок сохранён: {name}"))
         }
         1 | 2 => {
             let target = crate::audio::target(id == 1);
@@ -120,9 +114,13 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
                 .filter(|p| p.is_absolute())
                 .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
                 .ok_or("Не найден каталог загрузок")?;
-            r.run("xdg-open", &[path.to_str().ok_or("Неверный путь")?])
+            if !path.is_dir() {
+                return Err(format!("Папки нет: {}", path.display()));
+            }
+            // Without a desktop portal xdg-open stays alive as long as the file manager does.
+            r.launch("xdg-open", &[path.to_str().ok_or("Неверный путь")?])
                 .await?;
-            Ok("Открыта папка «Загрузки»".into())
+            Ok("Открываю папку «Загрузки»".into())
         }
         4 => {
             match r.launch("hyprlock", &[]).await {
@@ -131,7 +129,7 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
                 }
                 x => x?,
             }
-            Ok("Экран заблокирован".into())
+            Ok("Блокировка запрошена".into())
         }
         5 => {
             for bin in ["kitty", "alacritty", "foot", "wezterm"] {
@@ -158,35 +156,41 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
             if freed_bytes == 0 {
                 Ok("Кэш миниатюр уже чист".into())
             } else {
-                Ok(format!("Очищен кэш миниатюр: освобождено {mib:.1} MiB"))
+                Ok(format!("Очищен кэш миниатюр: освобождено {mib:.1} МБ"))
             }
         }
         7 => {
-            // Read-only Arch / CachyOS update check (never invokes sudo or modifies system)
+            // Read-only: `checkupdates` syncs into its own temporary database.
             match r.run("checkupdates", &[]).await {
-                Ok(out) => {
-                    let count = out.lines().filter(|l| !l.trim().is_empty()).count();
-                    if count == 0 {
-                        Ok("Система актуальна · обновлений нет".into())
-                    } else {
-                        Ok(format!("Доступно обновлений пакетов: {count}"))
-                    }
+                Ok(list) => Ok(format!(
+                    "Доступно обновлений: {}",
+                    list.lines().filter(|l| !l.trim().is_empty()).count()
+                )),
+                // Documented exit status for "nothing to update".
+                Err(e) if e == "checkupdates: код 2" => Ok("Система обновлена".into()),
+                Err(e) if e.starts_with("Не найден") => {
+                    Err("Установите pacman-contrib, чтобы проверять обновления".into())
                 }
-                Err(_) => match r.run("pacman", &["-Qu"]).await {
-                    Ok(out) => {
-                        let count = out.lines().filter(|l| !l.trim().is_empty()).count();
-                        if count == 0 {
-                            Ok("Система актуальна · обновлений нет".into())
-                        } else {
-                            Ok(format!("Доступно обновлений пакетов: {count}"))
-                        }
-                    }
-                    Err(_) => Ok("Обновлений не найдено (checkupdates/pacman)".into()),
-                },
+                Err(e) => Err(format!("Не удалось проверить обновления ({e})")),
             }
         }
         _ => Err("Неизвестное действие".into()),
     }
+}
+
+async fn screenshot_path(r: &impl Runner) -> Result<PathBuf> {
+    let pictures = r
+        .run("xdg-user-dir", &["PICTURES"])
+        .await
+        .ok()
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Pictures")))
+        .ok_or("Не найдена папка изображений")?;
+    let dir = pictures.join("Screenshots");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Папка недоступна: {e}"))?;
+    let stamp = r.run("date", &["+%Y-%m-%d_%H-%M-%S"]).await?;
+    Ok(dir.join(format!("nexus_{stamp}.png")))
 }
 
 fn clean_dir_files(dir: &std::path::Path) -> u64 {
@@ -249,25 +253,43 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn fallback_tools_and_arguments() {
         let r = Mock(Mutex::new(vec![
-            ("hyprshot -m region", "missing"),
-            ("slurp", "1,2 10x20"),
-            ("grim -g 1,2 10x20", ""),
             ("kitty", "missing"),
             ("alacritty", ""),
             ("hyprlock", "missing"),
             ("loginctl lock-session", ""),
-            ("xdg-user-dir DOWNLOAD", "/tmp/My Downloads"),
-            ("xdg-open /tmp/My Downloads", ""),
+            ("xdg-user-dir DOWNLOAD", "/usr/share"),
+            ("xdg-open /usr/share", ""),
             ("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle", ""),
             (
                 "wpctl get-volume @DEFAULT_AUDIO_SOURCE@",
                 "Volume: 0.42 [MUTED]",
             ),
         ]));
-        for id in [0, 5, 4, 3, 1] {
+        for id in [5, 4, 3, 1] {
             execute(&r, id).await.unwrap();
         }
         assert!(r.0.lock().unwrap().is_empty());
         assert!(execute(&r, 22).await.is_err());
+        let missing = Mock(std::sync::Mutex::new(vec![(
+            "xdg-user-dir DOWNLOAD",
+            "/nonexistent/nexus",
+        )]));
+        assert!(execute(&missing, 3).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn update_check_reports_failures() {
+        struct Fails(&'static str);
+        impl Runner for Fails {
+            async fn run(&self, _: &str, _: &[&str]) -> Result<String> {
+                Err(self.0.into())
+            }
+            async fn launch(&self, _: &str, _: &[&str]) -> Result<()> {
+                Ok(())
+            }
+        }
+        assert!(execute(&Fails("checkupdates: код 2"), 7).await.is_ok());
+        assert!(execute(&Fails("checkupdates: код 1"), 7).await.is_err());
+        assert!(execute(&Fails("Не найден checkupdates"), 7).await.is_err());
     }
 }

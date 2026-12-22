@@ -56,5 +56,8 @@ pub fn collect_storage(disks: &Disks) -> Vec<StorageEntry> {
             .then_with(|| b.total_bytes.cmp(&a.total_bytes))
             .then_with(|| a.mount_point.cmp(&b.mount_point))
     });
+    // Btrfs subvolumes are one disk with one free space figure.
+    let mut devices = HashSet::new();
+    entries.retain(|e| devices.insert(e.device.clone()));
     entries
 }
