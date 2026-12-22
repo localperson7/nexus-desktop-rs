@@ -1,422 +1,110 @@
 import { Theme } from "../theme.slint";
 import { Live } from "../live.slint";
-import { LineIcon } from "../components/line_icon.slint";
-import { MotionSurface } from "../components/motion_surface.slint";
-import { NexusButton } from "../components/nexus_button.slint";
-import { NexusInput } from "../components/nexus_input.slint";
-import { NexusSelect } from "../components/nexus_select.slint";
+import { FileList, JobProgress } from "../components/files.slint";
+import { Button, Card, Divider, Empty, Field, IconButton, Label, Note, Page, Segmented, Select } from "../components/kit.slint";
 
-component RecentVideoRow inherits Rectangle {
-    in property <string> title;
-    in property <string> meta;
-    in property <string> badge: "Готово";
-    in property <bool> clickable: false;
-    callback clicked();
-
-    height: round(60.0 * Theme.ui-scale) * 1px;
-    border-radius: Theme.radius-sm;
-    background: ta.has-hover && root.clickable ? Theme.surface-hover : Theme.input-bg;
-    border-width: 1px;
-    border-color: Theme.border;
-
-    ta := TouchArea {
-        enabled: root.clickable;
-        mouse-cursor: root.clickable ? pointer : default;
-        clicked => { root.clicked(); }
-    }
-
-    HorizontalLayout {
-        padding: 8px;
-        spacing: 10px;
-
-        Rectangle {
-            width: round(68.0 * Theme.ui-scale) * 1px;
-            height: round(42.0 * Theme.ui-scale) * 1px;
-            y: (parent.height - self.height) / 2;
-            border-radius: 6px;
-            background: @linear-gradient(135deg, Theme.surface-elevated 0%, Theme.input-bg 65%, Theme.accent.with-alpha(0.24) 100%);
-            border-width: 1px;
-            border-color: Theme.border;
-            LineIcon {
-                symbol: "media";
-                icon-size: 16px;
-                ink: Theme.accent-text;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-            }
-        }
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 2px;
-            Text { text: root.title; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 600; overflow: elide; }
-            Text { text: root.meta; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
-        }
-
-        Rectangle {
-            height: 22px;
-            y: (parent.height - self.height) / 2;
-            border-radius: 6px;
-            background: Theme.surface-elevated;
-            border-width: 1px;
-            border-color: Theme.border;
-            HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
-                Text { text: root.badge; color: Theme.text-secondary; font-size: 10px; vertical-alignment: center; }
-            }
-        }
-    }
-}
-
-// Видеоинструменты: smooth high-craft download progress bar, clean yt-dlp/FFmpeg feedback
-export component MediaPage inherits Flickable {
-    property <string> url: "";
-    property <int> format-idx: 0;
-    property <int> quality-idx: 0;
-
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
-
-    body := HorizontalLayout {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
+export component MediaPage inherits Page {
+    property <int> kind;
+    property <int> quality;
+    VerticalLayout {
         spacing: Theme.gap;
-
-        // LEFT COLUMN (~64%): Добавить видео + Предпросмотр + Текущие загрузки
-        VerticalLayout {
-            horizontal-stretch: 64;
-            preferred-width: 0px;
-            spacing: Theme.gap;
-
-            MotionSurface {
+        Card {
+            title: "Скачать по ссылке";
+            vertical-stretch: 0;
+            HorizontalLayout {
                 vertical-stretch: 0;
-                inner-padding: Theme.pad-card;
-                content-spacing: 10px;
-
-                HorizontalLayout {
-                    Text { text: "Добавить видео"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; horizontal-stretch: 1; }
-                    Text { text: Live.tools-status; color: Theme.text-tertiary; font-size: Theme.fs-xs; vertical-alignment: center; }
+                spacing: Theme.u * 2;
+                url := Field {
+                    label: "Ссылка на видео";
+                    placeholder: "https://…";
+                    accepted => { if (self.text != "") { Live.probe-media(self.text); } }
+                    edited => { Live.media-preview-title = ""; Live.media-preview-meta = ""; }
                 }
-
-                HorizontalLayout {
-                    spacing: 10px;
-                    NexusInput {
-                        horizontal-stretch: 1;
-                        text <=> root.url;
-                        placeholder-text: "Вставьте ссылку на видео…";
-                        accepted => {
-                            if (root.url != "" && !Live.media-probing) {
-                                Live.probe-media(root.url);
-                            }
-                        }
-                    }
-                    NexusButton {
-                        text: Live.media-probing ? "Проверка…" : "Проверить";
-                        primary: true;
-                        width: round(124.0 * Theme.ui-scale) * 1px;
-                        enabled: root.url != "" && !Live.media-probing && !Live.working;
-                        clicked => { Live.probe-media(root.url); }
-                    }
-                }
-
-                Text {
-                    text: "Поддерживаются популярные видеохостинги и прямые ссылки http/https";
-                    color: Theme.text-tertiary;
-                    font-size: Theme.fs-xs;
+                Button {
+                    text: Live.media-probing ? "Проверка…" : "Проверить";
+                    enabled: url.text != "" && !Live.media-probing && Live.has-ytdlp;
+                    clicked => { Live.probe-media(url.text); }
                 }
             }
-
-            MotionSurface {
-                vertical-stretch: 1;
-                inner-padding: Theme.pad-card;
-                content-spacing: 10px;
-
-                Text { vertical-stretch: 0; text: "Предварительный просмотр"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
-
-                Rectangle {
-                    vertical-stretch: 1;
-                    border-radius: Theme.radius-sm;
-                    background: Theme.input-bg;
-                    border-width: 1px;
-                    border-color: Theme.border;
-
-                    VerticalLayout {
-                        padding: round(16.0 * Theme.ui-scale) * 1px;
-                        spacing: 12px;
-                        alignment: center;
-
-                        HorizontalLayout {
-                            spacing: round(18.0 * Theme.ui-scale) * 1px;
-                            alignment: stretch;
-
-                            Rectangle {
-                                width: round(280.0 * Theme.ui-scale) * 1px;
-                                height: self.width * 9 / 16;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 8px;
-                                background: @linear-gradient(135deg, Theme.surface-elevated 0%, Theme.input-bg 58%, Theme.accent.with-alpha(0.28) 100%);
-                                border-width: 1px;
-                                border-color: Live.media-preview-title != "" ? Theme.cta-start : Theme.border;
-
-                                LineIcon {
-                                    symbol: "media";
-                                    icon-size: round(32.0 * Theme.ui-scale) * 1px;
-                                    ink: Theme.accent-text;
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                }
-
-                                Rectangle {
-                                    width: 48px;
-                                    height: 20px;
-                                    x: parent.width - self.width - 8px;
-                                    y: parent.height - self.height - 8px;
-                                    border-radius: 5px;
-                                    background: #000000B0;
-                                    Text {
-                                        width: parent.width;
-                                        height: parent.height;
-                                        text: Live.media-preview-title != "" ? "HD" : "16:9";
-                                        color: #FFFFFF;
-                                        font-size: 10px;
-                                        font-weight: 600;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                            }
-
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                alignment: space-between;
-                                spacing: 6px;
-
-                                VerticalLayout {
-                                    spacing: 4px;
-                                    Text {
-                                        text: Live.media-preview-title != "" ? Live.media-preview-title : "Вставьте ссылку и нажмите «Проверить»";
-                                        color: Theme.text-primary;
-                                        font-size: Theme.fs-md;
-                                        font-weight: 600;
-                                        wrap: word-wrap;
-                                    }
-                                    Text {
-                                        text: Live.media-preview-meta != "" ? Live.media-preview-meta : "Разрешение, длительность и кодек загрузятся автоматически";
-                                        color: Theme.text-secondary;
-                                        font-size: Theme.fs-sm;
-                                        wrap: word-wrap;
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    Text {
-                                        horizontal-stretch: 1;
-                                        text: Live.player != "" ? ("MPRIS: " + (Live.title != "" ? Live.title : Live.player)) : "MPRIS: нет активного плеера";
-                                        color: Theme.text-tertiary;
-                                        font-size: Theme.fs-xs;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    NexusButton { text: "«"; width: round(34.0 * Theme.ui-scale) * 1px; height: round(28.0 * Theme.ui-scale) * 1px; enabled: Live.player != ""; clicked => { Live.media(0); } }
-                                    NexusButton { text: Live.playback == "Playing" ? "Пауза" : "Играть"; width: round(88.0 * Theme.ui-scale) * 1px; height: round(28.0 * Theme.ui-scale) * 1px; enabled: Live.player != ""; clicked => { Live.media(1); } }
-                                    NexusButton { text: "»"; width: round(34.0 * Theme.ui-scale) * 1px; height: round(28.0 * Theme.ui-scale) * 1px; enabled: Live.player != ""; clicked => { Live.media(2); } }
-                                }
-                            }
-                        }
-                    }
+            if Live.media-preview-title != "": Rectangle {
+                vertical-stretch: 0;
+                background: Theme.accent-soft;
+                border-radius: Theme.r-s;
+                VerticalLayout {
+                    padding: Theme.u * 3;
+                    spacing: 2px;
+                    Label { text: Live.media-preview-title; font-weight: 600; wrap: word-wrap; }
+                    Note { text: Live.media-preview-meta; }
                 }
             }
-
-            // Card 3: Текущие загрузки — smooth high-craft progress bar (no jerky pulse)
-            MotionSurface {
+            HorizontalLayout {
                 vertical-stretch: 0;
-                inner-padding: Theme.pad-card;
-                content-spacing: 10px;
-
-                Text { text: "Текущие загрузки и обработка"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
-
-                Rectangle {
-                    height: round(78.0 * Theme.ui-scale) * 1px;
-                    border-radius: Theme.radius-sm;
-                    background: Theme.input-bg;
-                    border-width: 1px;
-                    border-color: Live.working ? Theme.border-accent-soft : Theme.border;
-                    animate border-color { duration: Theme.anim-fast; }
-
-                    VerticalLayout {
-                        padding: 12px;
-                        alignment: center;
-                        spacing: 8px;
-
-                        HorizontalLayout {
-                            Text {
-                                horizontal-stretch: 1;
-                                text: Live.job != "" ? Live.job : "Ожидание задачи загрузки";
-                                color: Theme.text-primary;
-                                font-size: Theme.fs-sm;
-                                font-weight: 500;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: Live.working ? (round(Live.fraction * 100) + "%") : (Live.fraction >= 0.99 ? "100%" : "0%");
-                                color: Theme.accent-text;
-                                font-size: Theme.fs-sm;
-                                font-weight: 600;
-                            }
-                        }
-
-                        // Smooth NeoGlass progress bar with delicate 1px specular sheen
-                        Rectangle {
-                            height: 7px;
-                            border-radius: 3.5px;
-                            background: Theme.surface-hover;
-                            clip: true;
-
-                            Rectangle {
-                                x: 0px;
-                                y: 0px;
-                                height: parent.height;
-                                width: parent.width * clamp(Live.fraction, 0.0, 1.0);
-                                border-radius: 3.5px;
-                                background: @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%);
-                                animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-
-                                Rectangle {
-                                    x: 2px;
-                                    y: 1px;
-                                    width: max(0px, parent.width - 4px);
-                                    height: 1px;
-                                    background: #FFFFFF55;
-                                }
-                            }
-                        }
-
-                        Text {
-                            text: "Скорость: " + Live.media-speed + "  •  Осталось: " + Live.media-eta;
-                            color: Theme.text-tertiary;
-                            font-size: Theme.fs-xs;
-                        }
+                spacing: Theme.gap;
+                VerticalLayout {
+                    horizontal-stretch: 3;
+                    preferred-width: 0px;
+                    spacing: Theme.u;
+                    Note { text: "Что сохранить"; }
+                    Segmented { label: "Что сохранить"; model: ["Видео", "Звук", "Обложка"]; index <=> root.kind; selected => { root.quality = 0; } }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 2;
+                    preferred-width: 0px;
+                    spacing: Theme.u;
+                    Note { text: root.kind == 2 ? "Формат" : "Качество"; }
+                    Select {
+                        label: "Качество";
+                        model: root.kind == 0 ? ["Лучшее", "До 1080p", "До 720p", "До 480p"] : root.kind == 1 ? ["MP3, лучшее", "MP3, 320 кбит/с"] : ["JPG", "PNG"];
+                        index <=> root.quality;
                     }
                 }
-            }
-        }
-
-        // RIGHT COLUMN (~36%): Параметры сохранения + Недавние видео
-        VerticalLayout {
-            horizontal-stretch: 36;
-            preferred-width: 0px;
-            min-width: 280px;
-            spacing: Theme.gap;
-
-            MotionSurface {
-                vertical-stretch: 0;
-                inner-padding: Theme.pad-card;
-                content-spacing: 10px;
-
-                Text { text: "Параметры сохранения"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
-
                 VerticalLayout {
-                    vertical-stretch: 0;
-                    spacing: 4px;
-                    Text { text: "Формат"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
-                    NexusSelect {
-                        model: ["MP4 (.mp4)", "MP3 (.mp3)", "JPEG (.jpg)", "PNG (.png)"];
-                        current-index <=> root.format-idx;
-                        selected(_) => { root.quality-idx = 0; }
-                    }
-                }
-
-                VerticalLayout {
-                    vertical-stretch: 0;
-                    spacing: 4px;
-                    Text { text: "Качество / Разрешение"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
-                    NexusSelect {
-                        model: root.format-idx == 0
-                            ? ["Лучшее", "1080p Full HD", "720p HD", "480p SD"]
-                            : root.format-idx == 1
-                                ? ["Лучшее", "Аудио 320k"]
-                                : ["Оригинал"];
-                        current-index <=> root.quality-idx;
-                    }
-                }
-
-                VerticalLayout {
-                    vertical-stretch: 0;
-                    spacing: 4px;
-                    Text { text: "Сохранить в"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
+                    horizontal-stretch: 4;
+                    preferred-width: 0px;
+                    spacing: Theme.u;
+                    Note { text: "Папка"; }
                     HorizontalLayout {
-                        spacing: 8px;
-                        NexusInput {
-                            horizontal-stretch: 1;
-                            text <=> Live.media-dir;
-                            placeholder-text: "~/Downloads/NEXUS Media";
-                        }
-                        NexusButton {
-                            text: "Обзор";
-                            width: round(78.0 * Theme.ui-scale) * 1px;
-                            enabled: !Live.working;
-                            clicked => { Live.pick-media-dir(); }
-                        }
-                    }
-                }
-
-                NexusButton {
-                    height: round(42.0 * Theme.ui-scale) * 1px;
-                    text: Live.working ? "Скачивание…" : "Скачать видео";
-                    primary: true;
-                    enabled: !Live.working && root.url != "";
-                    clicked => {
-                        Live.start(
-                            true,
-                            root.url,
-                            root.format-idx,
-                            root.format-idx == 1 && root.quality-idx == 1 ? 4 : root.quality-idx
-                        );
+                        spacing: Theme.u * 2;
+                        Field { label: "Папка для загрузок"; placeholder: "~/Downloads"; text <=> Live.media-dir; }
+                        Button { text: "Выбрать"; clicked => { Live.pick-media-dir(); } }
                     }
                 }
             }
-
-            MotionSurface {
-                vertical-stretch: 1;
-                inner-padding: Theme.pad-card;
-                content-spacing: 10px;
-
-                Text { text: "Недавние видео"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
-
-                VerticalLayout {
-                    vertical-stretch: 1;
-                    spacing: 8px;
-
-                    if Live.downloads.length == 0: VerticalLayout {
-                        vertical-stretch: 1;
-                        alignment: center;
-                        spacing: 4px;
-                        Text { text: "Загруженных видео пока нет"; color: Theme.text-secondary; font-size: Theme.fs-sm; horizontal-alignment: center; }
-                        Text { text: "Готовые файлы появятся здесь с быстрым переходом в папку"; color: Theme.text-tertiary; font-size: Theme.fs-xs; wrap: word-wrap; horizontal-alignment: center; }
-                    }
-
-                    if Live.downloads.length > 0: Flickable {
-                        vertical-stretch: 1;
-                        content-width: self.width;
-                        content-height: dl-col.preferred-height;
-                        dl-col := VerticalLayout {
-                            width: parent.width;
-                            spacing: 8px;
-                            for file in Live.downloads: RecentVideoRow {
-                                title: file;
-                                meta: "yt-dlp • Сохранено";
-                                badge: "Готово";
-                                clickable: true;
-                                clicked => { Live.folder(file); }
-                            }
-                        }
-                    }
-
-                    Rectangle { vertical-stretch: 1; background: transparent; }
+            if Live.working && Live.working-download: JobProgress { name: "Загрузка"; vertical-stretch: 0; }
+            if !Live.working || !Live.working-download: Button {
+                text: "Скачать";
+                icon: "download";
+                primary: true;
+                enabled: url.text != "" && !Live.working && Live.has-ytdlp;
+                clicked => {
+                    Live.start(true, url.text, root.kind == 2 ? 2 + root.quality : root.kind,
+                        root.kind == 1 && root.quality == 1 ? 4 : root.kind == 0 ? root.quality : 0);
                 }
+            }
+            if Live.working && !Live.working-download: Note { text: "Идёт преобразование файла, загрузка станет доступна после него."; }
+            if !Live.has-ytdlp: Note { text: "Установите yt-dlp: sudo pacman -S yt-dlp"; color: Theme.warn; }
+        }
+        FileList {
+            title: "Загрузки";
+            vertical-stretch: 1;
+            files: Live.downloads;
+            empty-title: "Пока ничего нет";
+            empty-note: "Здесь появятся файлы, скачанные с момента запуска.";
+        }
+        Card {
+            vertical-stretch: 0;
+            HorizontalLayout {
+                vertical-stretch: 0;
+                spacing: Theme.u * 2;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Label { text: Live.player == "" ? "Плеер не запущен" : Live.title != "" ? Live.title : Live.player; font-weight: 500; min-width: 0px; }
+                    Note { text: Live.player == "" ? (Live.media-state != "" ? Live.media-state : "Управление появится, когда заиграет музыка или видео") : (Live.artist != "" ? Live.artist + " · " : "") + Live.player; }
+                }
+                IconButton { icon: "prev"; label: "Предыдущий трек"; enabled: Live.player != ""; clicked => { Live.media(0); } }
+                IconButton { icon: Live.playback == "Playing" ? "pause" : "play"; label: Live.playback == "Playing" ? "Пауза" : "Воспроизвести"; enabled: Live.player != ""; clicked => { Live.media(1); } }
+                IconButton { icon: "next"; label: "Следующий трек"; enabled: Live.player != ""; clicked => { Live.media(2); } }
             }
         }
     }

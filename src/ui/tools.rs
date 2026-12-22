@@ -1,705 +1,776 @@
+//! Automations, converter and downloader wiring.
 use super::*;
 use crate::{
     actions::{Linux, Runner},
     automations::{self, Rules},
     converter,
+    hypr::Hotkey,
 };
 use slint::Model;
-use tokio::runtime::Handle;
-pub(super) type Shutdown = (
-    tokio::sync::oneshot::Sender<()>,
-    tokio::task::JoinHandle<()>,
-);
-pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) -> Shutdown {
-    let l = app.global::<Live>();
-    l.on_extract(|s| {
-        automations::single_code(s.as_str())
-            .unwrap_or_default()
-            .into()
+use tokio::{runtime::Handle, sync::watch, task::JoinHandle};
+
+/// Background work that has to undo system changes before the process exits.
+pub(super) struct Shutdown {
+    profile_stop: tokio::sync::oneshot::Sender<()>,
+    profile: JoinHandle<()>,
+    awake_stop: tokio::sync::oneshot::Sender<()>,
+    awake_task: JoinHandle<()>,
+    hotkeys_stop: tokio::sync::oneshot::Sender<()>,
+    hotkeys: JoinHandle<()>,
+    jobs: Jobs,
+    code: CopiedCode,
+}
+
+/// The sign-in code NEXUS last put into the clipboard.
+type CopiedCode = Arc<Mutex<Option<String>>>;
+
+/// The running conversion or download; the lock is held until it has cleaned up.
+#[derive(Clone, Default)]
+struct Jobs {
+    cancel: Arc<Notify>,
+    running: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Shutdown {
+    pub(super) async fn finish(self) {
+        let _ = self.profile_stop.send(());
+        let _ = self.hotkeys_stop.send(());
+        let _ = self.awake_stop.send(());
+        self.jobs.cancel.notify_waiters();
+        let code = self.code.lock().unwrap().take();
+        if let Some(code) = code {
+            automations::forget_copied(&code).await;
+        }
+        let limit = Duration::from_secs(6);
+        let (profile, awake, hotkeys, _) = tokio::join!(
+            tokio::time::timeout(limit, self.profile),
+            tokio::time::timeout(limit, self.awake_task),
+            tokio::time::timeout(limit, self.hotkeys),
+            tokio::time::timeout(limit, self.jobs.running.lock())
+        );
+        if !matches!(
+            (profile, awake, hotkeys),
+            (Ok(Ok(())), Ok(Ok(())), Ok(Ok(())))
+        ) {
+            eprintln!("Не удалось подтвердить возврат системных настроек");
+        }
+    }
+}
+
+/// Runs an async action and shows its outcome as a toast.
+fn report(
+    rt: &Handle,
+    app: &slint::Weak<AppWindow>,
+    work: impl Future<Output = Result<String, String>> + Send + 'static,
+) {
+    let app = app.clone();
+    rt.spawn(async move {
+        let result = work.await;
+        let _ = app.upgrade_in_event_loop(move |a| toast(&a, result));
     });
-    let preview = app.as_weak();
-    l.on_preview(move |source, format| {
-        if let Some(app) = preview.upgrade() {
-            let dst = converter::output(std::path::Path::new(source.as_str()), format as usize)
-                .map(|p| p.display().to_string())
-                .unwrap_or_default();
-            app.global::<Live>().set_destination(dst.into());
+}
+
+pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) -> Shutdown {
+    let jobs = converter_tools(app, rt, config.clone());
+    let code = CopiedCode::default();
+    one_click_tools(app, rt);
+
+    let l = app.global::<Live>();
+    let initial = config.lock().unwrap().options.automation.clone();
+    show_rules(&l, &initial);
+
+    let (rules_tx, rules_rx) = watch::channel((
+        initial.clone(),
+        app.global::<Live>().get_active_profile().to_string(),
+    ));
+    let (clean_tx, clean_rx) = watch::channel(initial.clean);
+    let (otp_tx, otp_rx) = watch::channel(initial.otp_dbus);
+    let (awake_tx, awake_rx) = watch::channel(initial.caffeine);
+    let (gmail_tx, gmail_rx) = watch::channel(gmail_state(&initial));
+
+    let recheck = gmail_tx.clone();
+
+    // Single place that persists rules and hands them to the watchers.
+    let apply = {
+        let weak = app.as_weak();
+        let rules_tx = rules_tx.clone();
+        let awake_tx = awake_tx.clone();
+        move |edit: &dyn Fn(&mut Rules)| -> bool {
+            let Some(app) = weak.upgrade() else {
+                return false;
+            };
+            let mut cfg = config.lock().unwrap();
+            let mut next = cfg.clone();
+            edit(&mut next.options.automation);
+            let rules = next.options.automation.clone();
+            let l = app.global::<Live>();
+            let result = if rules.layout && automations::parse(&rules.rules).is_none() {
+                Err("Правила записываются так: kitty=0,telegram=1".to_string())
+            } else {
+                next.save().map_err(|e| format!("Не сохранено: {e}"))
+            };
+            if let Err(e) = result {
+                show_rules(&l, &cfg.options.automation);
+                toast(&app, Err(e));
+                return false;
+            }
+            *cfg = next;
+            show_rules(&l, &rules);
+            // Unrelated switches must not restart these: the mail check would lose its place.
+            send_changed(&clean_tx, rules.clean);
+            send_changed(&otp_tx, rules.otp_dbus);
+            send_changed(&awake_tx, rules.caffeine);
+            send_changed(&gmail_tx, gmail_state(&rules));
+            rules_tx.send_modify(|s| s.0 = rules);
+            true
+        }
+    };
+
+    let weak = app.as_weak();
+    let save = apply.clone();
+    let seen = std::cell::Cell::new((initial.performance, initial.stream_mic));
+    l.on_automate(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let l = app.global::<Live>();
+        let before = seen.get();
+        let saved = save(&|r| {
+            r.clean = l.get_clean();
+            r.performance = l.get_performance();
+            r.stream_mic = l.get_stream_mic();
+            r.layout = l.get_layout();
+            r.rules = l.get_rules().into();
+            r.game = l.get_game();
+            r.night = l.get_night();
+            r.gpu = l.get_gpu();
+            r.otp_dbus = l.get_otp_dbus();
+            r.gmail_enabled = l.get_gmail_enabled() && l.get_gmail_ready();
+            r.caffeine = l.get_caffeine();
+            r.hotkey_layout = l.get_hotkey_layout();
+            r.hotkey_word = l.get_hotkey_word();
+            r.hotkey_ocr = l.get_hotkey_ocr();
+            r.hotkey_picker = l.get_hotkey_picker();
+        });
+        // A failed save has put the switches back, so read them again.
+        seen.set((l.get_performance(), l.get_stream_mic()));
+        // These two act on the current profile at once; its volume is left alone.
+        let active = l.get_active_profile();
+        if saved
+            && ((before.0 != l.get_performance() && active == GAMING)
+                || (!before.1 && l.get_stream_mic() && active == STREAM))
+        {
+            l.invoke_apply_profile(active, -1);
         }
     });
-    let exe_path = std::env::current_exe()
-        .ok()
+    let weak = app.as_weak();
+    let save = apply.clone();
+    l.on_save_gmail(move |email, password| {
+        let Some(app) = weak.upgrade() else { return };
+        let (email, password) = (email.trim().to_string(), password.replace(' ', ""));
+        if !email.contains('@') || password.is_empty() {
+            toast(&app, Err("Введите адрес Gmail и пароль приложения".into()));
+            return;
+        }
+        if save(&|r| {
+            r.gmail_email = email.clone();
+            r.gmail_app_password = password.clone();
+            r.gmail_enabled = true;
+        }) {
+            // Check at once even if nothing changed and the watcher is backing off.
+            recheck.send_modify(|_| {});
+            toast(&app, Ok("Сохранено, проверяю вход в почту…".into()));
+        }
+    });
+    let weak = app.as_weak();
+    let save = apply.clone();
+    l.on_forget_gmail(move || {
+        if save(&|r| {
+            r.gmail_enabled = false;
+            r.gmail_email.clear();
+            r.gmail_app_password.clear();
+        }) && let Some(app) = weak.upgrade()
+        {
+            toast(&app, Ok(removed("Адрес и пароль удалены")));
+        }
+    });
+
+    let exe = std::env::current_exe()
         .map(|p| p.display().to_string())
-        .unwrap_or_else(|| "nexus-desktop-rs".to_string());
-    l.set_hotkey_bind(automations::hyprland_bind_line(&exe_path).into());
-
-    let weak_dir = app.as_weak();
-    rt.spawn(async move {
-        let dir = converter::default_media_dir().await;
-        let has_ytdlp = Linux.run("yt-dlp", &["--version"]).await.is_ok();
-        let has_ffmpeg = Linux.run("ffmpeg", &["-version"]).await.is_ok();
-        let status = match (has_ytdlp, has_ffmpeg) {
-            (true, true) => "yt-dlp · FFmpeg готовы".to_string(),
-            (true, false) => "yt-dlp готов · установите ffmpeg".to_string(),
-            (false, true) => "FFmpeg готов · установите yt-dlp".to_string(),
-            (false, false) => "Установите yt-dlp и ffmpeg".to_string(),
-        };
-        let _ = weak_dir.upgrade_in_event_loop(move |a| {
-            let g = a.global::<Live>();
-            g.set_media_dir(dir.into());
-            g.set_tools_status(status.into());
-        });
-    });
-
-    let weak_hk = app.as_weak();
-    let rt_hk = rt.clone();
-    let exe_for_bind = exe_path.clone();
-    l.on_bind_hotkey(move |live_register| {
-        let w = weak_hk.clone();
-        let exe = exe_for_bind.clone();
-        rt_hk.spawn(async move {
-            let msg = if live_register {
-                automations::register_hyprland_bind(&exe)
-                    .await
-                    .unwrap_or_else(|e| e)
-            } else {
-                let line = automations::hyprland_bind_line(&exe);
-                match automations::copy_text(&line, false).await {
-                    Ok(()) => "Строка bind скопирована в буфер".to_string(),
-                    Err(e) => e,
-                }
-            };
-            let _ = w.upgrade_in_event_loop(move |a| {
-                a.global::<Live>().set_hotkey_status(msg.into());
-            });
-        });
-    });
-
-    let weak_probe = app.as_weak();
-    let rt_probe = rt.clone();
-    l.on_probe_media(move |url| {
-        let Some(app) = weak_probe.upgrade() else {
+        .unwrap_or_else(|_| "nexus-desktop-rs".into());
+    let weak = app.as_weak();
+    let handle = rt.clone();
+    let bind_exe = exe.clone();
+    l.on_copy_bind(move |id| {
+        let Some(key) = Hotkey::from_id(id) else {
             return;
         };
+        let line = key.bind_line(&bind_exe);
+        report(&handle, &weak, async move {
+            automations::copy_text(&line, false).await?;
+            Ok("Строка для конфигурации Hyprland скопирована".into())
+        });
+    });
+
+    let problem = |app: &AppWindow| {
+        let weak = app.as_weak();
+        move |text: String| {
+            let _ = weak.upgrade_in_event_loop(move |a| toast(&a, Err(text)));
+        }
+    };
+    let weak = app.as_weak();
+    let hotkey_problem = move |failed: Option<Hotkey>, text: String| {
+        let _ = weak.upgrade_in_event_loop(move |a| {
+            // The switch shows what actually works.
+            let l = a.global::<Live>();
+            if let Some(key) = failed {
+                match key {
+                    Hotkey::Layout => l.set_hotkey_layout(false),
+                    Hotkey::Word => l.set_hotkey_word(false),
+                    Hotkey::Ocr => l.set_hotkey_ocr(false),
+                    Hotkey::Picker => l.set_hotkey_picker(false),
+                }
+                l.invoke_automate();
+            }
+            toast(&a, Err(text));
+        });
+    };
+    let (hotkeys_stop, stopped) = tokio::sync::oneshot::channel();
+    let hotkeys = rt.spawn(automations::watchers::watch_hotkeys(
+        rules_rx.clone(),
+        exe,
+        hotkey_problem,
+        stopped,
+    ));
+    let weak = app.as_weak();
+    rt.spawn(automations::watchers::watch_hyprland_socket2(
+        rules_rx.clone(),
+        move |profile| {
+            let _ = weak.upgrade_in_event_loop(move |a| switch_profile(&a, profile));
+        },
+        problem(app),
+    ));
+    let weak = app.as_weak();
+    rt.spawn(automations::watchers::watch_clipboard_clean_urls(
+        clean_rx,
+        move |text| {
+            let _ = weak.upgrade_in_event_loop(move |a| toast(&a, Ok(text)));
+        },
+    ));
+    let weak = app.as_weak();
+    let handle = rt.clone();
+    let copied = code.clone();
+    rt.spawn(automations::otp::watch_dbus_notifications(
+        otp_rx,
+        move |code, source| publish_code(&handle, weak.clone(), copied.clone(), code, source),
+    ));
+    rt.spawn(watch_mail(
+        app.as_weak(),
+        rt.clone(),
+        code.clone(),
+        gmail_rx,
+    ));
+    rt.spawn(watch_schedule(app.as_weak(), rules_rx));
+    let weak = app.as_weak();
+    let (awake_stop, awake_stopped) = tokio::sync::oneshot::channel();
+    let awake_task = rt.spawn(automations::watchers::watch_caffeine(
+        awake_rx,
+        move |result| {
+            let _ = weak.upgrade_in_event_loop(move |a| toast(&a, result));
+        },
+        awake_stopped,
+    ));
+
+    let (profile_stop, profile) = profile_effects(app, rt, rules_tx);
+    // Blur was given back when NEXUS closed; the saved gaming profile takes it again.
+    if initial.performance && l.get_active_profile() == GAMING {
+        l.invoke_apply_profile(GAMING.into(), -1);
+    }
+    Shutdown {
+        profile_stop,
+        profile,
+        awake_stop,
+        awake_task,
+        hotkeys_stop,
+        hotkeys,
+        jobs,
+        code,
+    }
+}
+
+fn send_changed<T: PartialEq>(tx: &watch::Sender<T>, value: T) {
+    tx.send_if_modified(|old| {
+        let changed = *old != value;
+        *old = value;
+        changed
+    });
+}
+
+fn show_rules(l: &Live, r: &Rules) {
+    l.set_clean(r.clean);
+    l.set_performance(r.performance);
+    l.set_stream_mic(r.stream_mic);
+    l.set_layout(r.layout);
+    l.set_rules(r.rules.clone().into());
+    l.set_game(r.game);
+    l.set_night(r.night);
+    l.set_gpu(r.gpu);
+    l.set_otp_dbus(r.otp_dbus);
+    l.set_gmail_ready(!r.gmail_email.is_empty() && !r.gmail_app_password.is_empty());
+    l.set_gmail_enabled(r.gmail_enabled);
+    l.set_gmail_email(r.gmail_email.clone().into());
+    l.set_caffeine(r.caffeine);
+    l.set_hotkey_layout(r.hotkey_layout);
+    l.set_hotkey_word(r.hotkey_word);
+    l.set_hotkey_ocr(r.hotkey_ocr);
+    l.set_hotkey_picker(r.hotkey_picker);
+}
+
+const GAMING: &str = "Игровой";
+const STREAM: &str = "Стрим / Медиа";
+
+type MailState = Option<(String, String)>;
+fn gmail_state(r: &Rules) -> MailState {
+    (r.gmail_enabled && !r.gmail_email.is_empty() && !r.gmail_app_password.is_empty())
+        .then(|| (r.gmail_email.clone(), r.gmail_app_password.clone()))
+}
+
+fn switch_profile(app: &AppWindow, name: &str) {
+    if app.global::<Live>().get_active_profile() != name {
+        app.global::<Live>().invoke_select_profile(name.into());
+    }
+}
+
+/// Applies profile volume and blur one at a time and restores blur on exit.
+fn profile_effects(
+    app: &AppWindow,
+    rt: &Handle,
+    rules_tx: watch::Sender<(Rules, String)>,
+) -> (tokio::sync::oneshot::Sender<()>, JoinHandle<()>) {
+    let (send, mut recv) = watch::channel(None::<(String, Option<u8>, bool, bool)>);
+    let weak = app.as_weak();
+    app.global::<Live>().on_apply_profile(move |name, volume| {
+        let Some(app) = weak.upgrade() else { return };
+        let l = app.global::<Live>();
+        rules_tx.send_modify(|state| state.1 = name.to_string());
+        send.send_replace(Some((
+            name.to_string(),
+            u8::try_from(volume).ok(),
+            l.get_performance() && name == GAMING,
+            l.get_stream_mic() && name == STREAM,
+        )));
+    });
+    let weak = app.as_weak();
+    let (stop, mut stopping) = tokio::sync::oneshot::channel();
+    let worker = rt.spawn(async move {
+        let mut saved = None;
+        loop {
+            tokio::select! {
+                biased;
+                _ = &mut stopping => break,
+                changed = recv.changed() => if changed.is_err() { break },
+            }
+            let Some((name, volume, no_blur, unmute)) = recv.borrow_and_update().clone() else {
+                continue;
+            };
+            let sound = crate::profiles::dispatch(&Linux, volume, unmute).await;
+            let blur = crate::profiles::blur(&Linux, no_blur, &mut saved).await;
+            let result = match (sound, blur) {
+                (Ok(a), Ok(b)) => Ok([format!("Профиль «{name}»"), a, b]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ")),
+                (Err(e), _) | (_, Err(e)) => Err(format!("Профиль «{name}»: {e}")),
+            };
+            let _ = weak.upgrade_in_event_loop(move |a| toast(&a, result));
+        }
+        if let Err(e) = crate::profiles::blur(&Linux, false, &mut saved).await {
+            eprintln!("Hyprland: {e}");
+        }
+    });
+    (stop, worker)
+}
+
+fn one_click_tools(app: &AppWindow, rt: &Handle) {
+    let l = app.global::<Live>();
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_clip(move |url| {
+        report(&handle, &weak, async move {
+            automations::clipboard(url).await?;
+            Ok(if url {
+                "Ссылка очищена от меток"
+            } else {
+                "Раскладка в буфере исправлена, вставьте текст"
+            }
+            .into())
+        });
+    });
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_strip_formatting(move || {
+        report(&handle, &weak, automations::strip_clipboard_formatting());
+    });
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_run_ocr(move || report(&handle, &weak, automations::ocr_region_cli()));
+
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_run_color_picker(move || {
+        let app = weak.clone();
+        report(&handle, &weak, async move {
+            let hex = automations::pick_color_hex().await?;
+            let shown = hex.clone();
+            let _ = app.upgrade_in_event_loop(move |a| {
+                let g = a.global::<Live>();
+                if let Some((red, green, blue)) = parse_hex_rgb(&shown) {
+                    g.set_picked_color(slint::Color::from_rgb_u8(red, green, blue));
+                }
+                g.set_picked_hex(shown.into());
+            });
+            Ok(format!("Цвет {hex} скопирован"))
+        });
+    });
+
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_copy_otp(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let code = app.global::<Live>().get_otp_code().to_string();
+        report(&handle, &weak, async move {
+            automations::copy_text(&code, true).await?;
+            Ok("Код скопирован".into())
+        });
+    });
+    let weak = app.as_weak();
+    l.on_clear_otp(move || {
+        if let Some(app) = weak.upgrade() {
+            app.global::<Live>().set_otp_code("".into());
+        }
+    });
+}
+
+fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) -> Jobs {
+    let l = app.global::<Live>();
+    let weak = app.as_weak();
+    l.on_preview(move |source, format| {
+        if let Some(app) = weak.upgrade() {
+            let path = converter::output(std::path::Path::new(source.as_str()), format as usize)
+                .map(|p| p.display().to_string())
+                .unwrap_or_default();
+            let l = app.global::<Live>();
+            let part = |p: Option<&std::ffi::OsStr>| -> slint::SharedString {
+                p.unwrap_or_default().to_string_lossy().as_ref().into()
+            };
+            let target = std::path::Path::new(&path);
+            l.set_source_name(part(std::path::Path::new(source.as_str()).file_name()));
+            l.set_destination_name(part(target.file_name()));
+            l.set_destination_folder(part(target.parent().map(|p| p.as_os_str())));
+            l.set_destination(path.into());
+        }
+    });
+    let weak = app.as_weak();
+    let saved = config.lock().unwrap().options.media_dir.clone();
+    rt.spawn(async move {
+        let dir = if saved.is_empty() {
+            converter::default_media_dir().await
+        } else {
+            saved
+        };
+        let (downloader, ffmpeg) = tokio::join!(
+            Linux.run("yt-dlp", &["--version"]),
+            Linux.run("ffmpeg", &["-version"])
+        );
+        let _ = weak.upgrade_in_event_loop(move |a| {
+            let g = a.global::<Live>();
+            g.set_media_dir(dir.into());
+            g.set_has_ytdlp(downloader.is_ok());
+            g.set_has_ffmpeg(ffmpeg.is_ok());
+        });
+    });
+
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_probe_media(move |url| {
+        let Some(app) = weak.upgrade() else { return };
         let l = app.global::<Live>();
         if l.get_media_probing() {
             return;
         }
         l.set_media_probing(true);
-        l.set_media_preview_title("Проверка ссылки…".into());
-        l.set_media_preview_meta("Запрос метаданных через yt-dlp".into());
-        let w = weak_probe.clone();
-        let url_str = url.to_string();
-        rt_probe.spawn(async move {
-            let res = crate::media::probe_url(&url_str).await;
+        l.set_media_preview_title("".into());
+        l.set_media_preview_meta("".into());
+        let w = weak.clone();
+        handle.spawn(async move {
+            let result = crate::media::probe_url(&url).await;
             let _ = w.upgrade_in_event_loop(move |a| {
                 let l = a.global::<Live>();
                 l.set_media_probing(false);
-                match res {
+                match result {
                     Ok(info) => {
                         l.set_media_preview_title(info.title.into());
                         l.set_media_preview_meta(info.meta.into());
                     }
-                    Err(err) => {
-                        l.set_media_preview_title("Не удалось проверить ссылку".into());
-                        l.set_media_preview_meta(err.into());
-                    }
+                    Err(e) => toast(&a, Err(e)),
                 }
             });
         });
     });
 
-    let weak_mdir = app.as_weak();
-    let rt_mdir = rt.clone();
+    let (weak, handle) = (app.as_weak(), rt.clone());
     l.on_pick_media_dir(move || {
-        let w = weak_mdir.clone();
-        rt_mdir.spawn(async move {
-            let res = converter::dir_picker().await;
-            let _ = w.upgrade_in_event_loop(move |a| match res {
-                Ok(dir) => a.global::<Live>().set_media_dir(dir.into()),
-                Err(e) => a.global::<Live>().set_job(e.into()),
+        let w = weak.clone();
+        handle.spawn(async move {
+            let picked = converter::dir_picker().await;
+            let _ = w.upgrade_in_event_loop(move |a| match picked {
+                Ok(Some(dir)) => a.global::<Live>().set_media_dir(dir.into()),
+                Ok(None) => {}
+                Err(e) => toast(&a, Err(e)),
             });
         });
     });
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_pick(move || {
+        let w = weak.clone();
+        handle.spawn(async move {
+            let picked = converter::picker().await;
+            let _ = w.upgrade_in_event_loop(move |a| match picked {
+                Ok(Some(file)) => a.global::<Live>().set_source(file.into()),
+                Ok(None) => {}
+                Err(e) => toast(&a, Err(e)),
+            });
+        });
+    });
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_folder(move |path| {
+        let w = weak.clone();
+        handle.spawn(async move {
+            let Some(dir) = std::path::Path::new(path.as_str())
+                .parent()
+                .and_then(|d| d.to_str())
+            else {
+                return;
+            };
+            let opened = if std::path::Path::new(dir).is_dir() {
+                Linux.launch("xdg-open", &[dir]).await
+            } else {
+                Err(format!("Папки больше нет: {dir}"))
+            };
+            if let Err(e) = opened {
+                let _ = w.upgrade_in_event_loop(move |a| toast(&a, Err(e)));
+            }
+        });
+    });
 
-    let weak = app.as_weak();
-    let runtime = rt.clone();
-    l.on_start(move |download, input, f, q| {
+    let jobs = Jobs::default();
+    let all = jobs.clone();
+    let stop = jobs.cancel.clone();
+    l.on_cancel_job(move || stop.notify_waiters());
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_start(move |download, input, format, quality| {
         let Some(app) = weak.upgrade() else { return };
         let l = app.global::<Live>();
         if l.get_working() {
             return;
         }
         l.set_working(true);
+        l.set_working_download(download);
         l.set_fraction(0.);
-        l.set_media_speed("—".into());
-        l.set_media_eta("—".into());
-        l.set_job("Обработка…".into());
-        let custom_dir = download.then(|| l.get_media_dir().to_string());
-        let w = weak.clone();
-        let input = input.to_string();
-        runtime.spawn(async move {
-            let result = converter::run(
-                download,
-                input,
-                f as usize,
-                q as usize,
-                custom_dir,
-                |n, spd, eta| {
-                    let _ = w.upgrade_in_event_loop(move |a| {
-                        let l = a.global::<Live>();
-                        l.set_fraction(n);
-                        if let Some(s) = spd {
-                            l.set_media_speed(s.into());
-                        }
-                        if let Some(e) = eta {
-                            l.set_media_eta(e.into());
-                        }
-                    });
-                },
-            )
-            .await;
+        l.set_media_speed("".into());
+        l.set_media_eta("".into());
+        let folder = download.then(|| l.get_media_dir().to_string());
+        if let Some(folder) = &folder {
+            let mut cfg = config.lock().unwrap();
+            if cfg.options.media_dir != *folder {
+                let mut next = cfg.clone();
+                next.options.media_dir = folder.clone();
+                // Only a convenience for the next launch; the download does not depend on it.
+                if next.save().is_ok() {
+                    *cfg = next;
+                }
+            }
+        }
+        let (w, jobs) = (weak.clone(), jobs.clone());
+        handle.spawn(async move {
+            let running = jobs.running.lock().await;
+            let progress = |fraction, speed: Option<String>, eta: Option<String>| {
+                let _ = w.upgrade_in_event_loop(move |a| {
+                    let l = a.global::<Live>();
+                    l.set_fraction(fraction);
+                    if let Some(s) = speed {
+                        l.set_media_speed(s.into());
+                    }
+                    if let Some(e) = eta {
+                        l.set_media_eta(e.into());
+                    }
+                });
+            };
+            let job = converter::Job {
+                input: input.to_string(),
+                format: format as usize,
+                quality: quality as usize,
+                folder,
+            };
+            let result = converter::run(job, jobs.cancel.notified(), progress).await;
+            drop(running);
             let _ = w.upgrade_in_event_loop(move |a| {
                 let l = a.global::<Live>();
                 l.set_working(false);
-                l.set_media_speed("—".into());
-                l.set_media_eta("—".into());
-                match result {
-                    Ok(path) => {
-                        l.set_fraction(1.);
-                        l.set_job("Готово".into());
-                        let old = if download {
-                            l.get_downloads()
-                        } else {
-                            l.get_conversions()
-                        };
-                        let rows = std::iter::once(path.into())
-                            .chain(old.iter())
-                            .take(8)
-                            .collect::<Vec<_>>();
-                        let model = Rc::new(VecModel::from(rows)).into();
-                        if download {
-                            l.set_downloads(model)
-                        } else {
-                            l.set_conversions(model)
-                        }
-                    }
-                    Err(e) => l.set_job(e.into()),
-                }
-            });
-        });
-    });
-    let weak = app.as_weak();
-    let runtime = rt.clone();
-    l.on_pick(move || {
-        let w = weak.clone();
-        runtime.spawn(async move {
-            let res = converter::picker().await;
-            let _ = w.upgrade_in_event_loop(move |a| match res {
-                Ok(s) => a.global::<Live>().set_source(s.into()),
-                Err(e) => a.global::<Live>().set_job(e.into()),
-            });
-        });
-    });
-    let weak = app.as_weak();
-    let runtime = rt.clone();
-    l.on_folder(move |p| {
-        let w = weak.clone();
-        let path = p.to_string();
-        runtime.spawn(async move {
-            if let Some(dir) = std::path::Path::new(&path)
-                .parent()
-                .and_then(|d| d.to_str())
-                && let Err(e) = Linux.run("xdg-open", &[dir]).await
-            {
-                let _ = w.upgrade_in_event_loop(move |a| a.global::<Live>().set_job(e.into()));
-            }
-        });
-    });
-    let initial = config.lock().unwrap().options.automation.clone();
-    l.set_clean(initial.clean);
-    l.set_work_clean(initial.work_clean);
-    l.set_performance(initial.performance);
-    l.set_stream_mic(initial.stream_mic);
-    l.set_layout(initial.layout);
-    l.set_rules(initial.rules.clone().into());
-    l.set_game(initial.game);
-    l.set_night(initial.night);
-    l.set_gpu(initial.gpu);
-    l.set_otp_dbus(initial.otp_dbus);
-    l.set_gmail_enabled(initial.gmail_enabled);
-    l.set_gmail_email(initial.gmail_email.clone().into());
-    l.set_gmail_ready(!initial.gmail_email.is_empty() && !initial.gmail_app_password.is_empty());
-    l.set_caffeine(initial.caffeine);
-
-    let (tx, rx) = tokio::sync::watch::channel((initial.clone(), app.get_active_profile().to_string()));
-    let (clean_tx, clean_rx) = tokio::sync::watch::channel(initial.clean);
-    let (otp_tx, otp_rx) = tokio::sync::watch::channel(initial.otp_dbus);
-    let (caffeine_tx, caffeine_rx) = tokio::sync::watch::channel(initial.caffeine);
-    let (gmail_tx, gmail_rx) = tokio::sync::watch::channel((
-        initial.gmail_enabled,
-        initial.gmail_email.clone(),
-        initial.gmail_app_password.clone(),
-    ));
-
-    let profiles_tx = tx.clone();
-    let cfg_auto = config.clone();
-    let clean_tx_auto = clean_tx.clone();
-    let otp_tx_auto = otp_tx.clone();
-    let caffeine_tx_auto = caffeine_tx.clone();
-    let gmail_tx_auto = gmail_tx.clone();
-    let weak = app.as_weak();
-    l.on_automate(move || {
-        let Some(app) = weak.upgrade() else { return };
-        let l = app.global::<Live>();
-        let prev_rules = cfg_auto.lock().unwrap().options.automation.clone();
-        let r = Rules {
-            work_clean: l.get_work_clean(),
-            clean: l.get_clean(),
-            performance: l.get_performance(),
-            stream_mic: l.get_stream_mic(),
-            layout: l.get_layout(),
-            rules: l.get_rules().into(),
-            game: l.get_game(),
-            night: l.get_night(),
-            gpu: l.get_gpu(),
-            otp_dbus: l.get_otp_dbus(),
-            gmail_enabled: l.get_gmail_enabled(),
-            gmail_email: prev_rules.gmail_email,
-            gmail_app_password: prev_rules.gmail_app_password,
-            caffeine: l.get_caffeine(),
-        };
-        if r.layout && automations::parse(&r.rules).is_none() {
-            l.set_auto_state("Исправьте правила раскладки · не сохранено".into());
-            return;
-        }
-        let mut c = cfg_auto.lock().unwrap();
-        let mut next = c.clone();
-        next.options.automation = r.clone();
-        match next.save() {
-            Ok(()) => {
-                *c = next;
-                tx.send_modify(|state| state.0 = r.clone());
-                let _ = clean_tx_auto.send(r.clean);
-                let _ = otp_tx_auto.send(r.otp_dbus);
-                let _ = caffeine_tx_auto.send(r.caffeine);
-                let _ = gmail_tx_auto.send((
-                    r.gmail_enabled,
-                    r.gmail_email,
-                    r.gmail_app_password,
-                ));
-                l.set_auto_state("Настройки автоматизаций сохранены".into());
-            }
-            Err(e) => l.set_auto_state(e.to_string().into()),
-        }
-    });
-
-    // Save / forget opt-in Gmail IMAP credentials (persisted in XDG_CONFIG_HOME with 0600 perms)
-    let weak_gs = app.as_weak();
-    let cfg_gs = config.clone();
-    let gmail_tx_save = gmail_tx.clone();
-    l.on_save_gmail(move |email, pass| {
-        let Some(app) = weak_gs.upgrade() else { return };
-        let l = app.global::<Live>();
-        let email = email.trim().to_string();
-        let pass = pass.trim().to_string();
-        if email.is_empty() || pass.is_empty() {
-            l.set_auto_state("Введите адрес Gmail и App Password".into());
-            return;
-        }
-        let mut c = cfg_gs.lock().unwrap();
-        let mut next = c.clone();
-        next.options.automation.gmail_email = email.clone();
-        next.options.automation.gmail_app_password = pass.clone();
-        next.options.automation.gmail_enabled = true;
-        match next.save() {
-            Ok(()) => {
-                *c = next;
-                l.set_gmail_email(email.clone().into());
-                l.set_gmail_ready(true);
-                l.set_gmail_enabled(true);
-                let _ = gmail_tx_save.send((true, email, pass));
-                l.set_auto_state("Gmail IMAP сохранён (проверка каждые 15 с)".into());
-            }
-            Err(e) => l.set_auto_state(e.to_string().into()),
-        }
-    });
-
-    let weak_gf = app.as_weak();
-    let cfg_gf = config.clone();
-    let gmail_tx_forget = gmail_tx.clone();
-    l.on_forget_gmail(move || {
-        let Some(app) = weak_gf.upgrade() else { return };
-        let l = app.global::<Live>();
-        let mut c = cfg_gf.lock().unwrap();
-        let mut next = c.clone();
-        next.options.automation.gmail_enabled = false;
-        next.options.automation.gmail_email.clear();
-        next.options.automation.gmail_app_password.clear();
-        if next.save().is_ok() {
-            *c = next;
-        }
-        l.set_gmail_enabled(false);
-        l.set_gmail_email("".into());
-        l.set_gmail_ready(false);
-        let _ = gmail_tx_forget.send((false, String::new(), String::new()));
-        l.set_auto_state("Данные Gmail удалены".into());
-    });
-
-    let weak_gc = app.as_weak();
-    let cfg_gc = config.clone();
-    let rt_gc = rt.clone();
-    l.on_check_gmail_now(move || {
-        let (email, pass) = {
-            let c = cfg_gc.lock().unwrap();
-            (
-                c.options.automation.gmail_email.clone(),
-                c.options.automation.gmail_app_password.clone(),
-            )
-        };
-        let w = weak_gc.clone();
-        rt_gc.spawn(async move {
-            match automations::otp::check_gmail_imap_once(&email, &pass).await {
-                Ok(Some((_, code))) => {
-                    let _ = automations::copy_text(&code, false).await;
-                    publish_otp_code(w, code, "Gmail IMAP".into());
-                }
-                Ok(None) => {
-                    let _ = w.upgrade_in_event_loop(|a| {
-                        a.global::<Live>()
-                            .set_auto_state("В новых письмах Gmail коды 2FA не найдены".into());
-                    });
-                }
-                Err(e) => {
-                    let _ = w.upgrade_in_event_loop(move |a| {
-                        a.global::<Live>().set_auto_state(e.into());
-                    });
-                }
-            }
-        });
-    });
-
-    // CLI hotkeys binder (0=EN↔RU, 1=OCR, 2=Color Picker)
-    let weak_bh = app.as_weak();
-    let rt_bh = rt.clone();
-    let exe_bh = exe_path.clone();
-    l.on_bind_cli_hotkey(move |kind| {
-        let w = weak_bh.clone();
-        let exe = exe_bh.clone();
-        rt_bh.spawn(async move {
-            let msg = automations::register_hyprland_hotkey(&exe, kind)
-                .await
-                .unwrap_or_else(|e| e);
-            let _ = w.upgrade_in_event_loop(move |a| {
-                a.global::<Live>().set_hotkey_status(msg.into());
-            });
-        });
-    });
-
-    // 1-click OCR Screen Region
-    let weak_ocr = app.as_weak();
-    let rt_ocr = rt.clone();
-    l.on_run_ocr(move || {
-        let w = weak_ocr.clone();
-        rt_ocr.spawn(async move {
-            let msg = automations::ocr_region_cli().await.unwrap_or_else(|e| e);
-            let _ = w.upgrade_in_event_loop(move |a| {
-                a.global::<Live>().set_action_state(msg.into());
-            });
-        });
-    });
-
-    // 1-click Color Picker (hyprpicker -a)
-    let weak_cp = app.as_weak();
-    let rt_cp = rt.clone();
-    l.on_run_color_picker(move || {
-        let w = weak_cp.clone();
-        rt_cp.spawn(async move {
-            match automations::pick_color_hex().await {
-                Ok(hex) => {
-                    let rgb = parse_hex_rgb(&hex);
-                    let _ = w.upgrade_in_event_loop(move |a| {
-                        let g = a.global::<Live>();
-                        g.set_picked_hex(hex.clone().into());
-                        if let Some((r, gr, b)) = rgb {
-                            g.set_picked_color(slint::Color::from_rgb_u8(r, gr, b));
-                        }
-                        g.set_has_picked_color(true);
-                        g.set_action_state(format!("Цвет {hex} скопирован в буфер").into());
-                    });
-                }
-                Err(e) => {
-                    let _ = w.upgrade_in_event_loop(move |a| {
-                        a.global::<Live>().set_action_state(e.into());
-                    });
-                }
-            }
-        });
-    });
-
-    // 1-click Strip Clipboard Formatting (plain-text paste)
-    let weak_sf = app.as_weak();
-    let rt_sf = rt.clone();
-    l.on_strip_formatting(move || {
-        let w = weak_sf.clone();
-        rt_sf.spawn(async move {
-            let msg = automations::strip_clipboard_formatting()
-                .await
-                .unwrap_or_else(|e| e);
-            let _ = w.upgrade_in_event_loop(move |a| {
-                a.global::<Live>().set_action_state(msg.into());
-            });
-        });
-    });
-
-    // OTP copy & manual clear
-    let weak_oc = app.as_weak();
-    let rt_oc = rt.clone();
-    l.on_copy_otp(move || {
-        let Some(app) = weak_oc.upgrade() else { return };
-        let code = app.global::<Live>().get_otp_code().to_string();
-        if code.is_empty() {
-            return;
-        }
-        let w = weak_oc.clone();
-        rt_oc.spawn(async move {
-            let msg = match automations::copy_text(&code, false).await {
-                Ok(()) => format!("Код {code} скопирован в буфер"),
-                Err(e) => e,
-            };
-            let _ = w.upgrade_in_event_loop(move |a| {
-                a.global::<Live>().set_action_state(msg.into());
-            });
-        });
-    });
-
-    let weak_ocl = app.as_weak();
-    l.on_clear_otp(move || {
-        if let Some(app) = weak_ocl.upgrade() {
-            let g = app.global::<Live>();
-            g.set_otp_code("".into());
-            g.set_otp_source("".into());
-        }
-    });
-
-    // Spawn event-driven background watchers (zero live calls in unit tests since tools::wire isn't invoked in tests)
-    {
-        let w = app.as_weak();
-        let w_stat = app.as_weak();
-        rt.spawn(automations::watchers::watch_hyprland_socket2(
-            rx.clone(),
-            move |prof| {
-                let _ = w.upgrade_in_event_loop(move |a| {
-                    if a.get_active_profile() != prof {
-                        a.invoke_select_profile(prof.into());
-                    }
-                });
-            },
-            move |err| {
-                let _ = w_stat.upgrade_in_event_loop(move |a| {
-                    a.global::<Live>().set_auto_state(err.into());
-                });
-            },
-        ));
-    }
-    {
-        let w = app.as_weak();
-        rt.spawn(automations::watchers::watch_clipboard_clean_urls(
-            clean_rx,
-            move |msg| {
-                let _ = w.upgrade_in_event_loop(move |a| {
-                    a.global::<Live>().set_clip_status(msg.into());
-                });
-            },
-        ));
-    }
-    {
-        let w = app.as_weak();
-        rt.spawn(automations::otp::watch_dbus_notifications(
-            otp_rx,
-            move |code, src| {
-                publish_otp_code(w.clone(), code, src);
-            },
-        ));
-    }
-    {
-        let w = app.as_weak();
-        rt.spawn(automations::watchers::watch_caffeine(
-            caffeine_rx,
-            move |msg| {
-                let _ = w.upgrade_in_event_loop(move |a| {
-                    a.global::<Live>().set_action_state(msg.into());
-                });
-            },
-        ));
-    }
-    {
-        let w = app.as_weak();
-        rt.spawn(watch_gmail_imap(w, gmail_rx));
-    }
-    let w = app.as_weak();
-    let handle = rt.clone();
-    l.on_clip(move |url| {
-        let w = w.clone();
-        handle.spawn(async move {
-            let result = clip(url).await.unwrap_or_else(|e| e);
-            let _ =
-                w.upgrade_in_event_loop(move |a| a.global::<Live>().set_clip_status(result.into()));
-        });
-    });
-    let window = app.as_weak();
-    l.on_run_profile(move |gaming| {
-        if let Some(app) = window.upgrade() {
-            app.invoke_select_profile(
-                if gaming {
-                    "Игровой"
+                l.set_fraction(0.);
+                let path = match result {
+                    Ok(path) => path,
+                    Err(e) => return toast(&a, Err(e)),
+                };
+                let old = if download {
+                    l.get_downloads()
                 } else {
-                    "Ночной"
+                    l.get_conversions()
+                };
+                let row = FileRow {
+                    name: std::path::Path::new(&path)
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default()
+                        .into(),
+                    size: std::fs::metadata(&path)
+                        .map(|m| crate::telemetry::format_size(m.len()))
+                        .unwrap_or_default()
+                        .into(),
+                    path: path.into(),
+                };
+                let rows = std::iter::once(row).chain(old.iter()).take(8);
+                let rows: ModelRc<FileRow> = Rc::new(VecModel::from_iter(rows)).into();
+                if download {
+                    l.set_downloads(rows);
+                } else {
+                    l.set_conversions(rows);
                 }
-                .into(),
-            );
-        }
+                toast(&a, Ok("Файл готов".into()));
+            });
+        });
     });
-    let (send, mut recv) = tokio::sync::watch::channel(None::<(String, bool, bool)>);
-    let weak = app.as_weak();
-    l.on_apply_profile(move |name| {
-        let Some(a) = weak.upgrade() else { return };
-        let l = a.global::<Live>();
-        l.set_effect("Применение…".into());
-        profiles_tx.send_modify(|state| state.1 = name.to_string());
-        send.send_replace(Some((
-            name.to_string(),
-            l.get_performance(),
-            l.get_stream_mic(),
-        )));
-    });
-    let weak = app.as_weak();
-    let (stop, mut stopping) = tokio::sync::oneshot::channel();
-    let worker=rt.spawn(async move{
-        let mut saved=None;
-        loop{tokio::select!{biased; _=&mut stopping=>break, result=recv.changed()=>if result.is_err(){break}}
-            let Some((name,perf,mic))=recv.borrow_and_update().clone()else{continue};
-            let mut info=crate::profiles::dispatch(&Linux,&name,mic).await;
-            let blur=crate::profiles::blur(&Linux,perf&&name=="Игровой",&mut saved).await.unwrap_or_else(|e|e);
-            if !blur.is_empty(){info+=&format!(" · {blur}")}
-            let _=weak.upgrade_in_event_loop(move|a|if a.get_active_profile()==name.as_str(){a.global::<Live>().set_effect(info.into())});
-        }
-        if let Err(e)=crate::profiles::blur(&Linux,false,&mut saved).await{eprintln!("Hyprland: {e}");}
-    });
-    rt.spawn(watch(app.as_weak(), rx));
-    (stop, worker)
-}
-async fn clip(url: bool) -> Result<String, String> {
-    tokio::time::timeout(Duration::from_secs(3), automations::clipboard(url))
-        .await
-        .map_err(|_| "Буфер недоступен")??;
-    Ok(if url {
-        "Ссылка очищена"
-    } else {
-        "Раскладка исправлена"
-    }
-    .into())
-}
-fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
-    let h = hex.strip_prefix('#')?;
-    if h.len() != 6 {
-        return None;
-    }
-    let r = u8::from_str_radix(&h[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&h[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&h[4..6], 16).ok()?;
-    Some((r, g, b))
+    all
 }
 
-fn publish_otp_code(w: slint::Weak<AppWindow>, code: String, source: String) {
-    let code_for_clear = code.clone();
-    let w_clear = w.clone();
-    let _ = w.upgrade_in_event_loop(move |a| {
-        let g = a.global::<Live>();
-        g.set_otp_code(code.clone().into());
-        g.set_otp_source(source.clone().into());
-        g.set_action_state(format!("Код 2FA {code} скопирован ({source})").into());
-    });
-    // Security auto-clear after 60 seconds (only clears if no newer code arrived)
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(60)).await;
-        let _ = w_clear.upgrade_in_event_loop(move |a| {
+fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
+    let n = u32::from_str_radix(hex.strip_prefix('#').filter(|h| h.len() == 6)?, 16).ok()?;
+    Some(((n >> 16) as u8, (n >> 8) as u8, n as u8))
+}
+
+/// Copies a sign-in code, shows it for a minute, then removes it from screen and clipboard.
+fn publish_code(
+    rt: &Handle,
+    app: slint::Weak<AppWindow>,
+    last: CopiedCode,
+    code: String,
+    source: String,
+) {
+    rt.spawn(async move {
+        *last.lock().unwrap() = Some(code.clone());
+        let copied = automations::copy_text(&code, true).await;
+        let shown = code.clone();
+        let _ = app.upgrade_in_event_loop(move |a| {
             let g = a.global::<Live>();
-            if g.get_otp_code() == code_for_clear.as_str() {
+            g.set_otp_code(shown.into());
+            g.set_otp_source(source.into());
+            toast(&a, copied.map(|()| "Код входа скопирован на минуту".into()));
+        });
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        automations::forget_copied(&code).await;
+        last.lock().unwrap().take_if(|c| *c == code);
+        let _ = app.upgrade_in_event_loop(move |a| {
+            let g = a.global::<Live>();
+            if g.get_otp_code() == code.as_str() {
                 g.set_otp_code("".into());
-                g.set_otp_source("".into());
             }
         });
     });
 }
 
-async fn watch_gmail_imap(
-    w: slint::Weak<AppWindow>,
-    mut rx: tokio::sync::watch::Receiver<(bool, String, String)>,
+async fn watch_mail(
+    app: slint::Weak<AppWindow>,
+    rt: Handle,
+    copied: CopiedCode,
+    mut account: watch::Receiver<MailState>,
 ) {
-    let mut last_uid = String::new();
+    // The first check only remembers the newest message: codes that arrived before NEXUS
+    // started are stale and must not replace the clipboard.
+    let mut last: Option<u32> = None;
+    let mut failures = 0u32;
+    let mut just_saved = false;
     loop {
-        let (enabled, email, pass) = rx.borrow_and_update().clone();
-        if !enabled || email.is_empty() || pass.is_empty() {
-            if rx.changed().await.is_err() {
+        let Some((email, password)) = account.borrow_and_update().clone() else {
+            (last, failures) = (None, 0);
+            if account.changed().await.is_err() {
                 break;
             }
+            just_saved = true;
             continue;
+        };
+        match automations::mail::unread_since(&email, &password, last).await {
+            Ok(news) => {
+                failures = 0;
+                last = Some(news.last);
+                if std::mem::take(&mut just_saved) {
+                    let _ = app.upgrade_in_event_loop(|a| {
+                        let text = "Вход выполнен, почта проверяется раз в 30 секунд";
+                        toast(&a, Ok(text.into()));
+                    });
+                }
+                let code = news
+                    .texts
+                    .iter()
+                    .find_map(|text| automations::otp::extract_otp(text));
+                if let Some(code) = code {
+                    publish_code(&rt, app.clone(), copied.clone(), code, "Gmail".into());
+                }
+            }
+            Err(e) => {
+                failures += 1;
+                if failures == 1 {
+                    let _ = app.upgrade_in_event_loop(move |a| toast(&a, Err(e)));
+                }
+            }
         }
-        if let Ok(Some((uid, code))) = automations::otp::check_gmail_imap_once(&email, &pass).await
-            && uid != last_uid
-        {
-            last_uid = uid;
-            let _ = automations::copy_text(&code, false).await;
-            publish_otp_code(w.clone(), code, "Gmail IMAP".into());
-        }
+        // Back off after errors so a wrong password does not lock the account.
+        let pause = Duration::from_secs(30 * (1 << failures.min(5)));
         tokio::select! {
-            res = rx.changed() => if res.is_err() { break; },
-            _ = tokio::time::sleep(Duration::from_secs(15)) => {}
+            res = account.changed() => {
+                if res.is_err() { break; }
+                (last, failures, just_saved) = (None, 0, true);
+            }
+            _ = tokio::time::sleep(pause) => {}
         }
     }
 }
 
-async fn watch(w: slint::Weak<AppWindow>, mut rx: tokio::sync::watch::Receiver<(Rules, String)>) {
+/// Night profile and the GPU load warning.
+async fn watch_schedule(app: slint::Weak<AppWindow>, mut rx: watch::Receiver<(Rules, String)>) {
     let mut was_night = false;
-    let mut previous = rx.borrow().0.clone();
+    let mut enabled = false;
     loop {
-        tokio::select! {
-            v = rx.changed() => {
-                if v.is_err() { break; }
-                let next = rx.borrow().0.clone();
-                if next.night != previous.night { was_night = false; }
-                previous = next;
-            },
-            _ = tokio::time::sleep(Duration::from_secs(10)) => {}
+        let rules = rx.borrow_and_update().0.clone();
+        if rules.night != enabled {
+            enabled = rules.night;
+            was_night = false;
         }
-        let (r, _) = rx.borrow_and_update().clone();
-        if !(r.night || r.gpu) {
-            continue;
-        }
-        let mut profile = None;
-        if r.night
-            && let Ok(hour) = Linux.run("date", &["+%H"]).await
-        {
-            let night = hour.as_str() >= "23" || hour.as_str() < "07";
-            if night && !was_night {
-                profile = Some("Ночной")
-            }
-            was_night = night;
-        }
-        if w.upgrade_in_event_loop(move |a| {
-            if let Some(p) = profile
-                && a.get_active_profile() != p
-            {
-                a.invoke_select_profile(p.into())
+        let hour = crate::telemetry::local_hour();
+        let night = rules.night && !(7..23).contains(&hour);
+        let switch = night && !was_night;
+        was_night = night;
+        let gpu = rules.gpu;
+        let alive = app.upgrade_in_event_loop(move |a| {
+            if switch {
+                switch_profile(&a, "Ночной");
             }
             let l = a.global::<Live>();
             l.set_alert(
-                r.gpu && !l.get_quiet() && a.get_monitoring_active() && a.get_gpu_usage() >= 95.,
+                gpu && !l.get_quiet()
+                    && !l.get_paused()
+                    && a.global::<Telemetry>().get_gpu() >= 95.,
             );
-        })
-        .is_err()
-        {
+        });
+        if alive.is_err() {
             break;
+        }
+        let idle = !(rules.night || rules.gpu);
+        tokio::select! {
+            changed = rx.changed() => if changed.is_err() { break },
+            _ = tokio::time::sleep(Duration::from_secs(10)), if !idle => {}
         }
     }
 }

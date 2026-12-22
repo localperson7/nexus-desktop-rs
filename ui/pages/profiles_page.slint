@@ -1,111 +1,130 @@
-import { NexusInput } from "../components/nexus_input.slint";
-import { NexusSelect } from "../components/nexus_select.slint";
 import { Theme } from "../theme.slint";
 import { Live, Preset } from "../live.slint";
-import { MotionSurface } from "../components/motion_surface.slint";
 import { LineIcon } from "../components/line_icon.slint";
-import { StatusLed } from "../components/status_badge.slint";
-import { NexusButton } from "../components/nexus_button.slint";
-import { NexusSwitch } from "../components/nexus_switch.slint";
+import { Button, Card, ConfirmButton, Field, FocusRing, Fold, Label, Note, Page, Slider, Switch, SwitchRow } from "../components/kit.slint";
 
-component Tag inherits Rectangle {
-    in property <string> label;
-    height: 24px;
-    border-radius: 7px;
-    background: Theme.surface-elevated;
-    HorizontalLayout {
-        padding-left: 7px; padding-right: 7px;
-        Text { text: root.label; font-size: 11px; color: Theme.text-secondary; vertical-alignment: center; overflow: elide; }
+component Tile inherits Rectangle {
+    in property <Preset> preset;
+    in property <bool> active;
+    accessible-role: radio-button;
+    accessible-label: root.preset.name;
+    accessible-description: root.preset.description;
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    accessible-action-default => { Live.select-profile(root.preset.name); }
+    background: root.active ? Theme.accent-soft : ta.has-hover ? Theme.hover : Theme.panel;
+    border-radius: Theme.r;
+    border-width: root.active ? 2px : 1px;
+    border-color: root.active ? Theme.accent : Theme.line;
+    animate background, border-color { duration: Theme.fast; }
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { Live.select-profile(root.preset.name); return accept; }
+            return reject;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Live.select-profile(root.preset.name); }
+    }
+    FocusRing { shown: fs.has-focus; radius: Theme.r; }
+    VerticalLayout {
+        padding: Theme.pad;
+        spacing: Theme.u * 1.5;
+        HorizontalLayout {
+            spacing: Theme.u * 2;
+            vertical-stretch: 0;
+            height: Theme.u * 7;
+            VerticalLayout {
+                alignment: center;
+                LineIcon { symbol: root.preset.icon; ink: root.active ? Theme.accent : Theme.text-2; }
+            }
+            Label { text: root.preset.name; font-weight: 600; font-size: Theme.fs-l; horizontal-stretch: 1; min-width: 0px; }
+            if root.preset.custom: ConfirmButton { compact: true; action: "Удалить"; confirmed => { Live.remove(root.preset.name); } }
+        }
+        Note { text: root.preset.description; vertical-stretch: 1; vertical-alignment: top; }
+        Note {
+            vertical-stretch: 0;
+            color: Theme.text-1;
+            text: (root.preset.volume < 0 ? "Громкость не меняется" : "Громкость " + root.preset.volume + "%")
+                + (root.preset.quiet && root.preset.reduced ? ", без предупреждений и анимаций" : root.preset.quiet ? ", без предупреждений" : root.preset.reduced ? ", без анимаций" : "");
+        }
     }
 }
 
-export component ProfilesPage inherits VerticalLayout {
-    in property <string> active-profile;
-    callback select-profile(string);
-    property <string> deleting;
-    spacing: 12px;
-    HorizontalLayout {
-        spacing: 12px;
-        Text {
-            horizontal-stretch: 1; color: Theme.text-secondary; font-size: 12px;
-            text: "При выборе меняется громкость системы. Ночной режим временно заменяет тему.";
-            wrap: word-wrap; vertical-alignment: center;
-        }
-        NexusButton {
-            text: Live.editing ? "Отмена" : "+ Создать профиль"; primary: !Live.editing;
-            clicked => { Live.editing = !Live.editing; Live.profile-error = ""; root.deleting = ""; }
-        }
-    }
-    if Live.profile-error != "": Text { text: Live.profile-error; color: Theme.warning; wrap: word-wrap; }
-    if Live.editing: MotionSurface {
-        height: 156px; inner-padding: 14px; content-spacing: 10px;
+export component ProfilesPage inherits Page {
+    VerticalLayout {
+        spacing: Theme.gap;
+        alignment: start;
         HorizontalLayout {
-            spacing: 8px;
-            name := NexusInput { placeholder-text: "Имя профиля"; }
-            desc := NexusInput { placeholder-text: "Короткое описание"; horizontal-stretch: 2; }
-        }
-        HorizontalLayout {
-            spacing: 10px;
-            audio := NexusSelect { model: ["Система", "Игра", "Тихий", "Наушники", "Студия"]; current-index: 0; }
-            focus := NexusSelect { model: ["Работа", "Игра", "Код", "Отдых", "Эфир"]; current-index: 0; }
-            Tag { label: "Не беспокоить"; }
-            quiet := NexusSwitch { y: (parent.height - self.height) / 2; }
-            Tag { label: "Без анимаций"; }
-            reduced := NexusSwitch { y: (parent.height - self.height) / 2; }
-        }
-        HorizontalLayout {
-            alignment: end;
-            NexusButton { text: "Сохранить и выбрать"; primary: true; enabled: name.text != "";
-                clicked => { Live.create({name: name.text, description: desc.text, audio: audio.current-value, quiet: quiet.checked, reduced: reduced.checked, focus: focus.current-value, icon: "layers", custom: true}); }
-            }
-        }
-    }
-    if !Live.editing: MotionSurface {
-        height: 176px; inner-padding: 12px; content-spacing: 6px; active: true;
-        Text { text: root.active-profile + "   ·   " + (Theme.reduced-motion ? "Без движения" : "Анимации включены"); color: Theme.accent; font-size: 14px; font-weight: 600; }
-        Text { text: Live.effect; color: Theme.accent; font-size: 13px; overflow: elide; }
-        HorizontalLayout {
-            spacing: 9px;
-            NexusSwitch { checked <=> Live.performance; toggled(_) => { Live.automate(); } }
-            Tag { label: "В игре отключать blur"; }
-            NexusSwitch { checked <=> Live.stream-mic; toggled(_) => { Live.automate(); } }
-            Tag { label: "На стриме включать микрофон"; }
-            NexusButton { text: "Применить"; clicked => { root.select-profile(root.active-profile); } }
-        }
-        HorizontalLayout { spacing: 9px; alignment: start; NexusSwitch { checked <=> Live.work-clean; toggled(_) => { Live.automate(); } } Text { text: "Рабочий и Фокус · читать буфер каждые 3 с для очистки ссылок"; color: Theme.text-secondary; font-size: 13px; vertical-alignment: center; } }
-        Text { text: Live.details; color: Theme.text-secondary; font-size: 13px; overflow: elide; }
-    }
-    grid := Flickable {
-        vertical-stretch: 1;
-        property <int> cols: self.width >= 1440px ? 4 : self.width >= 1080px ? 3 : 2;
-        content-width: self.width;
-        content-height: max(self.height, ceil(Live.profiles.length / self.cols) * 144px);
-        for p[i] in Live.profiles: MotionSurface {
-            width: (grid.width - (grid.cols - 1) * 12px) / grid.cols;
-            height: 132px;
-            x: mod(i, grid.cols) * (self.width + 12px);
-            y: floor(i / grid.cols) * 144px + 2px;
-            active: root.active-profile == p.name;
-            interactive: true;
-            inner-padding: 14px; content-spacing: 8px;
-            clicked => { root.deleting = ""; root.select-profile(p.name); }
-            HorizontalLayout {
-                spacing: 9px; height: 32px;
-                LineIcon { symbol: p.icon; ink: p.name == root.active-profile ? Theme.accent : Theme.text-secondary; y: 7px; }
-                Text { text: p.name; horizontal-stretch: 1; font-size: 16px; font-weight: 600; color: Theme.text-primary; vertical-alignment: center; overflow: elide; }
-                if p.name == root.active-profile: StatusLed { live: true; y: 10px; }
-                if p.custom: NexusButton { text: root.deleting == p.name ? "Удалить?" : "Удалить";
-                    clicked => { if root.deleting == p.name { Live.remove(p.name); root.deleting = ""; } else { root.deleting = p.name; } }
+            spacing: Theme.gap;
+            Note { horizontal-stretch: 1; text: "Профиль сразу меняет громкость системы и поведение NEXUS. «Ночной» на время включает нейтральную тему."; }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: Live.editing ? "Отмена" : "Новый профиль";
+                    icon: Live.editing ? "close" : "plus";
+                    clicked => { Live.editing = !Live.editing; Live.profile-error = ""; }
                 }
             }
-            Text { text: p.description; font-size: 13px; color: Theme.text-secondary; overflow: elide; }
-            HorizontalLayout {
-                alignment: start; spacing: 5px;
-                Tag { label: p.audio; }
-                Tag { label: p.quiet ? "Тишина" : "Оповещения"; }
-                Tag { label: p.reduced ? "Статика" : "Анимации"; }
-                Tag { label: p.focus; }
+        }
+        Fold {
+            open: Live.editing;
+            Card {
+                title: "Новый профиль";
+                HorizontalLayout {
+                    spacing: Theme.gap;
+                    name := Field { placeholder: "Название"; }
+                    about := Field { placeholder: "Описание, если нужно"; horizontal-stretch: 2; }
+                }
+                HorizontalLayout {
+                    spacing: Theme.gap;
+                    VerticalLayout { alignment: center; sets-volume := Switch { label: "Менять громкость"; checked: true; } }
+                    Label { text: "Громкость"; }
+                    level := Slider { label: "Громкость профиля"; value: 40; enabled: sets-volume.checked; }
+                    Label { text: sets-volume.checked ? round(level.value) + "%" : "не менять"; width: Theme.u * 20; }
+                }
+                HorizontalLayout {
+                    spacing: Theme.gap;
+                    VerticalLayout { alignment: center; quiet := Switch { label: "Без предупреждений NEXUS"; } }
+                    Label { text: "Без предупреждений"; }
+                    VerticalLayout { alignment: center; still := Switch { label: "Без анимаций"; } }
+                    Label { text: "Без анимаций"; horizontal-stretch: 1; }
+                    Button {
+                        text: "Создать и включить";
+                        primary: true;
+                        enabled: name.text != "";
+                        clicked => {
+                            Live.create({ name: name.text, description: about.text, volume: sets-volume.checked ? round(level.value) : -1, quiet: quiet.checked, reduced: still.checked });
+                            if (Live.profile-error == "") { name.text = ""; about.text = ""; }
+                        }
+                    }
+                }
+                if Live.profile-error != "": Note { text: Live.profile-error; color: Theme.danger; }
             }
+        }
+        grid := Rectangle {
+            property <int> cols: self.width > Theme.u * 210 ? 3 : 2;
+            property <length> tile: Theme.u * 34;
+            vertical-stretch: 0;
+            height: ceil(Live.profiles.length / self.cols) * (self.tile + Theme.gap) - Theme.gap;
+            for p[i] in Live.profiles: Tile {
+                preset: p;
+                active: Live.active-profile == p.name;
+                width: (grid.width - (grid.cols - 1) * Theme.gap) / grid.cols;
+                height: grid.tile;
+                x: mod(i, grid.cols) * (self.width + Theme.gap);
+                y: floor(i / grid.cols) * (self.height + Theme.gap);
+            }
+        }
+        Card {
+            title: "Переключать автоматически";
+            spacing: Theme.u;
+            SwitchRow { icon: "gamepad"; title: "«Игровой», когда открыта игра из Steam"; note: "Прежний профиль после игры выберите сами."; checked <=> Live.game; toggled => { Live.automate(); } }
+            SwitchRow { icon: "moon"; title: "«Ночной» после 23:00"; note: "Утром прежний профиль выберите сами."; checked <=> Live.night; toggled => { Live.automate(); } }
+            SwitchRow { icon: "bolt"; title: "В «Игровом» отключать размытие Hyprland"; note: "Вернётся при смене профиля или выходе из NEXUS."; checked <=> Live.performance; toggled => { Live.automate(); } }
+            SwitchRow { icon: "mic"; title: "В «Стрим / Медиа» включать микрофон"; checked <=> Live.stream-mic; toggled => { Live.automate(); } }
         }
     }
 }

@@ -1,386 +1,151 @@
 import { Theme } from "../theme.slint";
-import { CoreReading, StorageItem, ProcessRow } from "../types.slint";
-import { MotionSurface } from "../components/motion_surface.slint";
+import { Core, Live, Telemetry } from "../live.slint";
+import { HistoryChart } from "../components/charts.slint";
+import { Bar, Button, Card, Label, Note, Page, Spacer } from "../components/kit.slint";
 
-component AnimatedPercent inherits Text {
-    in property <float> target: -1.0;
-    in property <string> fallback: "—";
-
-    property <bool> valid: root.target >= 0.0;
-    property <float> displayed: root.valid ? clamp(root.target, 0.0, 100.0) : 0.0;
-    animate displayed {
-        duration: Theme.anim-normal;
-        easing: cubic-bezier(0.33, 1.0, 0.68, 1.0);
-    }
-    text: root.valid ? (round(root.displayed) + "%") : root.fallback;
-}
-
-component MiniSpectrumBars inherits Rectangle {
-    in property <float> load: -1.0;
-    in property <[CoreReading]> cores;
-    in property <color> bar-top: Theme.chart-gpu;
-    in property <color> bar-bottom: Theme.chart-cpu;
-
-    height: round(38.0 * Theme.ui-scale) * 1px;
-    background: transparent;
-
+component Metric inherits Card {
+    in property <string> name;
+    in property <string> model-name;
+    in property <float> value;
+    in property <string> side;
+    in property <string> foot;
+    spacing: Theme.u * 1.5;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
     HorizontalLayout {
-        spacing: 3px;
-        for idx in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]: Rectangle {
-            horizontal-stretch: 1;
-            background: transparent;
-
-            property <float> raw-val: root.cores.length > 0
-                ? max(6.0, root.cores[mod(idx, root.cores.length)].usage)
-                : (root.load >= 0.0
-                    ? clamp(root.load * (0.45 + 0.55 * abs(sin((idx * 41 + 17) * 1deg))), 6.0, 100.0)
-                    : 0.0);
-            property <float> anim-val: clamp(raw-val, 0.0, 100.0);
-            animate anim-val {
-                duration: Theme.anim-normal;
-                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
-            }
-
-            Rectangle {
-                x: 0px;
-                width: parent.width;
-                height: root.load >= 0.0 || root.cores.length > 0
-                    ? max(4px, parent.height * clamp(anim-val / 100.0, 0.10, 1.0))
-                    : 4px;
-                y: parent.height - self.height;
-                border-radius: 2px;
-                background: root.load >= 0.0 || root.cores.length > 0
-                    ? @linear-gradient(180deg, root.bar-top 0%, root.bar-bottom 100%)
-                    : Theme.chart-track;
-            }
-        }
+        vertical-stretch: 0;
+        Label { text: root.name; font-weight: 600; horizontal-stretch: 1; min-width: 0px; }
+        Label { text: root.side; color: Theme.text-2; font-size: Theme.fs-s; }
     }
+    Text {
+        vertical-stretch: 0;
+        text: root.value < 0 ? "—" : round(root.value) + "%";
+        color: Theme.text-1;
+        font-size: Theme.fs-num;
+        font-weight: 600;
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        min-height: Theme.u * 8;
+        @children
+    }
+    Label { text: root.foot; color: Theme.text-2; font-size: Theme.fs-s; vertical-stretch: 0; }
 }
 
-component ThickGlowBar inherits Rectangle {
-    in property <float> percent: -1.0;
-    in property <color> fill-start: Theme.chart-cpu;
-    in property <color> fill-end: Theme.chart-gpu;
-
-    property <float> anim-pct: root.percent >= 0.0 ? clamp(root.percent, 0.0, 100.0) : 0.0;
-    animate anim-pct {
-        duration: Theme.anim-normal;
-        easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
-    }
-
-    height: round(22.0 * Theme.ui-scale) * 1px;
-    border-radius: 6px;
-    background: Theme.chart-track;
-    clip: true;
-
-    if root.percent >= 0.0: Rectangle {
-        x: 0px;
-        y: 0px;
-        height: parent.height;
-        width: parent.width * root.anim-pct / 100.0;
-        border-radius: 6px;
-        background: @linear-gradient(90deg, root.fill-start 0%, root.fill-end 100%);
-    }
-}
-
-export component MonitorPage inherits Flickable {
-    in property <bool> monitoring-active: true;
-
-    in property <float> cpu-usage: -1.0;
-    in property <string> cpu-usage-text: "—";
-    in property <string> cpu-model: "Определение ЦП…";
-    in property <string> cpu-meta-text: "—";
-    in property <string> cpu-temp-text: "—";
-    in property <string> cpu-freq-text: "—";
-
-    in property <bool> gpu-available: false;
-    in property <float> gpu-usage: -1.0;
-    in property <string> gpu-usage-text: "—";
-    in property <string> gpu-name: "ГП недоступна";
-    in property <string> gpu-vram-text: "—";
-    in property <string> gpu-temp-text: "—";
-    in property <string> gpu-power-text: "—";
-
-    in property <float> ram-usage: -1.0;
-    in property <string> ram-usage-text: "—";
-    in property <string> ram-total-text: "—";
-    in property <string> ram-detail-text: "—";
-    in property <string> swap-detail-text: "—";
-
-    in property <float> disk-usage: -1.0;
-    in property <string> disk-usage-text: "—";
-    in property <string> disk-detail-text: "—";
-    in property <string> os-kernel-text: "Linux";
-
-    in property <image> history-image;
-    in property <[CoreReading]> cpu-cores;
-    in property <[StorageItem]> storage-items;
-    in property <[ProcessRow]> processes;
-
-    callback toggle-monitoring();
-    callback force-refresh();
-
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
-
-    body := VerticalLayout {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
+export component MonitorPage inherits Page {
+    HorizontalLayout {
         spacing: Theme.gap;
-
-        // Top Row: 4 Compact Proportional Resource Cards
-        HorizontalLayout {
-            vertical-stretch: 0;
-            height: round(166.0 * Theme.ui-scale) * 1px;
-            spacing: Theme.gap;
-
-            MotionSurface {
-                horizontal-stretch: 1;
-                preferred-width: 0px;
-                inner-padding: Theme.pad-card;
-                content-spacing: 4px;
-
-                HorizontalLayout {
-                    Text { text: "ЦП"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
-                    Text { text: root.cpu-temp-text; color: Theme.accent-text; font-size: Theme.fs-xs; font-weight: 600; vertical-alignment: center; }
+        vertical-stretch: 0;
+        height: Theme.u * 44;
+        Metric {
+            name: "Процессор";
+            value: Telemetry.cpu;
+            side: Telemetry.cpu-temp;
+            foot: Telemetry.cpu-cores-text + " · " + Telemetry.cpu-freq;
+            // One bar per logical core.
+            HorizontalLayout {
+                spacing: 2px;
+                for core in Telemetry.cores: Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.track;
+                    border-radius: 1px;
+                    Rectangle {
+                        height: max(1px, parent.height * clamp(core.usage, 0, 100) / 100);
+                        y: parent.height - self.height;
+                        background: Theme.cpu;
+                        border-radius: 1px;
+                    }
                 }
-                Text { text: root.cpu-model; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
-                AnimatedPercent { target: root.cpu-usage; color: Theme.text-primary; font-size: Theme.fs-kpi; font-weight: 700; }
-                MiniSpectrumBars { load: root.cpu-usage; cores: root.cpu-cores; bar-top: Theme.chart-gpu; bar-bottom: Theme.chart-cpu; }
-                Text { text: root.cpu-freq-text + "  ·  " + root.cpu-temp-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
-            }
-
-            MotionSurface {
-                horizontal-stretch: 1;
-                preferred-width: 0px;
-                inner-padding: Theme.pad-card;
-                content-spacing: 4px;
-
-                HorizontalLayout {
-                    Text { text: "ГП"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
-                    Text { text: root.gpu-temp-text; color: Theme.accent-text; font-size: Theme.fs-xs; font-weight: 600; vertical-alignment: center; }
-                }
-                Text { text: root.gpu-name; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
-                AnimatedPercent { target: root.gpu-usage; color: Theme.text-primary; font-size: Theme.fs-kpi; font-weight: 700; }
-                MiniSpectrumBars { load: root.gpu-usage; bar-top: Theme.chart-gpu; bar-bottom: Theme.accent; }
-                Text { text: "VRAM " + root.gpu-vram-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
-            }
-
-            MotionSurface {
-                horizontal-stretch: 1;
-                preferred-width: 0px;
-                inner-padding: Theme.pad-card;
-                content-spacing: 4px;
-
-                Text { text: "ОЗУ"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
-                Text { text: root.ram-total-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
-                AnimatedPercent { target: root.ram-usage; color: Theme.text-primary; font-size: Theme.fs-kpi; font-weight: 700; }
-                Rectangle { vertical-stretch: 1; background: transparent; }
-                ThickGlowBar { percent: root.ram-usage; fill-start: Theme.chart-ram; fill-end: Theme.chart-gpu; }
-                Text { text: root.ram-detail-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
-            }
-
-            MotionSurface {
-                horizontal-stretch: 1;
-                preferred-width: 0px;
-                inner-padding: Theme.pad-card;
-                content-spacing: 4px;
-
-                Text { text: "Накопитель"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
-                Text {
-                    text: root.storage-items.length > 0 ? (root.storage-items[0].mount + " · " + root.storage-items[0].fs-type) : "NVMe SSD";
-                    color: Theme.text-secondary;
-                    font-size: Theme.fs-xs;
-                    overflow: elide;
-                }
-                AnimatedPercent { target: root.disk-usage; color: Theme.text-primary; font-size: Theme.fs-kpi; font-weight: 700; }
-                Rectangle { vertical-stretch: 1; background: transparent; }
-                ThickGlowBar { percent: root.disk-usage; fill-start: Theme.chart-cpu; fill-end: Theme.chart-disk; }
-                Text { text: "Занято: " + root.disk-detail-text; color: Theme.text-secondary; font-size: Theme.fs-xs; overflow: elide; }
             }
         }
-
-        // Bottom Row (~68% / 32%): История производительности | Активные процессы + Инфо
-        HorizontalLayout {
-            vertical-stretch: 1;
-            spacing: Theme.gap;
-
-            MotionSurface {
-                horizontal-stretch: 68;
-                preferred-width: 0px;
-                vertical-stretch: 1;
-                inner-padding: Theme.pad-card;
-                content-spacing: 12px;
-
-                HorizontalLayout {
-                    spacing: 14px;
-                    Text {
-                        text: "История производительности";
-                        color: Theme.text-primary;
-                        font-size: Theme.fs-lg;
-                        font-weight: 600;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                    }
-                    HorizontalLayout {
-                        spacing: 12px;
-                        HorizontalLayout {
-                            spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-cpu; y: (parent.height - self.height) / 2; }
-                            Text { text: "ЦП"; color: Theme.text-secondary; font-size: Theme.fs-sm; vertical-alignment: center; }
-                        }
-                        HorizontalLayout {
-                            spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-gpu; y: (parent.height - self.height) / 2; }
-                            Text { text: "ГП"; color: Theme.text-secondary; font-size: Theme.fs-sm; vertical-alignment: center; }
-                        }
-                        HorizontalLayout {
-                            spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-ram; y: (parent.height - self.height) / 2; }
-                            Text { text: "ОЗУ"; color: Theme.text-secondary; font-size: Theme.fs-sm; vertical-alignment: center; }
-                        }
-                        Text { text: "60 сек"; color: Theme.text-tertiary; font-size: Theme.fs-sm; vertical-alignment: center; }
-                    }
+        Metric {
+            name: "Видеокарта";
+            value: Telemetry.gpu;
+            side: Telemetry.gpu-temp;
+            foot: Telemetry.has-gpu ? "Память " + Telemetry.vram-text : "Нет датчика NVIDIA";
+            VerticalLayout { alignment: end; Bar { label: "Видеопамять"; value: Telemetry.vram; ink: Theme.gpu; } }
+        }
+        Metric {
+            name: "Память";
+            value: Telemetry.ram;
+            side: root.width > Theme.u * 210 ? Telemetry.swap-text : "";
+            foot: Telemetry.ram-text;
+            VerticalLayout { alignment: end; Bar { label: "Память"; value: Telemetry.ram; ink: Theme.ram; } }
+        }
+        Metric {
+            name: "Системный диск";
+            value: Telemetry.disk;
+            foot: Telemetry.disk-text;
+            VerticalLayout { alignment: end; Bar { label: "Диск"; value: Telemetry.disk; ink: Theme.disk; } }
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.gap;
+        vertical-stretch: 1;
+        min-height: Theme.u * 70;
+        Card {
+            horizontal-stretch: 5;
+            preferred-width: 0px;
+            HistoryChart { vertical-stretch: 1; }
+            HorizontalLayout {
+                vertical-stretch: 0;
+                Note { text: Live.paused ? "Датчики не опрашиваются" : ""; horizontal-stretch: 1; }
+                Button {
+                    text: Live.paused ? "Продолжить" : "Пауза";
+                    icon: Live.paused ? "play" : "pause";
+                    compact: true;
+                    clicked => { Live.toggle-monitoring(); }
                 }
-
+            }
+        }
+        VerticalLayout {
+            width: Theme.u * 90;
+            spacing: Theme.gap;
+            Card {
+                title: "Процессы";
+                vertical-stretch: 1;
+                spacing: Theme.u * 2;
                 HorizontalLayout {
+                    vertical-stretch: 0;
+                    spacing: Theme.u * 2;
+                    Note { text: "Название"; horizontal-stretch: 1; }
+                    Note { text: "ЦП"; width: Theme.u * 13; horizontal-alignment: right; }
+                    Note { text: "Память"; width: Theme.u * 19; horizontal-alignment: right; }
+                }
+                Flickable {
                     vertical-stretch: 1;
-                    spacing: 8px;
-
-                    VerticalLayout {
-                        width: round(38.0 * Theme.ui-scale) * 1px;
-                        alignment: space-between;
-                        for tick in ["100%", "80%", "60%", "40%", "20%", "0%"]: Text {
-                            text: tick;
-                            color: Theme.text-tertiary;
-                            font-size: Theme.fs-xs;
-                            horizontal-alignment: right;
-                        }
-                    }
-
-                    Rectangle {
-                        horizontal-stretch: 1;
-                        vertical-stretch: 1;
-                        preferred-width: 0px;
-                        min-width: 160px;
-                        border-radius: 6px;
-                        background: transparent;
-                        clip: true;
-
-                        Image {
-                            x: 0px;
-                            y: 0px;
-                            width: parent.width;
-                            height: parent.height;
-                            source: root.history-image;
-                            image-fit: fill;
+                    min-height: Theme.u * 24;
+                    content-width: self.width;
+                    content-height: list.preferred-height;
+                    list := VerticalLayout {
+                        width: 100%;
+                        alignment: start;
+                        for p in Telemetry.processes: HorizontalLayout {
+                            height: Theme.u * 6.5;
+                            spacing: Theme.u * 2;
+                            Label { text: p.name; horizontal-stretch: 1; min-width: 0px; }
+                            Label { text: p.cpu; width: Theme.u * 13; horizontal-alignment: right; }
+                            Label { text: p.memory; width: Theme.u * 19; horizontal-alignment: right; color: Theme.text-2; }
                         }
                     }
                 }
             }
-
-            VerticalLayout {
-                horizontal-stretch: 32;
-                preferred-width: 0px;
-                min-width: 268px;
-                spacing: Theme.gap;
-
-                MotionSurface {
-                    vertical-stretch: 1;
-                    inner-padding: Theme.pad-card;
-                    content-spacing: 8px;
-
-                    VerticalLayout {
-                        vertical-stretch: 0;
-                        height: round(50.0 * Theme.ui-scale) * 1px;
-                        spacing: 8px;
-                        Text { text: "Активные процессы"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
-
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Text { horizontal-stretch: 1; text: "Название"; color: Theme.text-tertiary; font-size: Theme.fs-xs; }
-                            Text { width: 48px; text: "ЦП"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-alignment: right; }
-                            Text { width: 78px; text: "Память"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-alignment: right; }
-                        }
-
-                        Rectangle { height: 1px; background: Theme.border; }
+            Card {
+                title: "Диски";
+                vertical-stretch: 0;
+                spacing: Theme.u * 2;
+                for d[i] in Telemetry.disks: VerticalLayout {
+                    spacing: Theme.u * 1.5;
+                    visible: i < 3;
+                    height: i < 3 ? self.preferred-height : 0px;
+                    HorizontalLayout {
+                        spacing: Theme.u * 2;
+                        Label { text: d.mount; horizontal-stretch: 1; min-width: 0px; }
+                        Note { text: d.fs + " · " + d.capacity; wrap: no-wrap; }
                     }
-
-                    Flickable {
-                        vertical-stretch: 1;
-                        min-height: 110px;
-                        content-width: self.width;
-                        content-height: proc-list.preferred-height;
-
-                        proc-list := VerticalLayout {
-                            width: parent.width;
-                            spacing: 6px;
-                            for proc in root.processes: HorizontalLayout {
-                                height: round(24.0 * Theme.ui-scale) * 1px;
-                                spacing: 6px;
-                                Text {
-                                    horizontal-stretch: 1;
-                                    text: proc.name;
-                                    color: Theme.text-primary;
-                                    font-size: Theme.fs-sm;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                                AnimatedPercent {
-                                    width: 48px;
-                                    target: proc.cpu-usage;
-                                    fallback: proc.cpu-text;
-                                    color: Theme.text-secondary;
-                                    font-size: Theme.fs-sm;
-                                    horizontal-alignment: right;
-                                    vertical-alignment: center;
-                                }
-                                Text {
-                                    width: 78px;
-                                    text: proc.rss-text;
-                                    color: Theme.text-secondary;
-                                    font-size: Theme.fs-sm;
-                                    horizontal-alignment: right;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                    }
+                    Bar { label: d.mount; value: d.usage; ink: Theme.disk; }
                 }
-
-                MotionSurface {
-                    vertical-stretch: 0;
-                    inner-padding: Theme.pad-card;
-                    content-spacing: 8px;
-
-                    Text { vertical-stretch: 0; text: "Информация о системе"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
-
-                    VerticalLayout {
-                        vertical-stretch: 0;
-                        spacing: 6px;
-                        alignment: start;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Text { text: "Процессор:"; color: Theme.text-tertiary; font-size: Theme.fs-sm; }
-                            Text { horizontal-stretch: 1; text: root.cpu-model; color: Theme.text-primary; font-size: Theme.fs-sm; overflow: elide; }
-                        }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Text { text: "Видеокарта:"; color: Theme.text-tertiary; font-size: Theme.fs-sm; }
-                            Text { horizontal-stretch: 1; text: root.gpu-name; color: Theme.text-primary; font-size: Theme.fs-sm; overflow: elide; }
-                        }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Text { text: "ОЗУ:"; color: Theme.text-tertiary; font-size: Theme.fs-sm; }
-                            Text { horizontal-stretch: 1; text: root.ram-total-text; color: Theme.text-primary; font-size: Theme.fs-sm; overflow: elide; }
-                        }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Text { text: "ОС:"; color: Theme.text-tertiary; font-size: Theme.fs-sm; }
-                            Text { horizontal-stretch: 1; text: root.os-kernel-text; color: Theme.text-primary; font-size: Theme.fs-sm; overflow: elide; }
-                        }
-                    }
-                }
+                if Telemetry.disks.length > 3: Note { text: "Ещё дисков: " + (Telemetry.disks.length - 3); }
             }
         }
     }

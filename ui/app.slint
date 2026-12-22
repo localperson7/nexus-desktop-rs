@@ -1,11 +1,8 @@
-import { Stream, Live, Preset, Channel, Entry } from "live.slint";
+import { Channel, Core, Entry, FileRow, Live, Preset, Process, Storage, Stream, Telemetry, Tool } from "live.slint";
 import { Theme } from "theme.slint";
-import { CoreReading, StorageItem, ProcessRow } from "types.slint";
 import { LineIcon } from "components/line_icon.slint";
-import { NavItem } from "components/nav_item.slint";
 import { NexusLogo } from "components/nexus_logo.slint";
-import { PageFrame } from "components/page_frame.slint";
-import { StatusBadge } from "components/status_badge.slint";
+import { FocusRing, IconButton, Label, PageFrame } from "components/kit.slint";
 import { HomePage } from "pages/home_page.slint";
 import { AudioPage } from "pages/audio_page.slint";
 import { MonitorPage } from "pages/monitor_page.slint";
@@ -14,576 +11,227 @@ import { AutomationsPage } from "pages/automations_page.slint";
 import { ConverterPage } from "pages/converter_page.slint";
 import { MediaPage } from "pages/media_page.slint";
 import { SettingsPage } from "pages/settings_page.slint";
+import { ProfilesPage } from "pages/profiles_page.slint";
 
-export { Stream, Live, Preset, Channel, Entry, Theme, CoreReading, StorageItem, ProcessRow }
+export { Channel, Core, Entry, FileRow, Live, Preset, Process, Storage, Stream, Telemetry, Theme, Tool }
+
+struct Section { page: int, icon: string, title: string }
+
+component NavItem inherits Rectangle {
+    in property <Section> section;
+    in property <bool> active;
+    callback clicked();
+    accessible-role: tab;
+    accessible-label: root.section.title;
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
+    border-radius: Theme.r-s;
+    background: !root.active && ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.fast; }
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { root.clicked(); return accept; }
+            return reject;
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    FocusRing { shown: fs.has-focus; }
+    HorizontalLayout {
+        padding-left: Theme.u * 3;
+        padding-right: Theme.u * 2;
+        spacing: Theme.u * 2.5;
+        VerticalLayout {
+            alignment: center;
+            LineIcon { symbol: root.section.icon; ink: root.active ? Theme.accent : ta.has-hover ? Theme.text-1 : Theme.text-2; }
+        }
+        Label {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: root.section.title;
+            font-weight: root.active ? 600 : 400;
+            color: root.active || ta.has-hover ? Theme.text-1 : Theme.text-2;
+        }
+    }
+}
 
 export component AppWindow inherits Window {
     title: "NEXUS Desktop";
     background: Theme.bg;
     preferred-width: 1280px;
-    preferred-height: 720px;
+    preferred-height: 780px;
     min-width: 960px;
     min-height: 640px;
+    default-font-size: Theme.fs-m;
+    forward-focus: shortcuts;
 
-    // Responsive fullscreen scaling (0.88 @ 960x640, 1.0 @ 1280x720, 1.24 @ 1920x1080)
-    property <float> computed-scale: clamp(min(root.width / 1280px, root.height / 720px), 0.88, 1.24);
-    changed computed-scale => { Theme.ui-scale = root.computed-scale; }
-    init => { Theme.ui-scale = root.computed-scale; }
+    in-out property <int> active-page;
+    // Page numbers are stored in the settings file; only the order here is free to change.
+    property <[Section]> sections: [
+        { page: 0, icon: "grid", title: "Панель управления" },
+        { page: 2, icon: "monitor", title: "Монитор системы" },
+        { page: 1, icon: "sound", title: "Аудиостудия" },
+        { page: 3, icon: "chat", title: "NEXUS Интеллект" },
+        { page: 4, icon: "flow", title: "Автоматизации" },
+        { page: 8, icon: "layers", title: "Профили" },
+        { page: 5, icon: "convert", title: "Конвертер" },
+        { page: 6, icon: "media", title: "Видео" },
+        { page: 7, icon: "settings", title: "Настройки" },
+    ];
+    property <[int]> place: [0, 2, 1, 3, 4, 6, 7, 8, 5];
+    property <length> nav: Theme.u * 10;
 
-    // 8 Navigation Screens
-    // 0=Панель управления, 1=Аудиостудия, 2=Монитор системы, 3=NEXUS Интеллект,
-    // 4=Быстрые действия, 5=Файлы и инструменты, 6=Видеоинструменты, 7=Настройки
-    in-out property <int> active-page: 0;
-    in-out property <string> active-profile: "Рабочий";
-    in-out property <int> refresh-interval-ms: 1000;
-    in property <string> config-path: "—";
-    in property <string> app-version: "1.0.0";
-    in property <string> os-kernel-text: "Linux";
-    in property <string> self-rss-text: "—";
-    in property <string> uptime-text: "—";
-    in property <string> date-time-text: "";
-
-    // Live Telemetry properties
-    in property <bool> monitoring-active: true;
-    in property <float> cpu-usage: -1.0;
-    in property <string> cpu-usage-text: "—";
-    in property <string> cpu-model: "Определение ЦП…";
-    in property <string> cpu-meta-text: "—";
-    in property <string> cpu-temp-text: "—";
-    in property <string> cpu-freq-text: "—";
-
-    in property <bool> gpu-available: false;
-    in property <float> gpu-usage: -1.0;
-    in property <string> gpu-usage-text: "—";
-    in property <string> gpu-name: "ГП недоступна";
-    in property <string> gpu-vram-text: "—";
-    in property <string> gpu-temp-text: "—";
-    in property <string> gpu-power-text: "—";
-
-    in property <float> ram-usage: -1.0;
-    in property <string> ram-usage-text: "—";
-    in property <string> ram-total-text: "—";
-    in property <string> ram-detail-text: "—";
-    in property <string> swap-detail-text: "—";
-
-    in property <float> disk-usage: -1.0;
-    in property <string> disk-usage-text: "—";
-    in property <string> disk-detail-text: "—";
-
-    in property <image> history-image;
-    in property <[CoreReading]> cpu-cores;
-    in property <[StorageItem]> storage-items;
-    in property <[ProcessRow]> processes;
-
-    // Ollama live status
-    in property <bool> ollama-available: false;
-    in property <string> ollama-status-text: "Ollama офлайн";
-    in property <string> ollama-models-summary: "Нет обнаруженных моделей";
-
-    // Callbacks into Rust
-    callback toggle-monitoring();
-    callback force-refresh();
-    callback refresh-ollama();
+    property <float> fit: min(root.width / 1280px, root.height / 720px);
+    property <float> wanted-scale: clamp(1 + (root.fit - 1) * 0.5, 0.9, 1.6);
+    changed wanted-scale => { Theme.scale = root.wanted-scale; }
+    init => { Theme.scale = root.wanted-scale; }
     changed active-page => { Live.page(root.active-page); }
-    callback select-profile(string);
-    callback set-reduced-motion(bool);
-    callback set-refresh-interval(int);
-    callback theme-changed();
 
-    // Window-level conflict-free in-app shortcuts (never captures bare Shift+O or focused TextInput typing)
-    forward-focus: shortcut-scope;
-
-    property <length> nav-item-h: round(40.0 * Theme.ui-scale) * 1px;
-    property <length> nav-pitch: root.nav-item-h + 4px;
-
-    function go(idx: int) {
-        if (root.active-page != idx) {
-            root.active-page = idx;
-        }
-    }
-
-    pure function page-title(idx: int) -> string {
-        if (idx == 0) { return "Панель управления"; }
-        if (idx == 1) { return "Аудиостудия"; }
-        if (idx == 2) { return "Монитор системы"; }
-        if (idx == 3) { return "NEXUS Интеллект"; }
-        if (idx == 4) { return "Быстрые действия"; }
-        if (idx == 5) { return "Файлы и инструменты"; }
-        if (idx == 6) { return "Видеоинструменты"; }
-        return "Настройки";
-    }
-
-    pure function page-subtitle(idx: int) -> string {
-        if (idx == 0) { return "Ресурсы системы, производительность и быстрый доступ"; }
-        if (idx == 1) { return "Устройства PipeWire, усиление и живой уровень сигнала"; }
-        if (idx == 2) { return "Мониторинг производительности и состояния компьютера"; }
-        if (idx == 3) { return "Интеллектуальный анализ и помощь с системой"; }
-        if (idx == 4) { return "Управление функциями Linux / Hyprland и профилями"; }
-        if (idx == 5) { return "Локальная обработка и конвертация файлов через FFmpeg"; }
-        if (idx == 6) { return "Загрузка и обработка видео через yt-dlp и FFmpeg"; }
-        return "Персонализация интерфейса и параметры NEXUS";
-    }
-
-    pure function header-badge-visible(idx: int) -> bool {
-        return idx == 0 || idx == 2 || idx == 3 || idx == 4 || idx == 5;
-    }
-
-    pure function header-badge-text(idx: int) -> string {
-        if (Live.alert && !Live.quiet) { return "ГП · нагрузка ≥ 95%"; }
-        if (idx == 0) { return root.monitoring-active ? "Система в порядке" : "Мониторинг на паузе"; }
-        if (idx == 2) { return root.monitoring-active ? "Система работает нормально" : "Пауза мониторинга"; }
-        if (idx == 3) { return (Live.cloud && Live.cloud-ready) ? "BYOK подключён" : (root.ollama-available ? "ИИ-помощник готов" : root.ollama-status-text); }
-        return "Все системы готовы";
-    }
-
-    pure function header-badge-color(idx: int) -> color {
-        if (Live.alert && !Live.quiet) { return Theme.warning; }
-        if (idx == 3) { return (root.ollama-available || (Live.cloud && Live.cloud-ready)) ? Theme.accent : Theme.slate-led; }
-        if (idx == 0 || idx == 2) { return root.monitoring-active ? Theme.success : Theme.slate-led; }
-        return Theme.success;
-    }
-
-    pure function header-badge-live(idx: int) -> bool {
-        if (idx == 0 || idx == 2) { return root.monitoring-active; }
-        if (idx == 3) { return root.ollama-available || (Live.cloud && Live.cloud-ready); }
-        return true;
-    }
-
-    // ========================================================================
-    // AMBIENT RADIAL GLASSMORPHISM BACKDROP GLOWS (Harmonized per theme)
-    // ========================================================================
     Rectangle {
-        width: parent.width;
-        height: parent.height;
-        background: Theme.bg;
-        clip: true;
-
-        Rectangle {
-            x: -60px;
-            y: parent.height * 0.52;
-            width: parent.height * 0.48;
-            height: self.width;
-            border-radius: self.width / 2;
-            background: @radial-gradient(circle, Theme.glow-primary 0%, transparent 70%);
-        }
-
-        Rectangle {
-            x: parent.width * 0.16;
-            y: parent.height * 0.08;
-            width: parent.height * 0.56;
-            height: self.width;
-            border-radius: self.width / 2;
-            background: @radial-gradient(circle, Theme.glow-secondary 0%, transparent 72%);
-        }
-
-        Rectangle {
-            x: parent.width * 0.58;
-            y: parent.height * 0.16;
-            width: parent.height * 0.62;
-            height: self.width;
-            border-radius: self.width / 2;
-            background: @radial-gradient(circle, Theme.glow-primary 0%, transparent 74%);
-        }
+        x: parent.width * 0.35;
+        y: -self.height * 0.55;
+        width: parent.width * 0.8;
+        height: self.width * 0.8;
+        background: @radial-gradient(circle, Theme.ambient-glow 0%, transparent 70%);
+        visible: Theme.glow > 0;
     }
 
-    shortcut-scope := FocusScope {
-        width: parent.width;
-        height: parent.height;
-        key-pressed(e) => {
+    // Holds the focus until a control takes it, so shortcuts work right after start.
+    shortcuts := FocusScope {
+        focus-on-tab-navigation: false;
+        capture-key-pressed(e) => {
+            if (e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && !e.modifiers.meta) {
+                if (e.text.is-float() && e.text.to-float() >= 1 && e.text.to-float() <= 9) {
+                    root.active-page = root.sections[e.text.to-float() - 1].page;
+                    return accept;
+                }
+            }
             if (e.modifiers.control && e.modifiers.shift && !e.modifiers.meta && !e.modifiers.alt) {
-                if (e.text == "o" || e.text == "O" || e.text == "щ" || e.text == "Щ") {
-                    Live.run-ocr();
-                    return accept;
-                }
-                if (e.text == "p" || e.text == "P" || e.text == "з" || e.text == "З") {
-                    Live.run-color-picker();
-                    return accept;
-                }
-                if (e.text == "r" || e.text == "R" || e.text == "к" || e.text == "К") {
-                    Live.clip(false);
-                    return accept;
-                }
+                if (e.text == "o" || e.text == "O" || e.text == "щ" || e.text == "Щ") { Live.run-ocr(); return accept; }
+                if (e.text == "p" || e.text == "P" || e.text == "з" || e.text == "З") { Live.run-color-picker(); return accept; }
+                if (e.text == "r" || e.text == "R" || e.text == "к" || e.text == "К") { Live.clip(false); return accept; }
             }
             return reject;
         }
-
         HorizontalLayout {
-            width: parent.width;
-            height: parent.height;
-            spacing: 0px;
-
-        // ====================================================================
-        // LEFT SIDEBAR (Scales cleanly 226px @ 720p -> 268px @ 1080p)
-        // ====================================================================
-        Rectangle {
-            width: round(226.0 * Theme.ui-scale) * 1px;
-            background: Theme.sidebar-bg;
-
             Rectangle {
-                x: parent.width - 1px;
-                y: 0px;
-                width: 1px;
-                height: parent.height;
-                background: Theme.border;
-            }
-
-            VerticalLayout {
-                padding-left: 14px;
-                padding-right: 14px;
-                padding-top: round(18.0 * Theme.ui-scale) * 1px;
-                padding-bottom: 14px;
-                spacing: 0px;
-
-                // Top 3D N Emblem + NEXUS Wordmark
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-bottom: round(22.0 * Theme.ui-scale) * 1px;
-                    spacing: 11px;
-
-                    NexusLogo { size: round(30.0 * Theme.ui-scale) * 1px; }
-
-                    Text {
-                        text: "NEXUS";
-                        color: Theme.text-primary;
-                        font-size: round(20.0 * Theme.ui-scale) * 1px;
-                        font-weight: 500;
-                        letter-spacing: 3.5px;
-                        vertical-alignment: center;
-                    }
-                }
-
-                // 8-Item Navigation List with Smooth Sliding Accent Pill
-                Rectangle {
-                    vertical-stretch: 1;
-                    background: transparent;
-
-                    Rectangle {
-                        x: 0px;
-                        y: root.active-page * root.nav-pitch;
-                        width: parent.width;
-                        height: root.nav-item-h;
-                        border-radius: Theme.radius-sm;
-                        background: Theme.light ? Theme.accent.with-alpha(0.12) : #FFFFFF10;
-                        border-width: 1px;
-                        border-color: Theme.light ? Theme.accent.with-alpha(0.28) : #FFFFFF14;
-                        animate y {
-                            duration: Theme.anim-normal;
-                            easing: cubic-bezier(0.33, 1.0, 0.68, 1.0);
-                        }
-
-                        Rectangle {
-                            x: -14px;
-                            y: (parent.height - self.height) / 2;
-                            width: 3.5px;
-                            height: parent.height * 0.62;
-                            border-radius: 2px;
-                            background: Theme.cta-end;
-                            drop-shadow-blur: 10px;
-                            drop-shadow-color: Theme.cta-end;
-                        }
-                    }
-
-                    VerticalLayout {
-                        spacing: 4px;
-                        alignment: start;
-
-                        NavItem { label: "Панель управления"; symbol: "grid"; active: root.active-page == 0; clicked => { root.go(0); } }
-                        NavItem { label: "Аудиостудия"; symbol: "sound"; active: root.active-page == 1; clicked => { root.go(1); } }
-                        NavItem { label: "Монитор системы"; symbol: "monitor"; active: root.active-page == 2; clicked => { root.go(2); } }
-                        NavItem { label: "NEXUS Интеллект"; symbol: "bulb"; active: root.active-page == 3; clicked => { root.go(3); } }
-                        NavItem { label: "Быстрые действия"; symbol: "flow"; active: root.active-page == 4; clicked => { root.go(4); } }
-                        NavItem { label: "Файлы и инструменты"; symbol: "folder"; active: root.active-page == 5; clicked => { root.go(5); } }
-                        NavItem { label: "Видеоинструменты"; symbol: "media"; active: root.active-page == 6; clicked => { root.go(6); } }
-                        NavItem { label: "Настройки"; symbol: "settings"; active: root.active-page == 7; clicked => { root.go(7); } }
-                    }
-                }
-
-                // Sidebar Bottom Strip: Light/Dark Mode Toggle + Version
-                HorizontalLayout {
-                    height: 30px;
-                    padding-left: 6px;
-                    padding-right: 4px;
-                    spacing: 8px;
-
-                    Rectangle {
-                        width: 54px;
-                        height: 28px;
-                        border-radius: 14px;
-                        background: mode-ta.has-hover ? Theme.surface-hover : transparent;
-                        border-width: 1px;
-                        border-color: mode-ta.has-hover ? Theme.border-strong : Theme.border;
-                        animate background { duration: Theme.anim-fast; }
-                        animate border-color { duration: Theme.anim-fast; }
-                        mode-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { Theme.theme-mode = Theme.light ? 0 : 1; root.theme-changed(); }
-                        }
-                        HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
-                            spacing: 6px;
-                            alignment: center;
-                            LineIcon { symbol: "sun"; icon-size: 13px; ink: Theme.light ? Theme.accent-text : Theme.text-tertiary; y: (parent.height - self.height) / 2; }
-                            LineIcon { symbol: "moon"; icon-size: 13px; ink: !Theme.light ? Theme.accent-text : Theme.text-tertiary; y: (parent.height - self.height) / 2; }
-                        }
-                    }
-
-                    Rectangle { horizontal-stretch: 1; background: transparent; }
-
-                    Text {
-                        text: "v" + root.app-version;
-                        color: Theme.text-tertiary;
-                        font-size: Theme.fs-xs;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-        }
-
-        // ====================================================================
-        // CENTERED RESPONSIVE WORKSPACE (Zero ultra-stretched boxes at 1080p+)
-        // ====================================================================
-        Rectangle {
-            horizontal-stretch: 1;
-            background: transparent;
-
-            VerticalLayout {
-                property <length> content-w: min(parent.width, 1560px);
-                width: content-w;
-                height: parent.height;
-                x: (parent.width - self.width) / 2;
-                padding-left: round(22.0 * Theme.ui-scale) * 1px;
-                padding-right: round(22.0 * Theme.ui-scale) * 1px;
-                padding-top: round(16.0 * Theme.ui-scale) * 1px;
-                padding-bottom: round(16.0 * Theme.ui-scale) * 1px;
-                spacing: Theme.gap;
-
-                // Top Header Bar
-                HorizontalLayout {
-                    height: round(48.0 * Theme.ui-scale) * 1px;
-                    spacing: 12px;
-
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 2px;
-                        alignment: center;
-
-                        HorizontalLayout {
-                            spacing: 12px;
-                            alignment: start;
-
-                            Text {
-                                text: root.page-title(root.active-page);
-                                color: Theme.text-primary;
-                                font-size: Theme.fs-xl;
-                                font-weight: 600;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-
-                            if root.header-badge-visible(root.active-page): StatusBadge {
-                                text: root.header-badge-text(root.active-page);
-                                live: root.header-badge-live(root.active-page);
-                                accent: root.header-badge-color(root.active-page);
-                                y: (parent.height - self.height) / 2;
-                            }
-                        }
-
-                        Text {
-                            text: root.page-subtitle(root.active-page);
-                            color: Theme.text-tertiary;
-                            font-size: Theme.fs-sm;
-                            overflow: elide;
-                        }
-                    }
-
+                width: Theme.u * 54;
+                background: Theme.panel;
+                animate background { duration: Theme.normal; }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+                VerticalLayout {
+                    padding: Theme.u * 3;
+                    padding-top: Theme.u * 5;
+                    spacing: Theme.u * 5;
                     HorizontalLayout {
-                        spacing: 10px;
-                        alignment: end;
-
+                        padding-left: Theme.u * 2;
+                        spacing: Theme.u * 2.5;
+                        vertical-stretch: 0;
+                        NexusLogo { size: Theme.u * 7; }
                         Text {
-                            text: root.date-time-text;
-                            color: Theme.text-secondary;
-                            font-size: Theme.fs-sm;
+                            text: "NEXUS";
+                            color: Theme.text-1;
+                            font-size: Theme.u * 5;
+                            font-weight: 600;
+                            letter-spacing: 2px;
                             vertical-alignment: center;
                         }
-
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        accessible-role: tab-list;
+                        accessible-label: "Разделы";
                         Rectangle {
-                            width: round(34.0 * Theme.ui-scale) * 1px;
-                            height: self.width;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: 8px;
-                            background: gear-ta.has-hover ? Theme.surface-hover : Theme.surface-elevated;
-                            border-width: 1px;
-                            border-color: root.active-page == 7 ? Theme.border-accent-soft : Theme.border;
-                            animate background { duration: Theme.anim-fast; }
-                            animate border-color { duration: Theme.anim-fast; }
-                            gear-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.go(7); }
-                            }
-                            LineIcon {
-                                symbol: "settings";
-                                icon-size: round(16.0 * Theme.ui-scale) * 1px;
-                                ink: root.active-page == 7 ? Theme.accent-text : Theme.text-secondary;
-                                x: (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
-                            }
+                            y: root.place[root.active-page] * (root.nav + 2px);
+                            height: root.nav;
+                            border-radius: Theme.r-s;
+                            background: Theme.accent-soft;
+                            animate y { duration: Theme.normal; easing: ease-out; }
                         }
-
-                        Rectangle {
-                            width: round(36.0 * Theme.ui-scale) * 1px;
-                            height: self.width;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: self.width / 2;
-                            background: @linear-gradient(135deg, Theme.cta-start 0%, Theme.cta-end 100%);
-                            border-width: 1.5px;
-                            border-color: #FFFFFF44;
-                            av-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.go(7); }
-                            }
-                            Text {
-                                width: parent.width;
-                                height: parent.height;
-                                text: "N";
-                                color: Theme.on-accent;
-                                font-size: Theme.fs-md;
-                                font-weight: 700;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-                }
-
-                // Page Stack (8 pages)
-                Rectangle {
-                    vertical-stretch: 1;
-                    clip: true;
-                    background: transparent;
-
-                    PageFrame {
-                        selected: root.active-page == 0;
-                        HomePage {
-                            cpu-usage: root.cpu-usage;
-                            gpu-usage: root.gpu-usage;
-                            ram-usage: root.ram-usage;
-                            disk-usage: root.disk-usage;
-                            cpu-sub-text: root.cpu-temp-text + " · " + root.cpu-freq-text;
-                            gpu-sub-text: root.gpu-available ? (root.gpu-temp-text + " · " + root.gpu-vram-text) : "ГП не обнаружена";
-                            ram-sub-text: root.ram-total-text;
-                            disk-sub-text: root.disk-detail-text;
-                            active-profile: root.active-profile;
-                            os-kernel-text: root.os-kernel-text;
-                            uptime-text: root.uptime-text;
-                            self-rss-text: root.self-rss-text;
-                            ollama-status-text: root.ollama-status-text;
-                            ollama-available: root.ollama-available;
-                            history-image: root.history-image;
-                            monitoring-active: root.monitoring-active;
-                            open-monitor => { root.go(2); }
-                            open-actions => { root.go(4); }
-                            select-profile(name) => { root.select-profile(name); }
-                            force-refresh => { root.force-refresh(); }
-                        }
-                    }
-
-                    PageFrame {
-                        selected: root.active-page == 1;
-                        AudioPage {}
-                    }
-
-                    PageFrame {
-                        selected: root.active-page == 2;
-                        MonitorPage {
-                            monitoring-active: root.monitoring-active;
-                            cpu-usage: root.cpu-usage;
-                            cpu-usage-text: root.cpu-usage-text;
-                            cpu-model: root.cpu-model;
-                            cpu-meta-text: root.cpu-meta-text;
-                            cpu-temp-text: root.cpu-temp-text;
-                            cpu-freq-text: root.cpu-freq-text;
-                            gpu-available: root.gpu-available;
-                            gpu-usage: root.gpu-usage;
-                            gpu-usage-text: root.gpu-usage-text;
-                            gpu-name: root.gpu-name;
-                            gpu-vram-text: root.gpu-vram-text;
-                            gpu-temp-text: root.gpu-temp-text;
-                            gpu-power-text: root.gpu-power-text;
-                            ram-usage: root.ram-usage;
-                            ram-usage-text: root.ram-usage-text;
-                            ram-total-text: root.ram-total-text;
-                            ram-detail-text: root.ram-detail-text;
-                            swap-detail-text: root.swap-detail-text;
-                            disk-usage: root.disk-usage;
-                            disk-usage-text: root.disk-usage-text;
-                            disk-detail-text: root.disk-detail-text;
-                            os-kernel-text: root.os-kernel-text;
-                            history-image: root.history-image;
-                            cpu-cores: root.cpu-cores;
-                            storage-items: root.storage-items;
-                            processes: root.processes;
-                            toggle-monitoring => { root.toggle-monitoring(); }
-                            force-refresh => { root.force-refresh(); }
-                        }
-                    }
-
-                    PageFrame {
-                        selected: root.active-page == 3;
-                        IntelligencePage {
-                            ollama-available: root.ollama-available;
-                            ollama-status-text: root.ollama-status-text;
-                            ollama-models-summary: root.ollama-models-summary;
-                            cpu-usage: root.cpu-usage;
-                            cpu-usage-text: root.cpu-usage-text;
-                            gpu-usage: root.gpu-usage;
-                            gpu-usage-text: root.gpu-usage-text;
-                            gpu-temp-text: root.gpu-temp-text;
-                            ram-usage: root.ram-usage;
-                            ram-usage-text: root.ram-usage-text;
-                            disk-usage: root.disk-usage;
-                            disk-usage-text: root.disk-usage-text;
-                            refresh-ollama => { root.refresh-ollama(); }
-                        }
-                    }
-
-                    PageFrame {
-                        selected: root.active-page == 4;
-                        AutomationsPage {
-                            active-profile: root.active-profile;
-                            select-profile(name) => { root.select-profile(name); }
-                            open-audio => { root.go(1); }
-                            open-monitor => { root.go(2); }
-                        }
-                    }
-
-                    PageFrame {
-                        selected: root.active-page == 5;
-                        ConverterPage {}
-                    }
-
-                    PageFrame {
-                        selected: root.active-page == 6;
-                        MediaPage {}
-                    }
-
-                    PageFrame {
-                        selected: root.active-page == 7;
-                        SettingsPage {
-                            refresh-interval-ms: root.refresh-interval-ms;
-                            config-path: root.config-path;
-                            app-version: root.app-version;
-                            self-rss-text: root.self-rss-text;
-                            set-reduced-motion(enabled) => { root.set-reduced-motion(enabled); }
-                            set-refresh-interval(ms) => { root.set-refresh-interval(ms); }
-                            theme-changed => { root.theme-changed(); }
-                            open-ai => { root.go(3); }
+                        for s[i] in root.sections: NavItem {
+                            y: i * (root.nav + 2px);
+                            height: root.nav;
+                            section: s;
+                            active: root.active-page == s.page;
+                            clicked => { root.active-page = s.page; }
                         }
                     }
                 }
             }
+            Rectangle {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    width: min(parent.width, Theme.u * 370);
+                    padding: Theme.u * 5;
+                    padding-top: Theme.u * 4;
+                    spacing: Theme.u * 3;
+                    HorizontalLayout {
+                        height: Theme.u * 9;
+                        spacing: Theme.gap;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.active-page == 0 && Live.user-name != "" ? "Здравствуйте, " + Live.user-name : root.sections[root.place[root.active-page]].title;
+                            color: Theme.text-1;
+                            font-size: Theme.fs-xl;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if Live.alert: Label { text: "Видеокарта загружена на 95% и больше"; color: Theme.warn; font-size: Theme.fs-s; }
+                        if Live.paused: Label { text: "Мониторинг на паузе"; color: Theme.warn; font-size: Theme.fs-s; }
+                        Label { text: Telemetry.clock; color: Theme.text-2; font-size: Theme.fs-s; }
+                        IconButton {
+                            icon: Theme.light ? "moon" : "sun";
+                            label: Theme.light ? "Тёмное оформление" : "Светлое оформление";
+                            clicked => { Theme.mode = Theme.light ? 0 : 1; Live.save(); }
+                        }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        PageFrame { selected: root.active-page == 0; HomePage { open(n) => { root.active-page = n; } } }
+                        PageFrame { selected: root.active-page == 1; AudioPage { } }
+                        PageFrame { selected: root.active-page == 2; MonitorPage { } }
+                        PageFrame { selected: root.active-page == 3; IntelligencePage { } }
+                        PageFrame { selected: root.active-page == 4; AutomationsPage { } }
+                        PageFrame { selected: root.active-page == 5; ConverterPage { } }
+                        PageFrame { selected: root.active-page == 6; MediaPage { } }
+                        PageFrame { selected: root.active-page == 7; SettingsPage { } }
+                        PageFrame { selected: root.active-page == 8; ProfilesPage { } }
+                    }
+                }
+            }
         }
+    }
+
+    // One message at a time; a newer one replaces the older. Rust starts the countdown.
+    message := Rectangle {
+        property <float> shown: Live.toast-open ? 1 : 0;
+        animate shown { duration: Theme.normal; easing: ease-out; }
+        x: (parent.width - self.width) / 2 + Theme.u * 27;
+        // Over the empty middle of the header, where it hides no controls.
+        y: Theme.u * 4 - 8px * (1 - self.shown);
+        width: min(Theme.u * 150, words.preferred-width + Theme.u * 18);
+        height: words.preferred-height + Theme.u * 5;
+        visible: self.shown > 0.01;
+        opacity: self.shown;
+        background: Theme.popup;
+        border-radius: Theme.r-s;
+        border-width: 1px;
+        border-color: Live.toast-error ? Theme.danger : Theme.line-strong;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000050;
+        accessible-role: text;
+        accessible-label: Live.toast;
+        accessible-live-region: Live.toast-error ? assertive : polite;
+        LineIcon { x: Theme.u * 4; symbol: Live.toast-error ? "alert" : "check"; ink: Live.toast-error ? Theme.danger : Theme.ok; }
+        words := Text {
+            x: Theme.u * 11;
+            width: parent.width - Theme.u * 18;
+            text: Live.toast;
+            color: Theme.text-1;
+            font-size: Theme.fs-m;
+            wrap: word-wrap;
         }
+        TouchArea { clicked => { Live.toast-open = false; } }
     }
 }

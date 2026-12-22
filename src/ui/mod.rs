@@ -1,502 +1,397 @@
 use crate::config::AppConfig;
 use crate::intelligence::{OllamaStatus, spawn_ollama_poller};
-use crate::telemetry::plot::{
-    HistoryRing, PlotPalette, render_history_plot_phase_with_palette,
-    render_history_plot_with_palette,
-};
 use crate::telemetry::{
-    TelemetryControls, TelemetrySnapshot, format_gib, format_opt_mib, format_opt_percent,
-    format_opt_temp, format_opt_watts, spawn_telemetry_loop,
+    self, Detail, TelemetryControls, TelemetrySnapshot, format_gib, format_opt_mib,
+    format_opt_temp, format_opt_watts,
+    plot::{HistoryRing, HistorySample},
+    spawn_telemetry_loop,
 };
-use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-use tokio::sync::Notify;
+use std::time::Duration;
+use tokio::sync::{Notify, watch};
 
 slint::include_modules!();
+mod chat;
 mod live;
 mod preferences;
 mod tools;
 
-thread_local! {
-    static UI_PLOT_ANIMATOR: RefCell<Option<Rc<RefCell<PlotAnimator>>>> = const { RefCell::new(None) };
+/// What the user is looking at. Background work stops when nobody can see its result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct View {
+    page: i32,
+    visible: bool,
+    mic: bool,
 }
 
-struct PlotAnimator {
-    timer: Timer,
-    ring: HistoryRing,
-    show_gpu: bool,
-    started_at: Instant,
-}
-
-fn plot_palette_from_window(window: &AppWindow) -> PlotPalette {
-    let t = window.global::<Theme>();
-    let c = t.get_chart_cpu();
-    let g = t.get_chart_gpu();
-    let r = t.get_chart_ram();
-    PlotPalette::from_theme(
-        [c.red(), c.green(), c.blue()],
-        [g.red(), g.green(), g.blue()],
-        [r.red(), r.green(), r.blue()],
-        t.get_light(),
-    )
-}
-
-pub(super) fn refresh_plot_theme(window: &AppWindow) {
-    UI_PLOT_ANIMATOR.with(|slot| {
-        if let Some(anim) = slot.borrow().as_ref() {
-            PlotAnimator::snap_now(anim, window);
+fn toast(app: &AppWindow, result: Result<String, String>) {
+    let l = app.global::<Live>();
+    l.set_toast_error(result.is_err());
+    l.set_toast(result.unwrap_or_else(|e| e).into());
+    let id = l.get_toast_id().wrapping_add(1);
+    l.set_toast_id(id);
+    l.set_toast_open(true);
+    let time = Duration::from_secs(if l.get_toast_error() { 7 } else { 4 });
+    let weak = app.as_weak();
+    slint::Timer::single_shot(time, move || {
+        if let Some(app) = weak.upgrade() {
+            let l = app.global::<Live>();
+            if l.get_toast_id() == id {
+                l.set_toast_open(false);
+            }
         }
     });
 }
 
-impl PlotAnimator {
-    const SWEEP_MS: f32 = 220.0;
-
-    fn new() -> Rc<RefCell<Self>> {
-        Rc::new(RefCell::new(Self {
-            timer: Timer::default(),
-            ring: HistoryRing::new(60),
-            show_gpu: false,
-            started_at: Instant::now(),
-        }))
-    }
-
-    fn snap_now(animator: &Rc<RefCell<Self>>, window: &AppWindow) {
-        let st = animator.borrow();
-        st.timer.stop();
-        let palette = plot_palette_from_window(window);
-        let buf = render_history_plot_with_palette(&st.ring, 720, 220, st.show_gpu, palette);
-        window.set_history_image(Image::from_rgba8(buf));
-    }
-
-    fn start_or_snap(
-        animator: &Rc<RefCell<Self>>,
-        window: &AppWindow,
-        ring: HistoryRing,
-        show_gpu: bool,
-    ) {
-        let reduced = window.global::<Theme>().get_reduced_motion();
-        let can_animate = !reduced && ring.samples().len() >= 2;
-        let palette = plot_palette_from_window(window);
-        {
-            let mut st = animator.borrow_mut();
-            st.timer.stop();
-            st.ring = ring;
-            st.show_gpu = show_gpu;
-            st.started_at = Instant::now();
-            let initial_phase = if can_animate { 0.0 } else { 1.0 };
-            let buf = render_history_plot_phase_with_palette(
-                &st.ring,
-                720,
-                220,
-                st.show_gpu,
-                initial_phase,
-                palette,
-            );
-            window.set_history_image(Image::from_rgba8(buf));
-        }
-
-        if !can_animate {
-            return;
-        }
-
-        let weak = window.as_weak();
-        let anim_ref = Rc::clone(animator);
-        animator
-            .borrow()
-            .timer
-            .start(TimerMode::Repeated, Duration::from_millis(16), move || {
-                let Some(win) = weak.upgrade() else {
-                    anim_ref.borrow().timer.stop();
-                    return;
-                };
-                let reduced_now = win.global::<Theme>().get_reduced_motion();
-                let pal_now = plot_palette_from_window(&win);
-                let (buf, done) = {
-                    let st = anim_ref.borrow();
-                    let elapsed = st.started_at.elapsed().as_secs_f32() * 1000.0;
-                    let phase = if reduced_now {
-                        1.0
-                    } else {
-                        (elapsed / Self::SWEEP_MS).clamp(0.0, 1.0)
-                    };
-                    (
-                        render_history_plot_phase_with_palette(
-                            &st.ring,
-                            720,
-                            220,
-                            st.show_gpu,
-                            phase,
-                            pal_now,
-                        ),
-                        phase >= 1.0,
-                    )
-                };
-                win.set_history_image(Image::from_rgba8(buf));
-                if done {
-                    anim_ref.borrow().timer.stop();
-                }
-            });
+/// Says when a copy of the deleted secret remains in a damaged settings file.
+fn removed(what: &str) -> String {
+    match AppConfig::backup() {
+        Some(copy) => format!("{what}. Копия осталась в {}", copy.display()),
+        None => what.into(),
     }
 }
 
-pub fn apply_telemetry_metrics(app: &AppWindow, snap: &TelemetrySnapshot) {
-    app.set_monitoring_active(snap.active);
+fn model<T: Clone + 'static>(rows: impl IntoIterator<Item = T>) -> ModelRc<T> {
+    Rc::new(VecModel::from_iter(rows)).into()
+}
 
-    // CPU
-    app.set_cpu_usage(snap.cpu.total_usage_percent.unwrap_or(-1.0));
-    app.set_cpu_usage_text(format_opt_percent(snap.cpu.total_usage_percent).into());
-    app.set_cpu_model(snap.cpu.model_name.clone().into());
-    app.set_cpu_temp_text(format_opt_temp(snap.cpu.temperature_celsius).into());
-    let freq_text = snap
-        .cpu
-        .average_frequency_mhz
-        .map(|mhz| format!("{:.2} ГГц", mhz as f64 / 1000.0))
-        .unwrap_or_else(|| "—".to_string());
-    app.set_cpu_freq_text(freq_text.clone().into());
-    app.set_cpu_meta_text(
+/// Writes rows into the existing model so lists keep their scroll position and only changed
+/// rows are laid out again.
+fn update_rows<T: Clone + PartialEq + 'static>(
+    current: ModelRc<T>,
+    rows: Vec<T>,
+    replace: impl FnOnce(ModelRc<T>),
+) {
+    use slint::Model;
+    if current.row_count() != rows.len() {
+        return replace(model(rows));
+    }
+    for (i, row) in rows.into_iter().enumerate() {
+        if current.row_data(i).as_ref() != Some(&row) {
+            current.set_row_data(i, row);
+        }
+    }
+}
+
+fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
+    let t = app.global::<Telemetry>();
+    let percent = |v: Option<f32>| v.filter(|v| v.is_finite()).unwrap_or(-1.0);
+    let amount = |used: u64, total: u64| {
         format!(
-            "{} ядер / {} потоков · {}",
-            snap.cpu.physical_cores, snap.cpu.logical_cores, freq_text
+            "{} из {}",
+            format_gib(used).trim_end_matches(" ГБ"),
+            format_gib(total)
+        )
+    };
+
+    t.set_cpu(percent(snap.cpu.total_usage_percent));
+    t.set_cpu_model(snap.cpu.model_name.clone().into());
+    t.set_cpu_cores_text(
+        format!(
+            "{} ядер, {} потоков",
+            snap.cpu.physical_cores, snap.cpu.logical_cores
         )
         .into(),
     );
-
-    let core_rows: Vec<CoreReading> = snap
-        .cpu
-        .cores
-        .iter()
-        .map(|c| CoreReading {
-            label: format!("C{}", c.index).into(),
-            usage: c.usage_percent.unwrap_or(-1.0),
-            usage_text: format_opt_percent(c.usage_percent).into(),
-        })
-        .collect();
-    app.set_cpu_cores(ModelRc::from(Rc::new(VecModel::from(core_rows))));
-
-    // GPU (NVML with honest "—" fallback)
-    app.set_gpu_available(snap.gpu.available);
-    app.set_gpu_usage(snap.gpu.utilization_percent.unwrap_or(-1.0));
-    app.set_gpu_usage_text(format_opt_percent(snap.gpu.utilization_percent).into());
-    app.set_gpu_name(snap.gpu.name.clone().into());
-    app.set_gpu_temp_text(format_opt_temp(snap.gpu.temperature_celsius).into());
-    app.set_gpu_power_text(
-        format_opt_watts(snap.gpu.power_draw_watts, snap.gpu.power_limit_watts).into(),
-    );
-    let vram_text = match (snap.gpu.vram_used_bytes, snap.gpu.vram_total_bytes) {
-        (Some(u), Some(t)) => format!("{} / {}", format_gib(u), format_gib(t)),
-        _ => "—".to_string(),
-    };
-    app.set_gpu_vram_text(vram_text.into());
-
-    // Memory & NEXUS own RSS (/proc/self/statm)
-    app.set_ram_usage(snap.memory.usage_percent.unwrap_or(-1.0));
-    app.set_ram_usage_text(format_opt_percent(snap.memory.usage_percent).into());
-    let ram_avail = snap.memory.total_bytes.saturating_sub(snap.memory.used_bytes);
-    app.set_ram_total_text(format!("{} Установлено", format_gib(snap.memory.total_bytes)).into());
-    app.set_ram_detail_text(
-        format!(
-            "Используется: {} • Доступно: {}",
-            format_gib(snap.memory.used_bytes),
-            format_gib(ram_avail)
-        )
-        .into(),
-    );
-    app.set_uptime_text(crate::telemetry::uptime_label().into());
-    app.set_date_time_text(crate::telemetry::local_datetime_label().into());
-    let swap_text = if snap.memory.swap_total_bytes > 0 {
-        format!(
-            "Swap: {} / {}",
-            format_gib(snap.memory.swap_used_bytes),
-            format_gib(snap.memory.swap_total_bytes)
-        )
-    } else {
-        "Swap: —".to_string()
-    };
-    app.set_swap_detail_text(swap_text.into());
-    app.set_self_rss_text(format_opt_mib(snap.memory.self_rss_mib).into());
-
-    // Storage
-    let primary_disk = snap.primary_disk_usage();
-    app.set_disk_usage(primary_disk.unwrap_or(-1.0));
-    app.set_disk_usage_text(format_opt_percent(primary_disk).into());
-    let disk_detail = snap
-        .storage
-        .first()
-        .map(|d| {
-            format!(
-                "{} / {}",
-                format_gib(d.used_bytes),
-                format_gib(d.total_bytes)
-            )
-        })
-        .unwrap_or_else(|| "—".to_string());
-    app.set_disk_detail_text(disk_detail.into());
-
-    let storage_rows: Vec<StorageItem> = snap
-        .storage
-        .iter()
-        .map(|d| StorageItem {
-            mount: d.mount_point.clone().into(),
-            device: d.device.clone().into(),
-            fs_type: d.fs_type.clone().into(),
-            usage: d.usage_percent.unwrap_or(-1.0),
-            usage_text: format_opt_percent(d.usage_percent).into(),
-            capacity_text: format!(
-                "{} / {}",
-                format_gib(d.used_bytes),
-                format_gib(d.total_bytes)
-            )
+    t.set_cpu_temp(format_opt_temp(snap.cpu.temperature_celsius).into());
+    t.set_cpu_freq(
+        snap.cpu
+            .average_frequency_mhz
+            .map_or("—".into(), |mhz| {
+                format!("{} ГГц", telemetry::format_number(mhz as f64 / 1000.0))
+            })
             .into(),
-        })
-        .collect();
-    app.set_storage_items(ModelRc::from(Rc::new(VecModel::from(storage_rows))));
+    );
+    let cores = snap.cpu.cores.iter().map(|c| Core {
+        label: c.index.to_string().into(),
+        usage: percent(c.usage_percent),
+    });
+    update_rows(t.get_cores(), cores.collect(), |m| t.set_cores(m));
 
-    // Processes
-    let proc_rows: Vec<ProcessRow> = snap
-        .processes
-        .iter()
-        .map(|p| ProcessRow {
-            pid: p.pid.to_string().into(),
+    t.set_has_gpu(snap.gpu.available);
+    t.set_gpu(percent(snap.gpu.utilization_percent));
+    t.set_gpu_name(snap.gpu.name.trim_start_matches("NVIDIA ").into());
+    t.set_gpu_temp(format_opt_temp(snap.gpu.temperature_celsius).into());
+    t.set_gpu_power(format_opt_watts(snap.gpu.power_draw_watts, None).into());
+    t.set_vram(percent(snap.gpu.vram_usage_percent));
+    t.set_vram_text(
+        match (snap.gpu.vram_used_bytes, snap.gpu.vram_total_bytes) {
+            (Some(used), Some(total)) => amount(used, total),
+            _ => "—".into(),
+        }
+        .into(),
+    );
+
+    t.set_ram(percent(snap.memory.usage_percent));
+    t.set_ram_text(amount(snap.memory.used_bytes, snap.memory.total_bytes).into());
+    t.set_swap_text(
+        if snap.memory.swap_used_bytes > 0 {
+            format!("Подкачка {}", format_gib(snap.memory.swap_used_bytes))
+        } else {
+            String::new()
+        }
+        .into(),
+    );
+    t.set_self_memory(format_opt_mib(snap.memory.self_rss_mib).into());
+
+    t.set_disk(percent(snap.primary_disk_usage()));
+    let disks = snap.storage.iter().map(|d| Storage {
+        mount: d.mount_point.clone().into(),
+        fs: d.fs_type.clone().into(),
+        usage: percent(d.usage_percent),
+        capacity: amount(d.used_bytes, d.total_bytes).into(),
+    });
+    let disks: Vec<_> = disks.collect();
+    t.set_disk_text(
+        disks
+            .first()
+            .map_or("—".into(), |d: &Storage| d.capacity.clone()),
+    );
+    update_rows(t.get_disks(), disks, |m| t.set_disks(m));
+
+    if !snap.processes.is_empty() {
+        let rows = snap.processes.iter().map(|p| Process {
             name: p.name.clone().into(),
-            cpu_usage: p.cpu_percent.unwrap_or(-1.0),
-            cpu_text: format_opt_percent(p.cpu_percent).into(),
-            rss_text: format!("{:.0} MiB", p.rss_mib).into(),
-        })
-        .collect();
-    app.set_processes(ModelRc::from(Rc::new(VecModel::from(proc_rows))));
+            pid: p.pid.to_string().into(),
+            cpu: p
+                .cpu_percent
+                .map_or("—".into(), |v| {
+                    format!("{}%", telemetry::format_number(v.into()))
+                })
+                .into(),
+            memory: telemetry::format_size((p.rss_mib * 1024.0 * 1024.0) as u64).into(),
+        });
+        update_rows(t.get_processes(), rows.collect(), |m| t.set_processes(m));
+    }
+    t.set_uptime(telemetry::uptime_label().into());
+    t.set_clock(telemetry::local_datetime_label().into());
+    t.set_ready(true);
 }
 
-pub fn apply_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
-    apply_telemetry_metrics(app, snap);
-    let palette = plot_palette_from_window(app);
-    let buf = render_history_plot_with_palette(&snap.history, 720, 220, snap.gpu.available, palette);
-    app.set_history_image(Image::from_rgba8(buf));
+fn series(index: i32) -> fn(&HistorySample) -> Option<f32> {
+    match index {
+        0 => |s| s.cpu,
+        1 => |s| s.gpu,
+        _ => |s| s.ram,
+    }
 }
 
-pub fn apply_ollama_status(app: &AppWindow, status: &OllamaStatus) {
-    app.set_ollama_available(status.available);
-    preferences::models(app, status);
-    app.global::<Live>()
-        .set_no_models(status.available && status.models.is_empty());
-    app.set_ollama_status_text(status.short_label().into());
-
-    let summary = if !status.available {
-        "Сервер не отвечает на 127.0.0.1:11434".to_string()
-    } else if status.models.is_empty() {
-        "Сервер онлайн · локальные модели не установлены".to_string()
-    } else {
-        format!("Установлены модели: {}", status.models.join(", "))
-    };
-    app.set_ollama_models_summary(summary.into());
+/// Lets the chart ask for its path at the size it is drawn at.
+fn wire_plot(app: &AppWindow) -> Rc<RefCell<HistoryRing>> {
+    let history = Rc::new(RefCell::new(HistoryRing::new(60)));
+    let source = history.clone();
+    app.global::<Telemetry>()
+        .on_plot(move |index, area, w, h, _tick| {
+            source.borrow().path(series(index), area, w, h).into()
+        });
+    history
 }
 
-pub fn run_app(runtime_handle: tokio::runtime::Handle) -> Result<(), slint::PlatformError> {
+fn span_label(interval_ms: u64) -> String {
+    match interval_ms * 60 / 1000 {
+        s if s < 60 => format!("{s} с"),
+        s => format!("{} мин", s / 60),
+    }
+}
+
+/// Ends the process without exit handlers: the graphics driver's one waits for a lock that the
+/// window thread holds while the compositor is silent.
+fn leave() -> ! {
+    // SAFETY: `_exit` takes no pointers and does not return; settings are already on disk.
+    unsafe { libc::_exit(0) }
+}
+
+pub fn run_app(runtime: tokio::runtime::Handle) -> Result<(), slint::PlatformError> {
+    let path = AppConfig::default_path();
+    let damaged = path.as_deref().is_some_and(AppConfig::damaged);
     let config = Arc::new(Mutex::new(AppConfig::load()));
     let app = AppWindow::new()?;
+    // Hyprland rules, taskbars and the .desktop file find the window by this name.
+    slint::set_xdg_app_id("nexus-desktop")?;
+    let l = app.global::<Live>();
+    let t = app.global::<Telemetry>();
 
-    // Initialize UI from persisted config
-    {
-        let cfg = config.lock().expect("config lock");
-        app.global::<Theme>().set_reduced_motion(cfg.reduced_motion);
-        app.set_active_profile(cfg.active_profile.clone().into());
-        app.set_refresh_interval_ms(cfg.refresh_interval_ms as i32);
-    }
-    app.set_app_version("1.0.0".into());
-    app.set_os_kernel_text(crate::telemetry::os_kernel_label().into());
-    app.set_uptime_text(crate::telemetry::uptime_label().into());
-    app.set_date_time_text(crate::telemetry::local_datetime_label().into());
-    let default_user = std::env::var("USER")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| {
-            let mut ch = s.chars();
-            match ch.next() {
-                Some(first) => first.to_uppercase().collect::<String>() + ch.as_str(),
-                None => s,
-            }
-        })
-        .unwrap_or_else(|| "Пользователь".to_string());
-    app.global::<Theme>().set_user_name(default_user.into());
-    app.set_config_path(
-        AppConfig::default_path()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "—".to_string())
-            .into(),
-    );
+    let interval = config.lock().unwrap().refresh_interval_ms;
+    l.set_version(env!("CARGO_PKG_VERSION").into());
+    l.set_config_path(path.map_or("—".into(), |p| p.display().to_string()).into());
+    t.set_os(telemetry::os_kernel_label().into());
+    t.set_uptime(telemetry::uptime_label().into());
+    t.set_clock(telemetry::local_datetime_label().into());
+    t.set_span(span_label(interval).into());
+    let history = wire_plot(&app);
 
-    // Seed initial empty plot image so frame 0 already shows crisp technical gridlines
-    let plot_animator = PlotAnimator::new();
-    UI_PLOT_ANIMATOR.with(|slot| {
-        *slot.borrow_mut() = Some(Rc::clone(&plot_animator));
+    let controls = TelemetryControls::new(interval);
+    let models = Arc::new(Notify::new());
+    let (view, view_rx) = watch::channel(View {
+        page: 0,
+        visible: true,
+        mic: false,
     });
-    let initial_plot = render_history_plot_with_palette(
-        &HistoryRing::new(60),
-        720,
-        220,
-        false,
-        plot_palette_from_window(&app),
-    );
-    app.set_history_image(Image::from_rgba8(initial_plot));
+    let view = Rc::new(view);
 
-    {
-        let weak = app.as_weak();
-        app.on_theme_changed(move || {
-            if let Some(window) = weak.upgrade() {
-                refresh_plot_theme(&window);
-            }
-        });
-    }
-
-    let initial_interval = config.lock().expect("config lock").refresh_interval_ms;
-    let controls = TelemetryControls::new(initial_interval);
-    let ollama_notify = Arc::new(Notify::new());
-
-    // Wire UI callbacks
-    {
-        let controls = Arc::clone(&controls);
-        let weak = app.as_weak();
-        app.on_toggle_monitoring(move || {
-            let prev = controls.active.load(Ordering::Relaxed);
-            let next = !prev;
-            controls.active.store(next, Ordering::Relaxed);
-            controls.force_refresh.notify_one();
-            if let Some(window) = weak.upgrade() {
-                window.set_monitoring_active(next);
-            }
-        });
-    }
-
-    {
-        let controls = Arc::clone(&controls);
-        app.on_force_refresh(move || {
-            controls.force_refresh.notify_one();
-        });
-    }
-
-    {
-        let ollama_notify = Arc::clone(&ollama_notify);
-        app.on_refresh_ollama(move || {
-            ollama_notify.notify_one();
-        });
-    }
-
-    let smoke = std::env::var_os("NEXUS_SMOKE_EXIT_MS").is_some();
+    let smoke = std::env::var_os("NEXUS_SMOKE_EXIT_MS");
+    let normal_run = smoke.is_none();
+    preferences::wire(&app, config.clone(), controls.clone(), AppConfig::save);
     live::profiles(&app, config.clone(), AppConfig::save);
-    preferences::wire(&app, config.clone(), AppConfig::save);
-    let shutdown = (!smoke)
-        .then(|| live::connect(&app, &runtime_handle, ollama_notify.clone(), config.clone()));
-    app.set_active_page(app.global::<Live>().get_startup());
+    let shutdown = Arc::new(Mutex::new(smoke.is_none().then(|| {
+        live::connect(&app, &runtime, models.clone(), config.clone(), view_rx)
+    })));
 
-    {
-        let config = Arc::clone(&config);
-        let weak = app.as_weak();
-        let plot_anim = Rc::clone(&plot_animator);
-        app.on_set_reduced_motion(move |enabled: bool| {
-            if let Some(window) = weak.upgrade() {
-                let mut cfg = config.lock().unwrap();
-                let mut next = cfg.clone();
-                next.reduced_motion = enabled;
-                if let Err(e) = next.save() {
-                    window
-                        .global::<Theme>()
-                        .set_reduced_motion(cfg.reduced_motion);
-                    window
-                        .global::<Live>()
-                        .set_feedback(format!("Не сохранено: {e}").into());
-                    return;
-                }
-                *cfg = next;
-                window.global::<Theme>().set_reduced_motion(enabled);
-                if enabled {
-                    PlotAnimator::snap_now(&plot_anim, &window);
-                }
-            }
-        });
-    }
+    let page_view = view.clone();
+    let page_controls = controls.clone();
+    l.on_page(move |page| {
+        page_view.send_modify(|v| v.page = page);
+        set_detail(&page_controls, *page_view.borrow());
+    });
+    let mic_view = view.clone();
+    let weak = app.as_weak();
+    l.on_set_mic_mode(move |mic| {
+        if let Some(app) = weak.upgrade() {
+            app.global::<Live>().set_mic_mode(mic);
+        }
+        mic_view.send_modify(|v| v.mic = mic);
+    });
+    app.set_active_page(l.get_startup());
+    l.invoke_page(l.get_startup());
 
-    {
-        let config = Arc::clone(&config);
-        let controls = Arc::clone(&controls);
-        let weak = app.as_weak();
-        app.on_set_refresh_interval(move |ms: i32| {
-            let clamped = (ms as u64).clamp(500, 5000);
-            if let Some(window) = weak.upgrade() {
-                let mut cfg = config.lock().unwrap();
-                let mut next = cfg.clone();
-                next.refresh_interval_ms = clamped;
-                if let Err(e) = next.save() {
-                    window
-                        .global::<Live>()
-                        .set_feedback(format!("Не сохранено: {e}").into());
-                    return;
-                }
-                *cfg = next;
-                controls.interval_ms.store(clamped, Ordering::Relaxed);
-                controls.force_refresh.notify_one();
-                window.set_refresh_interval_ms(clamped as i32);
-            }
-        });
-    }
-
-    // Spawn non-blocking Tokio telemetry loop pushing updates via Weak::upgrade_in_event_loop
-    {
-        let weak = app.as_weak();
-        spawn_telemetry_loop(&runtime_handle, Arc::clone(&controls), move |snapshot| {
-            let _ = weak.upgrade_in_event_loop(move |window| {
-                apply_telemetry_metrics(&window, &snapshot);
-                UI_PLOT_ANIMATOR.with(|slot| {
-                    if let Some(anim) = slot.borrow().as_ref() {
-                        PlotAnimator::start_or_snap(
-                            anim,
-                            &window,
-                            snapshot.history,
-                            snapshot.gpu.available,
-                        );
+    // A window on another workspace gets no frames. If nothing was drawn between two samples,
+    // nobody sees it; the next drawn frame switches everything back on.
+    let frames = Arc::new(AtomicU64::new(0));
+    let watched = {
+        let (frames, view, controls) = (frames.clone(), view.clone(), controls.clone());
+        app.window()
+            .set_rendering_notifier(move |state, _| {
+                if matches!(state, slint::RenderingState::AfterRendering) {
+                    frames.fetch_add(1, Ordering::Relaxed);
+                    if !view.borrow().visible {
+                        view.send_modify(|v| v.visible = true);
+                        set_detail(&controls, *view.borrow());
+                        controls.force_refresh.notify_one();
                     }
-                });
-            });
-        });
-    }
-
-    // Spawn non-blocking Ollama loopback status poller
-    if !smoke {
-        let weak = app.as_weak();
-        spawn_ollama_poller(&runtime_handle, Arc::clone(&ollama_notify), move |status| {
-            let _ = weak.upgrade_in_event_loop(move |window| {
-                apply_ollama_status(&window, &status);
-            });
-        });
-    }
-
-    // Optional isolated smoke-test exit timer (used only when NEXUS_SMOKE_EXIT_MS is explicitly set)
-    if let Ok(ms_str) = std::env::var("NEXUS_SMOKE_EXIT_MS")
-        && let Ok(ms) = ms_str.parse::<u64>()
+                }
+            })
+            .is_ok()
+    };
     {
-        slint::Timer::single_shot(std::time::Duration::from_millis(ms), || {
+        let weak = app.as_weak();
+        let shared = Rc::new((
+            history,
+            view.clone(),
+            controls.clone(),
+            RefCell::new(u64::MAX),
+        ));
+        UI.with(|ui| *ui.borrow_mut() = Some(shared));
+        spawn_telemetry_loop(&runtime, controls, move |snap| {
+            let drawn = frames.load(Ordering::Relaxed);
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                let Some(shared) = UI.with(|ui| ui.borrow().clone()) else {
+                    return;
+                };
+                let (history, view, controls, last) = &*shared;
+                if watched && last.replace(drawn) == drawn {
+                    view.send_modify(|v| v.visible = false);
+                    set_detail(controls, *view.borrow());
+                }
+                if app.global::<Live>().get_paused() {
+                    return;
+                }
+                *history.borrow_mut() = snap.history.clone();
+                show_telemetry(&app, &snap);
+                let t = app.global::<Telemetry>();
+                t.set_tick(t.get_tick().wrapping_add(1));
+                app.window().request_redraw();
+            });
+        });
+    }
+
+    if smoke.is_none() {
+        let weak = app.as_weak();
+        spawn_ollama_poller(&runtime, models, move |status| {
+            let _ = weak.upgrade_in_event_loop(move |app| chat::show_models(&app, &status));
+        });
+    }
+    if let Some(ms) = smoke.and_then(|v| v.to_str()?.parse::<u64>().ok()) {
+        slint::Timer::single_shot(Duration::from_millis(ms), || {
             let _ = slint::quit_event_loop();
         });
     }
+    if damaged {
+        toast(
+            &app,
+            Err("Файл настроек повреждён, действуют настройки по умолчанию. При сохранении старый файл останется рядом".into()),
+        );
+    }
+
+    // Logging out sends SIGTERM; leave through the event loop so system changes are undone.
+    let weak = app.as_weak();
+    let pending = shutdown.clone();
+    runtime.spawn(async move {
+        use tokio::signal::unix::{SignalKind, signal};
+        let (Ok(mut term), Ok(mut int)) = (
+            signal(SignalKind::terminate()),
+            signal(SignalKind::interrupt()),
+        ) else {
+            return;
+        };
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = int.recv() => {}
+        }
+        // Same path as the close button.
+        let _ = weak.upgrade_in_event_loop(|app| {
+            let _ = app.hide();
+        });
+        // With the screen off the UI thread sleeps until the next frame, which may never come.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let rest = pending.lock().unwrap().take();
+        if let Some(shutdown) = rest {
+            shutdown.finish().await;
+            leave();
+        }
+    });
 
     let result = app.run();
-    if let Some((stop, worker)) = shutdown {
-        let _ = stop.send(());
-        runtime_handle.block_on(async {
-            if !matches!(
-                tokio::time::timeout(std::time::Duration::from_secs(6), worker).await,
-                Ok(Ok(()))
-            ) {
-                eprintln!("Не удалось подтвердить восстановление эффектов Hyprland");
-            }
+    UI.with(|ui| ui.borrow_mut().take());
+    let rest = shutdown.lock().unwrap().take();
+    if let Some(shutdown) = rest {
+        runtime.block_on(shutdown.finish());
+    } else if normal_run {
+        // The signal task is undoing system changes right now and ends the process itself.
+        std::thread::sleep(Duration::from_secs(15));
+    }
+    if normal_run {
+        // Closing the window talks to the compositor, which may no longer answer. Everything
+        // that matters is already undone, so do not stay in memory because of that.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(2));
+            leave();
         });
     }
-    plot_animator.borrow().timer.stop();
-    UI_PLOT_ANIMATOR.with(|slot| {
-        *slot.borrow_mut() = None;
-    });
     result
+}
+
+type Shared = (
+    Rc<RefCell<HistoryRing>>,
+    Rc<watch::Sender<View>>,
+    Arc<TelemetryControls>,
+    RefCell<u64>,
+);
+thread_local! {
+    /// UI-thread state for samples that arrive from the telemetry task.
+    static UI: RefCell<Option<Rc<Shared>>> = const { RefCell::new(None) };
+}
+
+fn set_detail(controls: &TelemetryControls, view: View) {
+    let detail = match (view.visible, view.page) {
+        (false, _) => Detail::History,
+        (true, 2 | 3) => Detail::Processes,
+        _ => Detail::Sensors,
+    };
+    if controls.detail.swap(detail as u8, Ordering::Relaxed) < detail as u8 {
+        controls.force_refresh.notify_one();
+    }
 }

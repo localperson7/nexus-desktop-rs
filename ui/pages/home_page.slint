@@ -1,378 +1,75 @@
 import { Theme } from "../theme.slint";
-import { Live } from "../live.slint";
-import { CircularGauge } from "../components/circular_gauge.slint";
+import { Live, Telemetry } from "../live.slint";
 import { LineIcon } from "../components/line_icon.slint";
-import { MotionSurface } from "../components/motion_surface.slint";
-import { StatusLed } from "../components/status_badge.slint";
+import { Gauge, HistoryChart } from "../components/charts.slint";
+import { Button, Card, Divider, Label, Note, Page, Select, Spacer } from "../components/kit.slint";
 
-component QuickTile inherits Rectangle {
-    in property <string> label;
-    in property <string> sub-label;
-    in property <string> symbol;
-    callback clicked();
-
-    property <length> press-y: (ta.pressed && !Theme.reduced-motion) ? 1px : 0px;
-    animate press-y { duration: Theme.anim-fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-
-    border-radius: Theme.radius-sm;
-    background: ta.pressed ? Theme.surface-elevated : (ta.has-hover ? Theme.surface-hover : Theme.surface-elevated);
-    border-width: 1px;
-    border-color: ta.has-hover ? Theme.border-accent-soft : Theme.border;
-    animate background { duration: Theme.anim-fast; }
-    animate border-color { duration: Theme.anim-fast; }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    VerticalLayout {
-        alignment: center;
-        spacing: 5px;
-        padding: 10px;
-        padding-top: 10px + root.press-y;
-
-        HorizontalLayout {
-            alignment: center;
-            LineIcon {
-                symbol: root.symbol;
-                icon-size: round(22.0 * Theme.ui-scale) * 1px;
-                ink: ta.has-hover ? Theme.accent-text : Theme.text-secondary;
-            }
-        }
-        Text {
-            text: root.label;
-            color: Theme.text-primary;
-            font-size: Theme.fs-md;
-            font-weight: 600;
-            horizontal-alignment: center;
-            overflow: elide;
-        }
-        if root.sub-label != "": Text {
-            text: root.sub-label;
-            color: Theme.text-tertiary;
-            font-size: Theme.fs-xs;
-            horizontal-alignment: center;
-            overflow: elide;
-        }
-    }
-}
-
-component StatusInfoRow inherits HorizontalLayout {
-    in property <string> symbol;
-    in property <string> label;
+component Fact inherits HorizontalLayout {
+    in property <string> name;
     in property <string> value;
-    in property <color> value-color: Theme.text-primary;
-
-    spacing: 10px;
-    height: round(24.0 * Theme.ui-scale) * 1px;
-
-    LineIcon {
-        symbol: root.symbol;
-        icon-size: round(15.0 * Theme.ui-scale) * 1px;
-        ink: Theme.text-secondary;
-        y: (parent.height - self.height) / 2;
-    }
-    Text {
-        text: root.label;
-        color: Theme.text-secondary;
-        font-size: Theme.fs-sm;
-        vertical-alignment: center;
-        horizontal-stretch: 1;
-        overflow: elide;
-    }
-    Text {
-        text: root.value;
-        color: root.value-color;
-        font-size: Theme.fs-sm;
-        font-weight: 500;
-        vertical-alignment: center;
-        horizontal-alignment: right;
-        overflow: elide;
-    }
+    spacing: Theme.gap;
+    vertical-stretch: 0;
+    Note { text: root.name; wrap: no-wrap; horizontal-stretch: 0; }
+    Label { text: root.value; font-size: Theme.fs-s; horizontal-stretch: 1; horizontal-alignment: right; min-width: 0px; }
 }
 
-// Clean, zero-fluff operational Dashboard (hero marketing banner removed per R-10 audit)
-export component HomePage inherits Flickable {
-    in property <float> cpu-usage: -1.0;
-    in property <float> gpu-usage: -1.0;
-    in property <float> ram-usage: -1.0;
-    in property <float> disk-usage: -1.0;
-    in property <string> cpu-sub-text: "—";
-    in property <string> gpu-sub-text: "—";
-    in property <string> ram-sub-text: "—";
-    in property <string> disk-sub-text: "—";
-    in property <string> active-profile: "Рабочий";
-    in property <string> os-kernel-text: "Linux";
-    in property <string> uptime-text: "—";
-    in property <string> self-rss-text: "—";
-    in property <string> ollama-status-text: "Ollama офлайн";
-    in property <bool> ollama-available: false;
-    in property <image> history-image;
-    in property <bool> monitoring-active: true;
-
-    callback open-monitor();
-    callback open-actions();
-    callback select-profile(string);
-    callback force-refresh();
-
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
-
-    body := VerticalLayout {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
+export component HomePage inherits Page {
+    callback open(int);
+    HorizontalLayout {
         spacing: Theme.gap;
-
-        // ====================================================================
-        // TOP ROW (~62% / 38%): Системные ресурсы (4 rings) + Статус системы
-        // ====================================================================
-        HorizontalLayout {
-            vertical-stretch: 44;
-            min-height: round(224.0 * Theme.ui-scale) * 1px;
-            max-height: round(296.0 * Theme.ui-scale) * 1px;
-            spacing: Theme.gap;
-
-            // Left (~62%): Системные ресурсы
-            MotionSurface {
-                horizontal-stretch: 62;
-                preferred-width: 0px;
-                vertical-stretch: 1;
-                inner-padding: Theme.pad-card;
-                content-spacing: 8px;
-
-                HorizontalLayout {
-                    vertical-stretch: 0;
-                    Text {
-                        text: "Системные ресурсы";
-                        color: Theme.text-primary;
-                        font-size: Theme.fs-lg;
-                        font-weight: 600;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                    }
-                    Rectangle {
-                        width: round(112.0 * Theme.ui-scale) * 1px;
-                        height: 26px;
-                        background: transparent;
-                        more-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.open-monitor(); }
-                        }
-                        Text {
-                            width: parent.width;
-                            height: parent.height;
-                            text: "Подробнее →";
-                            color: more-ta.has-hover ? Theme.accent-text : Theme.text-secondary;
-                            font-size: Theme.fs-sm;
-                            horizontal-alignment: right;
-                            vertical-alignment: center;
-                            animate color { duration: Theme.anim-fast; }
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    vertical-stretch: 1;
-                    spacing: Theme.gap;
-
-                    CircularGauge { horizontal-stretch: 1; label: "ЦП"; value: root.cpu-usage; sub-text: root.cpu-sub-text; gauge-color: Theme.chart-cpu; }
-                    CircularGauge { horizontal-stretch: 1; label: "ГП"; value: root.gpu-usage; sub-text: root.gpu-sub-text; gauge-color: Theme.chart-gpu; }
-                    CircularGauge { horizontal-stretch: 1; label: "ОЗУ"; value: root.ram-usage; sub-text: root.ram-sub-text; gauge-color: Theme.chart-ram; }
-                    CircularGauge { horizontal-stretch: 1; label: "Накопитель"; value: root.disk-usage; sub-text: root.disk-sub-text; gauge-color: Theme.chart-disk; }
-                }
-            }
-
-            // Right (~38%): Статус системы
-            MotionSurface {
-                horizontal-stretch: 38;
-                preferred-width: 0px;
-                vertical-stretch: 1;
-                inner-padding: Theme.pad-card;
-                content-spacing: 10px;
-
-                HorizontalLayout {
-                    vertical-stretch: 0;
-                    spacing: 8px;
-                    StatusLed { live: root.monitoring-active; led-color: root.monitoring-active ? Theme.success : Theme.slate-led; y: (parent.height - self.height) / 2; }
-                    Text {
-                        text: root.monitoring-active ? "Все системы в норме" : "Мониторинг на паузе";
-                        color: Theme.text-primary;
-                        font-size: Theme.fs-lg;
-                        font-weight: 600;
-                        horizontal-stretch: 1;
-                        overflow: elide;
-                    }
-                }
-
-                Rectangle { height: 1px; background: Theme.border; }
-
-                VerticalLayout {
-                    vertical-stretch: 1;
-                    alignment: center;
-                    spacing: 6px;
-
-                    StatusInfoRow { symbol: "refresh"; label: "Время работы"; value: root.uptime-text; }
-                    StatusInfoRow { symbol: "layers"; label: "Активный профиль"; value: root.active-profile; value-color: Theme.accent-text; }
-                    StatusInfoRow { symbol: "memory"; label: "Память NEXUS"; value: root.self-rss-text; }
-                    StatusInfoRow { symbol: "bulb"; label: "ИИ-движок"; value: root.ollama-status-text; value-color: root.ollama-available ? Theme.success : Theme.text-secondary; }
-                    StatusInfoRow { symbol: "monitor"; label: "Система"; value: root.os-kernel-text; }
-                }
+        vertical-stretch: 2;
+        min-height: Theme.u * 48;
+        Card {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            HorizontalLayout {
+                spacing: Theme.gap;
+                Gauge { label: "Процессор"; value: Telemetry.cpu; ink: Theme.cpu; note: Telemetry.cpu-temp + " · " + Telemetry.cpu-freq; }
+                Gauge { label: "Видеокарта"; value: Telemetry.gpu; ink: Theme.gpu; note: Telemetry.has-gpu ? Telemetry.gpu-temp + " · " + Telemetry.gpu-power : "Нет датчика NVIDIA"; }
+                Gauge { label: "Память"; value: Telemetry.ram; ink: Theme.ram; note: Telemetry.ram-text; }
+                Gauge { label: "Диск"; value: Telemetry.disk; ink: Theme.disk; note: Telemetry.disk-text; }
             }
         }
-
-        // ====================================================================
-        // BOTTOM ROW (~62% / 38%): Производительность + Быстрые действия
-        // ====================================================================
-        HorizontalLayout {
-            vertical-stretch: 56;
-            min-height: round(220.0 * Theme.ui-scale) * 1px;
-            spacing: Theme.gap;
-
-            // Left (~62%): Производительность
-            MotionSurface {
-                horizontal-stretch: 62;
-                preferred-width: 0px;
+        Card {
+            title: "Компьютер";
+            width: Theme.u * 78;
+            VerticalLayout {
                 vertical-stretch: 1;
-                inner-padding: Theme.pad-card;
-                content-spacing: 8px;
-
-                HorizontalLayout {
-                    vertical-stretch: 0;
-                    spacing: 12px;
-                    Text {
-                        text: "Производительность";
-                        color: Theme.text-primary;
-                        font-size: Theme.fs-lg;
-                        font-weight: 600;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                    }
-                    HorizontalLayout {
-                        spacing: 12px;
-                        HorizontalLayout {
-                            spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-cpu; y: (parent.height - self.height) / 2; }
-                            Text { text: "ЦП"; color: Theme.text-secondary; font-size: Theme.fs-xs; vertical-alignment: center; }
-                        }
-                        HorizontalLayout {
-                            spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-gpu; y: (parent.height - self.height) / 2; }
-                            Text { text: "ГП"; color: Theme.text-secondary; font-size: Theme.fs-xs; vertical-alignment: center; }
-                        }
-                        HorizontalLayout {
-                            spacing: 5px;
-                            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.chart-ram; y: (parent.height - self.height) / 2; }
-                            Text { text: "ОЗУ"; color: Theme.text-secondary; font-size: Theme.fs-xs; vertical-alignment: center; }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    vertical-stretch: 1;
-                    preferred-width: 0px;
-                    border-radius: 6px;
-                    background: transparent;
-                    clip: true;
-
-                    Image {
-                        x: 0px;
-                        y: 0px;
-                        width: parent.width;
-                        height: parent.height;
-                        source: root.history-image;
-                        image-fit: fill;
-                    }
-                }
-
-                HorizontalLayout {
-                    vertical-stretch: 0;
-                    Text { text: "60 с"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-stretch: 1; }
-                    Text { text: "30 с"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-stretch: 1; horizontal-alignment: center; }
-                    Text { text: "Сейчас"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-stretch: 1; horizontal-alignment: right; }
-                }
+                alignment: space-around;
+                Fact { name: "Процессор"; value: Telemetry.cpu-model; }
+                if Telemetry.has-gpu: Fact { name: "Видеокарта"; value: Telemetry.gpu-name; }
+                Fact { name: "Система"; value: Telemetry.os; }
+                Fact { name: "Включён"; value: Telemetry.uptime; }
+                Fact { name: "NEXUS занимает"; value: Telemetry.self-memory; }
             }
-
-            // Right (~38%): Быстрые действия (2x2 real Linux/Hyprland controls)
-            MotionSurface {
-                horizontal-stretch: 38;
-                preferred-width: 0px;
-                vertical-stretch: 1;
-                inner-padding: Theme.pad-card;
-                content-spacing: 10px;
-
-                HorizontalLayout {
-                    vertical-stretch: 0;
-                    Text {
-                        text: "Быстрые действия";
-                        color: Theme.text-primary;
-                        font-size: Theme.fs-lg;
-                        font-weight: 600;
-                        horizontal-stretch: 1;
-                        vertical-alignment: center;
-                    }
-                    Rectangle {
-                        width: 72px;
-                        height: 22px;
-                        background: transparent;
-                        all-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-actions(); } }
-                        Text {
-                            width: parent.width;
-                            height: parent.height;
-                            text: "Все →";
-                            color: all-ta.has-hover ? Theme.accent-text : Theme.text-secondary;
-                            font-size: Theme.fs-sm;
-                            horizontal-alignment: right;
-                            vertical-alignment: center;
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    vertical-stretch: 1;
-                    spacing: 10px;
-                    QuickTile {
-                        horizontal-stretch: 1;
-                        label: "Обновить замер";
-                        sub-label: "Монитор системы";
-                        symbol: "pulse";
-                        clicked => { root.force-refresh(); root.open-monitor(); }
-                    }
-                    QuickTile {
-                        horizontal-stretch: 1;
-                        label: "Игровой режим";
-                        sub-label: "Профиль игры";
-                        symbol: "gamepad";
-                        clicked => { root.select-profile("Игровой"); }
-                    }
-                }
-
-                HorizontalLayout {
-                    vertical-stretch: 1;
-                    spacing: 10px;
-                    QuickTile {
-                        horizontal-stretch: 1;
-                        label: "Снимок экрана";
-                        sub-label: "Область Wayland";
-                        symbol: "camera";
-                        clicked => { Live.action(0); }
-                    }
-                    QuickTile {
-                        horizontal-stretch: 1;
-                        label: "Очистить кэш";
-                        sub-label: "Миниатюры XDG";
-                        symbol: "trash";
-                        clicked => { Live.action(6); }
-                    }
-                }
-
-                if Live.action-state != "": Text {
-                    vertical-stretch: 0;
-                    text: Live.action-state;
-                    color: Theme.accent-text;
-                    font-size: Theme.fs-xs;
-                    overflow: elide;
-                }
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.gap;
+        vertical-stretch: 3;
+        min-height: Theme.u * 56;
+        Card {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            HistoryChart { }
+        }
+        Card {
+            title: "Быстрые действия";
+            spacing: Theme.u * 2;
+            width: Theme.u * 78;
+            Button { text: "Снимок области"; icon: "camera"; enabled: !Live.action-busy; clicked => { Live.action(0); } }
+            Button { text: "Текст с экрана"; icon: "text"; clicked => { Live.run-ocr(); } }
+            Button { text: "Цвет с экрана"; icon: "drop"; clicked => { Live.run-color-picker(); } }
+            Button { text: "Заблокировать экран"; icon: "lock"; enabled: !Live.action-busy; clicked => { Live.action(4); } }
+            Button { text: "Папка загрузок"; icon: "folder"; clicked => { Live.action(3); } }
+            Spacer { vertical-stretch: 1; }
+            Divider { }
+            HorizontalLayout {
+                vertical-stretch: 0;
+                spacing: Theme.gap;
+                Note { text: "Профиль"; horizontal-stretch: 0; }
+                Label { text: Live.active-profile; horizontal-stretch: 1; min-width: 0px; font-weight: 600; }
+                Button { text: "Сменить"; compact: true; clicked => { root.open(8); } }
             }
         }
     }

@@ -1,648 +1,153 @@
-import { Live } from "../live.slint";
 import { Theme } from "../theme.slint";
-import { Fold } from "../components/fold.slint";
-import { LineIcon } from "../components/line_icon.slint";
-import { MotionSurface } from "../components/motion_surface.slint";
-import { NexusButton } from "../components/nexus_button.slint";
-import { NexusInput } from "../components/nexus_input.slint";
-import { NexusSwitch } from "../components/nexus_switch.slint";
+import { Live } from "../live.slint";
+import { Button, Card, ConfirmButton, Divider, Field, Fold, IconButton, Label, Note, Page, Row, Switch, SwitchRow } from "../components/kit.slint";
 
-component MiniChipButton inherits Rectangle {
-    in property <string> text;
-    in property <bool> accent-style: false;
-    callback clicked();
-
-    height: round(24.0 * Theme.ui-scale) * 1px;
-    border-radius: 6px;
-    background: root.accent-style
-        ? (ta.has-hover ? Theme.accent.with-alpha(0.32) : Theme.accent-muted)
-        : (ta.has-hover ? Theme.surface-hover : Theme.surface-elevated);
-    border-width: 1px;
-    border-color: root.accent-style ? Theme.border-accent-soft : Theme.border;
-    animate background { duration: Theme.anim-fast; }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        alignment: center;
-        Text {
-            text: root.text;
-            color: root.accent-style ? Theme.accent-text : Theme.text-primary;
-            font-size: Theme.fs-xs;
-            font-weight: 500;
-            vertical-alignment: center;
-        }
-    }
-}
-
-component ActionRow inherits Rectangle {
-    in property <string> title;
-    in property <string> subtitle;
-    in property <string> symbol;
-    in property <bool> highlighted: false;
-    in property <bool> has-toggle: false;
-    in-out property <bool> checked: false;
-    callback clicked();
-    callback toggled(bool);
-
-    height: round(50.0 * Theme.ui-scale) * 1px;
-    border-radius: Theme.radius-sm;
-    background: root.highlighted
-        ? Theme.accent.with-alpha(0.15)
-        : (ta.has-hover ? Theme.surface-hover : transparent);
-    border-width: root.highlighted ? 1px : 1px;
-    border-color: root.highlighted
-        ? Theme.border-accent-soft
-        : (ta.has-hover ? Theme.border : transparent);
-    animate background { duration: Theme.anim-fast; }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            if (root.has-toggle) {
-                root.checked = !root.checked;
-                root.toggled(root.checked);
-            } else {
-                root.clicked();
-            }
-        }
-    }
-
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 9px;
-
-        LineIcon {
-            symbol: root.symbol;
-            icon-size: round(17.0 * Theme.ui-scale) * 1px;
-            ink: root.highlighted || root.checked ? Theme.accent-text : (ta.has-hover ? Theme.text-primary : Theme.text-secondary);
-            y: (parent.height - self.height) / 2;
-        }
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 1px;
-            Text {
-                text: root.title;
-                color: Theme.text-primary;
-                font-size: Theme.fs-sm;
-                font-weight: 500;
-                overflow: elide;
-            }
-            Text {
-                text: root.subtitle;
-                color: Theme.text-tertiary;
-                font-size: Theme.fs-xs;
-                overflow: elide;
-            }
-        }
-
-        @children
-
-        if root.has-toggle: NexusSwitch {
-            checked <=> root.checked;
-            y: (parent.height - self.height) / 2;
-            toggled(v) => { root.toggled(v); }
-        }
-    }
-}
-
-component CategoryGroupCard inherits Rectangle {
-    in property <string> title;
-
-    border-radius: Theme.radius-sm;
-    background: Theme.input-bg;
-    border-width: 1px;
-    border-color: Theme.border;
-
+component Hotkey inherits Row {
+    in property <string> keys;
+    in property <int> id;
+    in-out property <bool> on;
+    IconButton { icon: "copy"; label: "Скопировать строку для конфигурации Hyprland"; height: Theme.u * 7; width: self.height; clicked => { Live.copy-bind(root.id); } }
     VerticalLayout {
-        padding: round(12.0 * Theme.ui-scale) * 1px;
-        spacing: round(8.0 * Theme.ui-scale) * 1px;
-
-        Text {
-            vertical-stretch: 0;
-            text: root.title;
-            color: Theme.text-primary;
-            font-size: Theme.fs-md;
-            font-weight: 600;
-        }
-
-        VerticalLayout {
-            vertical-stretch: 1;
-            alignment: space-around;
-            spacing: round(6.0 * Theme.ui-scale) * 1px;
-            @children
-        }
-    }
-}
-
-component ProfileMiniCard inherits Rectangle {
-    in property <string> name;
-    in property <string> description;
-    in property <bool> active: false;
-    callback clicked();
-
-    vertical-stretch: 1;
-    border-radius: Theme.radius-sm;
-    background: root.active ? Theme.accent.with-alpha(0.16) : (ta.has-hover ? Theme.surface-hover : Theme.input-bg);
-    border-width: root.active ? 1.5px : 1px;
-    border-color: root.active ? Theme.cta-start : Theme.border;
-    drop-shadow-blur: root.active ? 10px : 0px;
-    drop-shadow-color: root.active ? Theme.cta-start.with-alpha(0.32) : transparent;
-    animate background { duration: Theme.anim-fast; }
-    animate border-color { duration: Theme.anim-fast; }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-
-    VerticalLayout {
-        padding: round(10.0 * Theme.ui-scale) * 1px;
-        spacing: 3px;
         alignment: center;
-
-        HorizontalLayout {
-            spacing: 6px;
-            Text {
-                horizontal-stretch: 1;
-                text: root.name;
-                color: Theme.text-primary;
-                font-size: Theme.fs-sm;
-                font-weight: 600;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            if root.active: Rectangle {
-                height: 20px;
-                border-radius: 5px;
-                background: Theme.accent-muted;
-                border-width: 1px;
-                border-color: Theme.border-accent-soft;
-                HorizontalLayout {
-                    padding-left: 7px;
-                    padding-right: 7px;
-                    Text { text: "✓ Активен"; color: Theme.accent-text; font-size: 10px; font-weight: 600; vertical-alignment: center; }
-                }
-            }
-        }
-
-        Text {
-            text: root.description;
-            color: Theme.text-secondary;
-            font-size: Theme.fs-xs;
-            wrap: word-wrap;
-        }
+        Switch { label: root.title + ", " + root.keys; checked <=> root.on; toggled => { Live.automate(); } }
     }
 }
 
-// R-11 All-in-One Power-User Micro-Automations Hub
-export component AutomationsPage inherits Flickable {
-    in property <string> active-profile: "Рабочий";
-    callback select-profile(string);
-    callback open-audio();
-    callback open-monitor();
-
-    property <bool> show-gmail-setup: false;
-    property <bool> show-rules-edit: false;
-    property <string> gmail-draft: Live.gmail-email;
-    property <string> gmail-pass-draft: "";
-
-    property <string> toast: Live.action-state != ""
-        ? Live.action-state
-        : (Live.hotkey-status != "" ? Live.hotkey-status : (Live.clip-status != "" ? Live.clip-status : Live.auto-state));
-
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
-
-    body := HorizontalLayout {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
+export component AutomationsPage inherits Page {
+    property <bool> mail-form;
+    property <bool> rules-form;
+    HorizontalLayout {
         spacing: Theme.gap;
-
-        // ====================================================================
-        // LEFT COLUMN (~72%): Power-User 2x2 Micro-Automations Grid
-        // ====================================================================
-        MotionSurface {
-            horizontal-stretch: 72;
-            preferred-width: 0px;
-            vertical-stretch: 1;
-            inner-padding: Theme.pad-card;
-            content-spacing: 10px;
-
-            HorizontalLayout {
-                spacing: 12px;
-                Text {
-                    text: "Автоматизации и микро-инструменты";
-                    color: Theme.text-primary;
-                    font-size: Theme.fs-lg;
-                    font-weight: 600;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                }
-                if root.toast != "": Rectangle {
-                    height: 26px;
-                    max-width: 380px;
-                    border-radius: 6px;
-                    background: Theme.accent-muted;
-                    border-width: 1px;
-                    border-color: Theme.border-accent-soft;
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        Text {
-                            text: root.toast;
-                            color: Theme.accent-text;
-                            font-size: Theme.fs-xs;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                    }
-                }
+        alignment: stretch;
+        VerticalLayout {
+            width: root.half;
+            spacing: Theme.gap;
+            alignment: start;
+            Card {
+                title: "Сочетания клавиш";
+                spacing: Theme.u;
+                Hotkey { id: 0; icon: "convert"; title: "Исправить раскладку"; note: "Super+Shift+R · ghbdtn → привет"; keys: "Super+Shift+R"; on <=> Live.hotkey-layout; }
+                Hotkey { id: 1; icon: "text"; title: "Исправить последнее слово"; note: "Super+Shift+W · без выделения"; keys: "Super+Shift+W"; on <=> Live.hotkey-word; }
+                Hotkey { id: 2; icon: "crop"; title: "Текст с экрана"; note: "Super+Shift+O · из выделенной области"; keys: "Super+Shift+O"; on <=> Live.hotkey-ocr; }
+                Hotkey { id: 3; icon: "drop"; title: "Цвет с экрана"; note: "Super+Alt+P · код #HEX"; keys: "Super+Alt+P"; on <=> Live.hotkey-picker; }
+                Divider { }
+                Note { text: "Работают во всех окнах, пока открыт NEXUS. Чтобы работали всегда, нажмите значок копирования и вставьте строку в конфигурацию Hyprland."; }
             }
-
-            // ROW 1: Раскладка и ввод | Умный перехват 2FA / OTP
-            HorizontalLayout {
-                vertical-stretch: 1;
-                spacing: 12px;
-
-                // Card 1: Ввод и раскладка
-                CategoryGroupCard {
-                    horizontal-stretch: 1;
-                    preferred-width: 0px;
-                    title: "Ввод и раскладка";
-
-                    ActionRow {
-                        title: "EN ↔ RU текст";
-                        subtitle: "Исправить раскладку · Ctrl+Shift+R в окне";
-                        symbol: "convert";
-                        highlighted: true;
-                        clicked => { Live.clip(false); }
-
-                        VerticalLayout {
-                            alignment: center;
-                            HorizontalLayout {
-                                spacing: 5px;
-                                MiniChipButton { text: "Super+Shift+R"; accent-style: true; clicked => { Live.bind-cli-hotkey(0); } }
-                                MiniChipButton { text: "Тест"; clicked => { Live.clip(false); } }
-                            }
-                        }
-                    }
-
-                    ActionRow {
-                        title: "Авто-раскладка";
-                        subtitle: "Переключать EN/RU для выбранных программ";
-                        symbol: "resize";
-                        has-toggle: true;
-                        checked <=> Live.layout;
-                        toggled(_) => { Live.automate(); }
-
-                        MiniChipButton {
-                            text: root.show-rules-edit ? "Готово" : "Правила";
-                            y: (parent.height - self.height) / 2;
-                            clicked => {
-                                if (root.show-rules-edit) { Live.automate(); }
-                                root.show-rules-edit = !root.show-rules-edit;
-                            }
-                        }
-                    }
-
-                    Fold {
-                        expanded: root.show-rules-edit;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            NexusInput {
-                                horizontal-stretch: 1;
-                                height: 32px;
-                                text <=> Live.rules;
-                                placeholder-text: "kitty=0,code=0,telegram=1";
-                                accepted => { Live.automate(); root.show-rules-edit = false; }
-                            }
-                            MiniChipButton {
-                                text: "Сохр.";
-                                accent-style: true;
-                                y: 4px;
-                                clicked => { Live.automate(); root.show-rules-edit = false; }
-                            }
-                        }
-                    }
-
-                    ActionRow {
-                        title: "Очистить стили текста";
-                        subtitle: "Убрать шрифты и HTML из буфера обмена";
-                        symbol: "file";
-                        clicked => { Live.strip-formatting(); }
-                    }
+            Card {
+                title: "Окна и экран";
+                spacing: Theme.u;
+                SwitchRow { icon: "layers"; title: "Своя раскладка для программ"; note: "Переключать при переходе в окно"; checked <=> Live.layout; toggled => { Live.automate(); } }
+                HorizontalLayout {
+                    spacing: Theme.u * 2;
+                    rules := Field { text: Live.rules; label: "Правила раскладки"; placeholder: "kitty=0,telegram=1"; accepted => { Live.rules = self.text; Live.automate(); } }
+                    Button { text: "Сохранить"; enabled: rules.text != Live.rules; clicked => { Live.rules = rules.text; Live.automate(); } }
                 }
-
-                // Card 2: Коды подтверждения (2FA)
-                CategoryGroupCard {
-                    horizontal-stretch: 1;
-                    preferred-width: 0px;
-                    title: "Коды подтверждения (2FA)";
-
-                    ActionRow {
-                        title: "Коды из уведомлений";
-                        subtitle: "Автокопирование кодов из Telegram, браузера и SMS";
-                        symbol: "key";
-                        has-toggle: true;
-                        checked <=> Live.otp-dbus;
-                        toggled(_) => { Live.automate(); }
-                    }
-
-                    ActionRow {
-                        title: "Почта Gmail";
-                        subtitle: Live.gmail-ready ? (Live.gmail-email + " · каждые 15 с") : "Искать коды в новых письмах";
-                        symbol: "chat";
-                        has-toggle: true;
-                        checked <=> Live.gmail-enabled;
-                        toggled(_) => {
-                            if (Live.gmail-enabled && !Live.gmail-ready) {
-                                root.show-gmail-setup = true;
-                            }
-                            Live.automate();
-                        }
-
-                        VerticalLayout {
-                            alignment: center;
-                            HorizontalLayout {
-                                spacing: 5px;
-                                MiniChipButton {
-                                    text: root.show-gmail-setup ? "Скрыть" : "Настроить";
-                                    clicked => { root.show-gmail-setup = !root.show-gmail-setup; }
-                                }
-                                if Live.gmail-ready: MiniChipButton {
-                                    text: "Проверить";
-                                    accent-style: true;
-                                    clicked => { Live.check-gmail-now(); }
-                                }
-                            }
-                        }
-                    }
-
-                    Fold {
-                        expanded: root.show-gmail-setup;
-                        VerticalLayout {
-                            spacing: 6px;
-                            NexusInput {
-                                height: 32px;
-                                text <=> root.gmail-draft;
-                                placeholder-text: "user@gmail.com";
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                NexusInput {
-                                    horizontal-stretch: 1;
-                                    height: 32px;
-                                    masked: true;
-                                    text <=> root.gmail-pass-draft;
-                                    placeholder-text: "Пароль приложения (16 знаков)";
-                                }
-                                MiniChipButton {
-                                    text: "Сохр.";
-                                    accent-style: true;
-                                    y: 4px;
-                                    clicked => {
-                                        Live.save-gmail(root.gmail-draft, root.gmail-pass-draft);
-                                        root.gmail-pass-draft = "";
-                                        root.show-gmail-setup = false;
-                                    }
-                                }
-                                if Live.gmail-ready: MiniChipButton {
-                                    text: "Сброс";
-                                    y: 4px;
-                                    clicked => { Live.forget-gmail(); root.show-gmail-setup = false; }
-                                }
-                            }
-                        }
-                    }
-
-                    // Show captured code only when active/received; show plain Russian hint when idle/off
-                    if !root.show-gmail-setup: Rectangle {
-                        height: round(48.0 * Theme.ui-scale) * 1px;
-                        border-radius: Theme.radius-sm;
-                        background: Live.otp-code != "" ? Theme.accent.with-alpha(0.14) : transparent;
-                        border-width: Live.otp-code != "" ? 1px : 1px;
-                        border-color: Live.otp-code != "" ? Theme.border-accent-soft : Theme.border;
-                        animate background { duration: Theme.anim-fast; }
-                        animate border-color { duration: Theme.anim-fast; }
-
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 8px;
-                            spacing: 8px;
-
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                alignment: center;
-                                Text {
-                                    text: Live.otp-code != ""
-                                        ? ("Последний код: " + Live.otp-code)
-                                        : ((Live.otp-dbus || Live.gmail-enabled) ? "Автоперехват активен" : "Автоперехват отключён");
-                                    color: Live.otp-code != "" ? Theme.accent-text : Theme.text-secondary;
-                                    font-size: Theme.fs-sm;
-                                    font-weight: 600;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: Live.otp-code != ""
-                                        ? (Live.otp-source + " · скопирован, скроется через 60 с")
-                                        : ((Live.otp-dbus || Live.gmail-enabled)
-                                            ? "Новые коды 2FA копируются в буфер автоматически"
-                                            : "Включите тумблер выше, чтобы коды копировались сами");
-                                    color: Theme.text-tertiary;
-                                    font-size: Theme.fs-xs;
-                                    overflow: elide;
-                                }
-                            }
-
-                            if Live.otp-code != "": VerticalLayout {
-                                alignment: center;
-                                HorizontalLayout {
-                                    spacing: 5px;
-                                    MiniChipButton { text: "Копир."; accent-style: true; clicked => { Live.copy-otp(); } }
-                                    MiniChipButton { text: "×"; clicked => { Live.clear-otp(); } }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ROW 2: Экран (OCR + Пипетка + Снимок) | Буфер и система
-            HorizontalLayout {
-                vertical-stretch: 1;
-                spacing: 12px;
-
-                // Card 3: Экран: OCR и Пипетка
-                CategoryGroupCard {
-                    horizontal-stretch: 1;
-                    preferred-width: 0px;
-                    title: "Экран: OCR и Пипетка";
-
-                    ActionRow {
-                        title: "Текст с экрана (OCR)";
-                        subtitle: "Выделить область и скопировать текст · Ctrl+Shift+O";
-                        symbol: "preview";
-                        clicked => { Live.run-ocr(); }
-
-                        MiniChipButton {
-                            text: "Super+Shift+O";
-                            y: (parent.height - self.height) / 2;
-                            clicked => { Live.bind-cli-hotkey(1); }
-                        }
-                    }
-
-                    ActionRow {
-                        title: "Пипетка цвета (#HEX)";
-                        subtitle: Live.has-picked-color ? ("Последний: " + Live.picked-hex + " (в буфере)") : "Выбрать цвет на экране · Ctrl+Shift+P в окне";
-                        symbol: "bolt";
-                        clicked => { Live.run-color-picker(); }
-
-                        VerticalLayout {
-                            alignment: center;
-                            HorizontalLayout {
-                                spacing: 6px;
-                                if Live.has-picked-color: VerticalLayout {
-                                    alignment: center;
-                                    Rectangle {
-                                        width: 18px;
-                                        height: 18px;
-                                        border-radius: 5px;
-                                        background: Live.picked-color;
-                                        border-width: 1px;
-                                        border-color: Theme.border-strong;
-                                    }
-                                }
-                                MiniChipButton {
-                                    text: Live.has-picked-color ? Live.picked-hex : "Super+Alt+P";
-                                    accent-style: Live.has-picked-color;
-                                    clicked => { Live.bind-cli-hotkey(2); }
-                                }
-                            }
-                        }
-                    }
-
-                    ActionRow {
-                        title: "Снимок области экрана";
-                        subtitle: "Выделить участок экрана и сохранить скриншот";
-                        symbol: "camera";
-                        clicked => { Live.action(0); }
-                    }
-                }
-
-                // Card 4: Буфер и система
-                CategoryGroupCard {
-                    horizontal-stretch: 1;
-                    preferred-width: 0px;
-                    title: "Буфер и система";
-
-                    ActionRow {
-                        title: "Очистка ссылок";
-                        subtitle: "Удалять utm-метки и трекеры при копировании URL";
-                        symbol: "shield";
-                        has-toggle: true;
-                        checked <=> Live.clean;
-                        toggled(_) => { Live.automate(); }
-                    }
-
-                    ActionRow {
-                        title: "Не гасить экран";
-                        subtitle: "Временно запретить блокировку и сон системы";
-                        symbol: "sun";
-                        has-toggle: true;
-                        checked <=> Live.caffeine;
-                        toggled(_) => { Live.automate(); }
-                    }
-
-                    ActionRow {
-                        title: "Кэш и обновления";
-                        subtitle: "Очистить кэш миниатюр или проверить пакеты";
-                        symbol: "refresh";
-                        clicked => { Live.action(7); }
-
-                        VerticalLayout {
-                            alignment: center;
-                            HorizontalLayout {
-                                spacing: 5px;
-                                MiniChipButton { text: "Кэш"; clicked => { Live.action(6); } }
-                                MiniChipButton { text: "Апдейты"; accent-style: true; clicked => { Live.action(7); } }
-                            }
-                        }
-                    }
-                }
+                Note { text: "Класс окна и номер раскладки: 0 — первая, 1 — вторая."; }
+                SwitchRow { icon: "sun"; title: "Не гасить экран"; note: "Пока открыт NEXUS"; checked <=> Live.caffeine; toggled => { Live.automate(); } }
+                SwitchRow { icon: "alert"; title: "Предупреждать о нагрузке видеокарты"; note: "Когда загрузка 95% и выше"; checked <=> Live.gpu; toggled => { Live.automate(); } }
             }
         }
-
-        // ====================================================================
-        // RIGHT COLUMN (~28%): Быстрые утилиты + Профили
-        // ====================================================================
         VerticalLayout {
-            horizontal-stretch: 28;
-            preferred-width: 0px;
-            min-width: 248px;
+            width: root.half;
             spacing: Theme.gap;
-
-            MotionSurface {
-                vertical-stretch: 0;
-                inner-padding: Theme.pad-card;
-                content-spacing: 8px;
-
-                Text { text: "Быстрые утилиты"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    NexusButton { horizontal-stretch: 1; text: "Выкл. звук"; clicked => { Live.action(2); } }
-                    NexusButton { horizontal-stretch: 1; text: "Микрофон"; clicked => { Live.action(1); } }
+            alignment: start;
+            Card {
+                title: "Коды входа";
+                spacing: Theme.u;
+                if Live.otp-code != "": Rectangle {
+                    background: Theme.accent-soft;
+                    border-radius: Theme.r-s;
+                    HorizontalLayout {
+                        padding: Theme.u * 2.5;
+                        padding-left: Theme.u * 4;
+                        spacing: Theme.u * 2;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            Text { text: Live.otp-code; color: Theme.text-1; font-size: Theme.fs-xl; font-weight: 600; letter-spacing: 2px; }
+                            Note { text: Live.otp-source + " · исчезнет через минуту"; }
+                        }
+                        IconButton { icon: "copy"; label: "Скопировать код"; clicked => { Live.copy-otp(); } }
+                        IconButton { icon: "close"; label: "Скрыть код"; clicked => { Live.clear-otp(); } }
+                    }
                 }
-                HorizontalLayout {
-                    spacing: 8px;
-                    NexusButton { horizontal-stretch: 1; text: "Загрузки"; clicked => { Live.action(3); } }
-                    NexusButton { horizontal-stretch: 1; text: "Терминал"; clicked => { Live.action(5); } }
+                SwitchRow { icon: "key"; title: "Копировать из уведомлений"; note: "Код останется в буфере на минуту и не попадёт в историю"; checked <=> Live.otp-dbus; toggled => { Live.automate(); } }
+                Row {
+                    icon: "mail";
+                    title: "Копировать из Gmail";
+                    note: Live.gmail-ready ? Live.gmail-email : "Нужен пароль приложения Google";
+                    ink: Live.gmail-enabled ? Theme.accent : Theme.text-2;
+                    Button { text: root.mail-form ? "Свернуть" : "Настроить"; compact: true; clicked => { root.mail-form = !root.mail-form; } }
+                    VerticalLayout {
+                        alignment: center;
+                        Switch {
+                            label: "Копировать коды из Gmail";
+                            enabled: Live.gmail-ready;
+                            checked <=> Live.gmail-enabled;
+                            toggled => { Live.automate(); }
+                        }
+                    }
+                }
+                Fold {
+                    open: root.mail-form;
+                    VerticalLayout {
+                        spacing: Theme.u * 2;
+                        mail := Field { text: Live.gmail-email; placeholder: "Адрес Gmail"; }
+                        pass := Field { masked: true; placeholder: "Пароль приложения, 16 букв"; }
+                        Note { text: "Письма только читаются. Пароль хранится на этом компьютере в файле настроек, доступном только вам."; }
+                        HorizontalLayout {
+                            spacing: Theme.u * 2;
+                            alignment: start;
+                            Button {
+                                text: "Подключить";
+                                primary: true;
+                                enabled: mail.text != "" && pass.text != "";
+                                clicked => { Live.save-gmail(mail.text, pass.text); pass.text = ""; root.mail-form = !Live.gmail-ready; }
+                            }
+                            if Live.gmail-ready: ConfirmButton { action: "Удалить адрес и пароль"; confirmed => { Live.forget-gmail(); mail.text = ""; } }
+                        }
+                    }
                 }
             }
-
-            MotionSurface {
-                vertical-stretch: 1;
-                inner-padding: Theme.pad-card;
-                content-spacing: 8px;
-
-                Text { text: "Профили"; color: Theme.text-primary; font-size: Theme.fs-lg; font-weight: 600; }
-
-                ProfileMiniCard {
-                    name: "Повседневный";
-                    description: "Сбалансированный набор параметров и анимаций.";
-                    active: root.active-profile == "Рабочий" || root.active-profile == "Стрим / Медиа";
-                    clicked => { root.select-profile("Рабочий"); }
+            Card {
+                title: "Буфер обмена";
+                spacing: Theme.u;
+                SwitchRow { icon: "link"; title: "Очищать ссылки"; note: "Удалять рекламные метки сразу после копирования"; checked <=> Live.clean; toggled => { Live.automate(); } }
+                Row {
+                    icon: "convert";
+                    title: "Исправить раскладку в буфере";
+                    Button { text: "Исправить"; compact: true; clicked => { Live.clip(false); } }
                 }
-
-                ProfileMiniCard {
-                    name: "Фокус / Код";
-                    description: "Минимум отвлечений и тихие уведомления.";
-                    active: root.active-profile == "Фокус / Код";
-                    clicked => { root.select-profile("Фокус / Код"); }
+                Row {
+                    icon: "file";
+                    title: "Оставить только текст";
+                    note: "Без шрифтов, цветов и HTML";
+                    Button { text: "Очистить"; compact: true; clicked => { Live.strip-formatting(); } }
                 }
-
-                ProfileMiniCard {
-                    name: "Игры";
-                    description: "Игровой режим, отключены фоновые эффекты.";
-                    active: root.active-profile == "Игровой";
-                    clicked => { root.select-profile("Игровой"); }
+                if Live.picked-hex != "": Row {
+                    icon: "drop";
+                    title: "Последний цвет: " + Live.picked-hex;
+                    Rectangle { width: Theme.u * 12; height: Theme.u * 7; border-radius: Theme.r-s; background: Live.picked-color; border-width: 1px; border-color: Theme.line-strong; }
                 }
-
-                ProfileMiniCard {
-                    name: "Ночной";
-                    description: "Тихий монохромный режим без лишних анимаций.";
-                    active: root.active-profile == "Ночной";
-                    clicked => { root.select-profile("Ночной"); }
+            }
+            Card {
+                title: "Система";
+                spacing: Theme.u;
+                Row {
+                    icon: "refresh";
+                    title: "Обновления пакетов";
+                    note: "Только проверка, ничего не устанавливается";
+                    Button { text: Live.action-busy && Live.action-id == 7 ? "Проверка…" : "Проверить"; compact: true; enabled: !Live.action-busy; clicked => { Live.action(7); } }
+                }
+                Row {
+                    icon: "trash";
+                    title: "Кэш миниатюр";
+                    note: "Файловый менеджер создаст их заново";
+                    Button { text: "Очистить"; compact: true; enabled: !Live.action-busy; clicked => { Live.action(6); } }
+                }
+                HorizontalLayout {
+                    spacing: Theme.u * 2;
+                    Button { horizontal-stretch: 1; text: "Открыть терминал"; clicked => { Live.action(5); } }
+                    Button { horizontal-stretch: 1; text: "Открыть загрузки"; clicked => { Live.action(3); } }
                 }
             }
         }

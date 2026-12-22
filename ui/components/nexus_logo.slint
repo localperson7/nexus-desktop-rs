@@ -1,63 +1,25 @@
 import { Theme } from "../theme.slint";
 
-// Theme-adaptive geometric 3D faceted crystal "N" emblem (dynamically follows active theme & accent).
+// Faceted N. Three facets of the current accent, lit from the upper left.
 export component NexusLogo inherits Rectangle {
     in property <length> size: 32px;
-    in property <bool> show-aura: false;
-
     width: root.size;
     height: root.size;
-    background: transparent;
-
-    // Optional soft theme-matched radial aura
-    if root.show-aura: Rectangle {
-        width: parent.width * 2.0;
-        height: parent.height * 2.0;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        border-radius: self.width / 2;
-        background: @radial-gradient(circle, Theme.cta-end.with-alpha(0.32) 0%, Theme.cta-start.with-alpha(0.12) 44%, transparent 72%);
-    }
-
-    // Left vertical pillar (accent-derived faceted bevel)
+    accessible-role: image;
+    accessible-label: "NEXUS";
     Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        fill: @linear-gradient(180deg, Theme.cta-end 0%, Theme.cta-start 52%, Theme.accent.darker(0.55) 100%);
-        stroke: Theme.cta-end.with-alpha(0.55);
-        stroke-width: 1px;
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        fill: Theme.accent.darker(0.35);
         commands: "M 14 14 L 30 6 L 34 86 L 14 78 Z";
     }
-
-    // Right vertical pillar (secondary theme crystal facet)
     Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        fill: @linear-gradient(180deg, Theme.violet 0%, Theme.accent 46%, Theme.accent.darker(0.62) 100%);
-        stroke: Theme.violet.with-alpha(0.55);
-        stroke-width: 1px;
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        fill: Theme.accent.darker(0.55);
         commands: "M 68 18 L 86 10 L 86 82 L 68 92 Z";
     }
-
-    // Diagonal crystal ribbon (primary accent-to-end highlight)
     Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        fill: @linear-gradient(135deg, Theme.cta-end.brighter(0.18) 0%, Theme.cta-end 32%, Theme.cta-start 72%, Theme.accent.darker(0.45) 100%);
-        stroke: Theme.cta-end.brighter(0.35).with-alpha(0.75);
-        stroke-width: 1.2px;
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        fill: Theme.accent;
         commands: "M 14 14 L 32 6 L 86 82 L 68 92 Z";
-    }
-
-    // Neutral upper facet specular gleam
-    Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-x: 0; viewbox-y: 0; viewbox-width: 100; viewbox-height: 100;
-        fill: #FFFFFF38;
-        commands: "M 16 14 L 31 8 L 54 41 L 41 48 Z";
     }
 }

@@ -1,675 +1,167 @@
 import { Theme } from "../theme.slint";
-import { Live } from "../live.slint";
-import { Fold } from "../components/fold.slint";
+import { Live, Telemetry } from "../live.slint";
 import { LineIcon } from "../components/line_icon.slint";
-import { MotionSurface } from "../components/motion_surface.slint";
-import { NexusButton } from "../components/nexus_button.slint";
-import { NexusCoreOrb } from "../components/nexus_core_orb.slint";
-import { NexusInput } from "../components/nexus_input.slint";
+import { Bar, Button, Card, ConfirmButton, Divider, Empty, Field, Fold, IconButton, Label, Note, Page, Segmented, Select, SwitchRow } from "../components/kit.slint";
 
-// Clean, theme-harmonized loading indicator for pending assistant replies (respects Reduced Motion)
-component ThinkingIndicator inherits HorizontalLayout {
-    in property <bool> active: true;
-
-    property <float> phase: (root.active && !Theme.reduced-motion)
-        ? mod(animation-tick() / 1ms, 1050) / 1050.0
-        : 0.0;
-
-    spacing: 8px;
-    alignment: start;
-
-    VerticalLayout {
-        alignment: center;
-        HorizontalLayout {
-            spacing: 5px;
-
-            for idx in [0, 1, 2]: Rectangle {
-                property <float> wave: (root.active && !Theme.reduced-motion)
-                    ? (0.5 + 0.5 * sin((root.phase * 360.0 - idx * 75.0) * 1deg))
-                    : 0.65;
-                width: 7px;
-                height: 7px;
-                border-radius: 3.5px;
-                background: idx == 0 ? Theme.cta-start : (idx == 1 ? Theme.accent : Theme.cta-end);
-                opacity: 0.30 + 0.70 * wave;
-            }
+export component IntelligencePage inherits Page {
+    property <bool> can-send: !Live.busy && (prompt.text != "" || Live.attachment-name != "");
+    function submit() {
+        if (root.can-send) {
+            Live.send(prompt.text);
+            // A refused question stays in the field.
+            if (Live.busy) { prompt.text = ""; }
         }
     }
-
-    Text {
-        text: "NEXUS формирует ответ…";
-        color: Theme.text-secondary;
-        font-size: Theme.fs-sm;
-        vertical-alignment: center;
-    }
-}
-
-component ActionPromptCard inherits Rectangle {
-    in property <string> title;
-    in property <string> subtitle;
-    in property <string> symbol;
-    in property <bool> enabled: true;
-    callback clicked();
-
-    property <length> press-y: (ta.pressed && root.enabled && !Theme.reduced-motion) ? 1px : 0px;
-    animate press-y { duration: Theme.anim-fast; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-
-    height: round(68.0 * Theme.ui-scale) * 1px;
-    border-radius: Theme.radius-sm;
-    background: ta.has-hover && root.enabled ? Theme.surface-hover : Theme.surface-elevated;
-    border-width: 1px;
-    border-color: ta.has-hover && root.enabled ? Theme.border-accent-soft : Theme.border;
-    animate background { duration: Theme.anim-fast; }
-    animate border-color { duration: Theme.anim-fast; }
-
-    ta := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => { root.clicked(); }
-    }
-
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        padding-top: root.press-y;
-        spacing: 10px;
-
-        LineIcon {
-            symbol: root.symbol;
-            icon-size: round(20.0 * Theme.ui-scale) * 1px;
-            ink: ta.has-hover ? Theme.accent-text : Theme.text-secondary;
-            y: (parent.height - self.height) / 2;
-        }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 2px;
-            Text {
-                text: root.title;
-                color: Theme.text-primary;
-                font-size: Theme.fs-sm;
-                font-weight: 600;
-                wrap: word-wrap;
-            }
-            Text {
-                text: root.subtitle;
-                color: Theme.text-tertiary;
-                font-size: Theme.fs-xs;
-                overflow: elide;
-            }
-        }
-    }
-}
-
-// NEXUS Интеллект (100% consistent Russian UI, real file attachment, honest STT check)
-export component IntelligencePage inherits Flickable {
-    in property <bool> ollama-available: false;
-    in property <string> ollama-status-text: "Ollama офлайн";
-    in property <string> ollama-models-summary: "Нет обнаруженных моделей";
-
-    in property <float> cpu-usage: -1.0;
-    in property <string> cpu-usage-text: "—";
-    in property <float> gpu-usage: -1.0;
-    in property <string> gpu-usage-text: "—";
-    in property <string> gpu-temp-text: "—";
-    in property <float> ram-usage: -1.0;
-    in property <string> ram-usage-text: "—";
-    in property <float> disk-usage: -1.0;
-    in property <string> disk-usage-text: "—";
-
-    callback refresh-ollama();
-
-    property <string> draft: "";
-    property <string> api-url: Live.endpoint;
-    property <string> api-key: "";
-    property <string> api-model: Live.remote-model;
-    property <bool> show-config: false;
-
-    content-width: self.width;
-    content-height: max(self.height, body.preferred-height);
-
-    body := HorizontalLayout {
-        width: root.width;
-        height: max(root.height, self.preferred-height);
         spacing: Theme.gap;
-
-        // ====================================================================
-        // LEFT COLUMN (~72%): Главная панель ИИ-помощника
-        // ====================================================================
-        MotionSurface {
-            horizontal-stretch: 72;
+        Card {
+            horizontal-stretch: 5;
             preferred-width: 0px;
-            vertical-stretch: 1;
-            inner-padding: Theme.pad-card;
-            content-spacing: 12px;
-
-            HorizontalLayout {
-                spacing: 12px;
-
-                Rectangle {
-                    width: round(38.0 * Theme.ui-scale) * 1px;
-                    height: self.width;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: Theme.radius-sm;
-                    background: Theme.accent-muted;
-                    border-width: 1px;
-                    border-color: Theme.border-accent-soft;
-                    LineIcon {
-                        symbol: "bulb";
-                        icon-size: round(18.0 * Theme.ui-scale) * 1px;
-                        ink: Theme.accent-text;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                    }
-                }
-
-                Text {
-                    horizontal-stretch: 1;
-                    text: "NEXUS Интеллект — анализ производительности Linux / Hyprland, логов, процессов и помощь с системой.";
-                    color: Theme.text-primary;
-                    font-size: Theme.fs-md;
-                    wrap: word-wrap;
-                    vertical-alignment: center;
-                }
-
-                NexusButton {
-                    text: root.show-config ? "Чат" : (Live.cloud ? "BYOK" : "Модель");
-                    width: round(90.0 * Theme.ui-scale) * 1px;
-                    height: round(34.0 * Theme.ui-scale) * 1px;
-                    y: (parent.height - self.height) / 2;
-                    outline: root.show-config;
-                    clicked => { root.show-config = !root.show-config; }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 10px;
-                ActionPromptCard {
-                    horizontal-stretch: 1;
-                    title: "Проверить производительность";
-                    subtitle: "Диагностика ресурсов";
-                    symbol: "pulse";
-                    enabled: !Live.busy;
-                    clicked => { root.show-config = false; Live.diagnose(0); }
-                }
-                ActionPromptCard {
-                    horizontal-stretch: 1;
-                    title: "Температура и ГП";
-                    subtitle: "Датчики и видеокарта";
-                    symbol: "alert";
-                    enabled: !Live.busy;
-                    clicked => { root.show-config = false; Live.diagnose(1); }
-                }
-                ActionPromptCard {
-                    horizontal-stretch: 1;
-                    title: "Проверка перед игрой";
-                    subtitle: "Оценка фоновых задач";
-                    symbol: "flow";
-                    enabled: !Live.busy;
-                    clicked => { root.show-config = false; Live.diagnose(2); }
-                }
-            }
-
-            Rectangle { height: 1px; background: Theme.border; }
-
-            // Smoothly expanding Model / Qwen Pull / BYOK Config Panel
-            Fold {
-                vertical-stretch: (root.show-config || Live.pulling || Live.setup) ? 0 : 0;
-                expanded: root.show-config || Live.pulling || Live.setup;
-
-                Rectangle {
-                    border-radius: Theme.radius-sm;
-                    background: Theme.input-bg;
-                    border-width: 1px;
-                    border-color: Theme.border;
-
-                    VerticalLayout {
-                        padding: Theme.pad-card;
-                        spacing: 10px;
-
-                        HorizontalLayout {
-                            spacing: 8px;
-                            NexusButton {
-                                text: "Локально (Ollama / Qwen)";
-                                primary: !Live.cloud;
-                                clicked => { Live.cloud = false; Live.setup = false; Live.save(); }
-                            }
-                            NexusButton {
-                                text: "Свой ключ (BYOK)";
-                                primary: Live.cloud;
-                                clicked => { Live.cloud = true; Live.setup = true; Live.save(); }
-                            }
-                            Rectangle { horizontal-stretch: 1; background: transparent; }
-                            NexusButton {
-                                text: "Обновить";
-                                clicked => { root.refresh-ollama(); }
-                            }
-                        }
-
-                        if !Live.cloud: HorizontalLayout {
-                            spacing: 16px;
-                            NexusCoreOrb {
-                                width: round(96.0 * Theme.ui-scale) * 1px;
-                                height: self.width;
-                                progress: Live.progress;
-                                active: Live.pulling;
-                                completed: !Live.pulling && Live.progress >= 0.99;
-                                center-label: "QWEN";
-                                sub-label: "4B";
-                                accent-color: Theme.cta-end;
-                            }
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                alignment: center;
-                                spacing: 8px;
-                                Text {
-                                    text: root.ollama-available ? root.ollama-models-summary : "Локальный сервер Ollama не запущен (127.0.0.1:11434)";
-                                    color: Theme.text-primary;
-                                    font-size: Theme.fs-sm;
-                                    wrap: word-wrap;
-                                }
-                                if Live.pulling: Rectangle {
-                                    height: 6px;
-                                    border-radius: 3px;
-                                    background: Theme.chart-track;
-                                    clip: true;
-                                    Rectangle {
-                                        x: 0px;
-                                        height: parent.height;
-                                        width: parent.width * clamp(Live.progress, 0.04, 1.0);
-                                        border-radius: 3px;
-                                        background: @linear-gradient(90deg, Theme.cta-start 0%, Theme.cta-end 100%);
-                                        animate width { duration: Theme.anim-normal; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
-                                    }
-                                }
-                                HorizontalLayout {
-                                    spacing: 10px;
-                                    alignment: start;
-                                    NexusButton {
-                                        text: Live.pulling ? "Загрузка модели…" : "Скачать Qwen 3 (4B)";
-                                        primary: true;
-                                        enabled: root.ollama-available && !Live.pulling && !Live.busy;
-                                        clicked => { Live.pull(); }
-                                    }
-                                    if Live.pulling: Text { text: round(Live.progress * 100) + "%"; color: Theme.accent-text; font-size: Theme.fs-sm; font-weight: 600; vertical-alignment: center; }
-                                }
-                            }
-                        }
-
-                        if Live.cloud: VerticalLayout {
-                            spacing: 8px;
-                            NexusInput { text <=> root.api-url; placeholder-text: "https://api.openai.com/v1"; }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                NexusInput { horizontal-stretch: 1; text <=> root.api-model; placeholder-text: "Модель (gpt-4o-mini / gemini-2.5-flash)"; }
-                                NexusInput { horizontal-stretch: 1; masked: true; text <=> root.api-key; placeholder-text: "API-ключ"; }
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                NexusButton {
-                                    text: "Сохранить и подключить";
-                                    primary: true;
-                                    clicked => { Live.credentials(root.api-url, root.api-key, root.api-model); root.api-key = ""; root.show-config = false; }
-                                }
-                                if Live.cloud-ready: NexusButton { text: "Забыть ключ"; clicked => { Live.forget(); } }
-                                if Live.feedback != "": Text { text: Live.feedback; color: Theme.accent-text; font-size: Theme.fs-sm; vertical-alignment: center; }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Chat History Stream (clean assistant bubbles without "ИИ" avatar/badge)
-            Flickable {
+            chat := Flickable {
                 vertical-stretch: 1;
+                min-height: Theme.u * 40;
+                min-width: 0px;
+                preferred-width: 0px;
+                max-width: 9999px;
                 content-width: self.width;
-                content-height: chat-col.preferred-height;
-
-                chat-col := VerticalLayout {
-                    width: parent.width;
-                    spacing: 10px;
-
-                    if Live.messages.length == 0: HorizontalLayout {
+                content-height: max(self.height, log.preferred-height);
+                // Follow the answer unless the reader scrolled up.
+                property <bool> follow: true;
+                property <length> tail: min(0px, self.height - self.content-height);
+                changed tail => { if (self.follow) { self.content-y = self.tail; } }
+                flicked => { self.follow = self.content-y <= self.tail + 24px; }
+                log := VerticalLayout {
+                    x: 0;
+                    width: 100%;
+                    spacing: Theme.gap;
+                    alignment: Live.messages.length == 0 ? center : start;
+                    if Live.messages.length == 0: VerticalLayout {
+                        spacing: Theme.gap;
+                        Empty {
+                            icon: "chat";
+                            title: "Спросите о системе или прикрепите журнал";
+                            note: Live.cloud ? "Ответит " + (Live.remote-model != "" ? Live.remote-model : "облачная модель") + ". Вопрос уйдёт на " + Live.endpoint : "Отвечает модель на этом компьютере. Вопросы никуда не отправляются.";
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: Theme.u * 2;
+                            Button { text: "Что нагружает ПК?"; clicked => { Live.diagnose(0); } }
+                            Button { text: "Температуры"; clicked => { Live.diagnose(1); } }
+                            Button { text: "Сводка"; clicked => { Live.diagnose(3); } }
+                        }
+                    }
+                    for m[i] in Live.messages: HorizontalLayout {
+                        alignment: m.user ? end : start;
                         Rectangle {
-                            horizontal-stretch: 6;
-                            border-radius: Theme.radius-sm;
-                            background: Theme.surface-elevated;
-                            border-width: 1px;
-                            border-color: Theme.border-accent-soft;
-
-                            Rectangle {
-                                x: 0px;
-                                y: 8px;
-                                width: 3px;
-                                height: parent.height - 16px;
-                                border-radius: 1.5px;
-                                background: Theme.cta-start;
-                            }
-
+                            width: min(chat.width * 0.86, body.preferred-width + 2 * Theme.u * 3.5);
+                            background: m.user ? Theme.accent-soft : Theme.raised;
+                            border-radius: Theme.r;
                             VerticalLayout {
-                                padding: 12px;
-                                padding-left: 16px;
-                                Text {
-                                    text: "Выберите карточку диагностики выше, прикрепите лог-файл кнопкой скрепки или задайте вопрос в поле ниже.";
-                                    color: Theme.text-primary;
-                                    font-size: Theme.fs-sm;
+                                padding: Theme.u * 3;
+                                padding-left: Theme.u * 3.5;
+                                padding-right: Theme.u * 3.5;
+                                // Selectable, so commands can be copied.
+                                body := TextInput {
+                                    read-only: true;
+                                    single-line: false;
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.on-accent;
+                                    text: m.body != "" ? m.body : Live.busy && i == Live.messages.length - 1 ? "Думает…" : "Нет ответа";
+                                    color: m.body != "" ? Theme.text-1 : Theme.text-2;
+                                    font-size: Theme.fs-m;
                                     wrap: word-wrap;
                                 }
                             }
                         }
-                        Rectangle { horizontal-stretch: 2; background: transparent; }
-                    }
-
-                    for msg[idx] in Live.messages: HorizontalLayout {
-                        spacing: 10px;
-
-                        if msg.user: Rectangle { horizontal-stretch: 2; background: transparent; }
-
-                        Rectangle {
-                            horizontal-stretch: 6;
-                            border-radius: Theme.radius-sm;
-                            background: msg.user ? Theme.input-bg : Theme.surface-elevated;
-                            border-width: 1px;
-                            border-color: msg.user ? Theme.border : Theme.border-accent-soft;
-                            animate border-color { duration: Theme.anim-fast; }
-
-                            if !msg.user: Rectangle {
-                                x: 0px;
-                                y: 8px;
-                                width: 3px;
-                                height: parent.height - 16px;
-                                border-radius: 1.5px;
-                                background: @linear-gradient(180deg, Theme.cta-start 0%, Theme.cta-end 100%);
-                            }
-
-                            VerticalLayout {
-                                padding: 12px;
-                                padding-left: msg.user ? 12px : 16px;
-                                spacing: 4px;
-                                if msg.user: Text { text: "Вы"; color: Theme.text-tertiary; font-size: Theme.fs-xs; horizontal-alignment: right; }
-                                if !msg.user && msg.body == "" && Live.busy: ThinkingIndicator { active: Live.busy; }
-                                if msg.body != "": Text {
-                                    text: msg.body;
-                                    color: Theme.text-primary;
-                                    font-size: Theme.fs-sm;
-                                    wrap: word-wrap;
-                                }
-                            }
-                        }
-
-                        if !msg.user: Rectangle { horizontal-stretch: 2; background: transparent; }
                     }
                 }
             }
-
-            // Attached File Chip + Honest Status / Error Line
-            if Live.attachment-name != "" || Live.chat-state != "": HorizontalLayout {
-                spacing: 10px;
-
-                if Live.attachment-name != "": Rectangle {
-                    height: 28px;
-                    border-radius: 7px;
-                    background: Theme.accent-muted;
-                    border-width: 1px;
-                    border-color: Theme.border-accent-soft;
-
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 8px;
-                        spacing: 8px;
-                        LineIcon { symbol: "paperclip"; icon-size: 13px; ink: Theme.accent-text; y: (parent.height - self.height) / 2; }
-                        Text { text: Live.attachment-name; color: Theme.text-primary; font-size: Theme.fs-xs; font-weight: 500; vertical-alignment: center; }
-                        Rectangle {
-                            width: 18px;
-                            height: 18px;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: 9px;
-                            background: clr-ta.has-hover ? #FFFFFF22 : transparent;
-                            clr-ta := TouchArea { mouse-cursor: pointer; clicked => { Live.clear-attachment(); } }
-                            Text { width: parent.width; height: parent.height; text: "×"; color: Theme.text-primary; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
-                        }
-                    }
-                }
-
-                if Live.chat-state != "": Text {
-                    horizontal-stretch: 1;
-                    text: Live.chat-state;
-                    color: Theme.accent-text;
-                    font-size: Theme.fs-xs;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
+            if Live.chat-state != "" || Live.attachment-name != "": HorizontalLayout {
+                vertical-stretch: 0;
+                spacing: Theme.u * 2;
+                if Live.attachment-name != "": Label { text: "Файл: " + Live.attachment-name; font-size: Theme.fs-s; }
+                if Live.attachment-name != "": IconButton { icon: "close"; label: "Убрать файл"; width: Theme.u * 6; height: self.width; clicked => { Live.clear-attachment(); } }
+                Note { text: Live.chat-state; horizontal-stretch: 1; color: Theme.warn; }
             }
-
-            // Bottom Input Bar: Real Attach File | Prompt Input + Send | Honest Voice Check
             HorizontalLayout {
-                spacing: 8px;
-                height: round(42.0 * Theme.ui-scale) * 1px;
-
-                Rectangle {
-                    width: self.height;
-                    height: parent.height;
-                    border-radius: Theme.radius-sm;
-                    background: att-ta.has-hover ? Theme.surface-hover : Theme.surface-elevated;
-                    border-width: 1px;
-                    border-color: Live.attachment-name != "" ? Theme.cta-start : Theme.border;
-                    att-ta := TouchArea { mouse-cursor: pointer; clicked => { Live.attach-file(); } }
-                    LineIcon { symbol: "paperclip"; icon-size: round(17.0 * Theme.ui-scale) * 1px; ink: Live.attachment-name != "" ? Theme.accent-text : Theme.text-secondary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-                }
-
-                Rectangle {
-                    horizontal-stretch: 1;
-                    height: parent.height;
-                    border-radius: Theme.radius-sm;
-                    background: Theme.input-bg;
-                    border-width: 1px;
-                    border-color: prompt-in.has-focus ? Theme.cta-start : Theme.border;
-
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 6px;
-                        spacing: 6px;
-
-                        Rectangle {
-                            horizontal-stretch: 1;
-                            clip: true;
-                            if root.draft == "": Text {
-                                width: parent.width;
-                                height: parent.height;
-                                text: "Опишите проблему или задайте вопрос…";
-                                color: Theme.text-tertiary;
-                                font-size: Theme.fs-sm;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            prompt-in := TextInput {
-                                width: parent.width;
-                                height: parent.height;
-                                text <=> root.draft;
-                                font-size: Theme.fs-sm;
-                                color: Theme.text-primary;
-                                vertical-alignment: center;
-                                single-line: true;
-                                accepted => {
-                                    if ((root.draft != "" || Live.attachment-name != "") && !Live.busy) {
-                                        Live.send(root.draft);
-                                        root.draft = "";
-                                    }
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            width: round(32.0 * Theme.ui-scale) * 1px;
-                            height: self.width;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: 6px;
-                            background: send-ta.has-hover ? Theme.accent-muted : transparent;
-                            send-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    if ((root.draft != "" || Live.attachment-name != "") && !Live.busy) {
-                                        Live.send(root.draft);
-                                        root.draft = "";
-                                    }
-                                }
-                            }
-                            LineIcon { symbol: "send"; icon-size: round(16.0 * Theme.ui-scale) * 1px; ink: (root.draft != "" || Live.attachment-name != "") ? Theme.accent-text : Theme.text-secondary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: self.height;
-                    height: parent.height;
-                    border-radius: Theme.radius-sm;
-                    background: mic-ta.has-hover ? Theme.surface-hover : Theme.surface-elevated;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    mic-ta := TouchArea { mouse-cursor: pointer; clicked => { Live.voice-input(); } }
-                    LineIcon { symbol: "mic"; icon-size: round(17.0 * Theme.ui-scale) * 1px; ink: Theme.text-secondary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-                }
+                vertical-stretch: 0;
+                spacing: Theme.u * 2;
+                IconButton { icon: "paperclip"; label: "Прикрепить текстовый файл"; active: Live.attachment-name != ""; clicked => { Live.attach-file(); } }
+                prompt := Field { label: "Вопрос"; placeholder: "Ваш вопрос"; accepted => { root.submit(); } }
+                if Live.busy && !Live.pulling: IconButton { icon: "stop"; label: "Остановить ответ"; primary: true; clicked => { Live.stop(); } }
+                if !Live.busy || Live.pulling: IconButton { icon: "send"; label: "Отправить"; primary: true; enabled: root.can-send; clicked => { root.submit(); } }
             }
         }
-
-        // ====================================================================
-        // RIGHT COLUMN (~28%): Состояние системы + Рекомендации
-        // ====================================================================
         VerticalLayout {
-            horizontal-stretch: 28;
-            preferred-width: 0px;
-            min-width: 248px;
+            width: Theme.u * 84;
             spacing: Theme.gap;
-
-            MotionSurface {
-                vertical-stretch: 0;
-                inner-padding: Theme.pad-card;
-                content-spacing: 10px;
-
-                Text { text: "Состояние системы"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    LineIcon { symbol: "memory"; icon-size: 15px; ink: Theme.chart-cpu; y: (parent.height - self.height) / 2; }
-                    Text { text: "ЦП •"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
-                    Text {
-                        text: root.cpu-usage < 0 ? "Нет данных" : (root.cpu-usage > 85 ? "Высокая (" + root.cpu-usage-text + ")" : "В норме (" + root.cpu-usage-text + ")");
-                        color: root.cpu-usage > 85 ? Theme.warning : Theme.success;
-                        font-size: Theme.fs-sm;
-                        font-weight: 500;
-                        overflow: elide;
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    LineIcon { symbol: "monitor"; icon-size: 15px; ink: Theme.chart-gpu; y: (parent.height - self.height) / 2; }
-                    Text { text: "ГП •"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
-                    Text {
-                        text: root.gpu-usage < 0 ? "Нет данных" : (root.gpu-usage > 88 ? "Нагрузка (" + root.gpu-usage-text + ")" : "В норме (" + root.gpu-usage-text + ")");
-                        color: root.gpu-usage < 0 ? Theme.text-tertiary : (root.gpu-usage > 88 ? Theme.warning : Theme.success);
-                        font-size: Theme.fs-sm;
-                        font-weight: 500;
-                        overflow: elide;
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    LineIcon { symbol: "layers"; icon-size: 15px; ink: Theme.chart-ram; y: (parent.height - self.height) / 2; }
-                    Text { text: "ОЗУ •"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
-                    Text {
-                        text: root.ram-usage < 0 ? "Нет данных" : (root.ram-usage > 70 ? "Умеренная (" + root.ram-usage-text + ")" : "В норме (" + root.ram-usage-text + ")");
-                        color: root.ram-usage > 70 ? Theme.warning : Theme.success;
-                        font-size: Theme.fs-sm;
-                        font-weight: 500;
-                        overflow: elide;
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    LineIcon { symbol: "disk"; icon-size: 15px; ink: Theme.chart-disk; y: (parent.height - self.height) / 2; }
-                    Text { text: "Накопитель •"; color: Theme.text-secondary; font-size: Theme.fs-sm; }
-                    Text {
-                        text: root.disk-usage < 0 ? "Нет данных" : (root.disk-usage > 85 ? "Мало места" : "В норме (" + root.disk-usage-text + ")");
-                        color: root.disk-usage > 85 ? Theme.warning : Theme.success;
-                        font-size: Theme.fs-sm;
-                        font-weight: 500;
-                        overflow: elide;
-                    }
-                }
-
-                NexusButton {
-                    text: "Подробный анализ";
+            alignment: start;
+            Card {
+                title: "Кто отвечает";
+                Segmented {
+                    label: "Кто отвечает";
+                    model: ["Этот компьютер", "Облако"];
+                    controlled: true;
+                    index: Live.cloud ? 1 : 0;
                     enabled: !Live.busy;
-                    clicked => { root.show-config = false; Live.diagnose(3); }
+                    selected(i) => { Live.set-cloud(i == 1); }
+                }
+                if !Live.cloud: VerticalLayout {
+                    spacing: Theme.u * 2;
+                    HorizontalLayout {
+                        Note { text: Live.ollama-text; horizontal-stretch: 1; color: Live.ollama ? Theme.ok : Theme.text-2; }
+                        Button { text: "Обновить"; compact: true; quiet: true; clicked => { Live.refresh-models(); } }
+                    }
+                    if Live.models.length > 0: Select {
+                        label: "Модель";
+                        model: Live.models;
+                        controlled: true;
+                        index: Live.model-index;
+                        enabled: !Live.busy;
+                        selected(i) => { Live.choose-model(i); }
+                    }
+                    if Live.ollama && !Live.has-qwen && !Live.pulling: Button {
+                        text: "Скачать Qwen 3 (2,5 ГБ)";
+                        icon: "download";
+                        enabled: !Live.busy;
+                        clicked => { Live.pull(); }
+                    }
+                    if Live.pulling: Bar { label: "Загрузка модели"; value: Live.progress * 100; }
+                    if Live.pulling: Button { text: "Остановить загрузку"; compact: true; clicked => { Live.stop(); } }
+                    if !Live.ollama: Note { text: "Установите Ollama и запустите: systemctl start ollama"; }
+                }
+                if Live.cloud: VerticalLayout {
+                    spacing: Theme.u * 2;
+                    Note { text: "Адрес сервера"; }
+                    address := Field { label: "Адрес сервера"; placeholder: "https://api.openai.com/v1"; text: Live.endpoint; }
+                    Note { text: "Модель"; }
+                    remote := Field { label: "Модель"; placeholder: "Название модели"; text: Live.remote-model; }
+                    Note { text: "Ключ API"; }
+                    key := Field { label: "Ключ API"; placeholder: Live.cloud-ready ? "Ключ сохранён, можно заменить" : "Ключ API"; masked: true; }
+                    HorizontalLayout {
+                        spacing: Theme.u * 2;
+                        Button {
+                            horizontal-stretch: 1;
+                            text: "Сохранить";
+                            primary: !Live.cloud-ready;
+                            enabled: !Live.busy && remote.text != "" && (key.text != "" || Live.cloud-ready);
+                            clicked => { Live.credentials(address.text, key.text, remote.text); key.text = ""; }
+                        }
+                        if Live.cloud-ready: ConfirmButton { action: "Удалить ключ"; enabled: !Live.busy; confirmed => { Live.forget(); } }
+                    }
                 }
             }
-
-            MotionSurface {
-                vertical-stretch: 1;
-                inner-padding: Theme.pad-card;
-                content-spacing: 10px;
-
-                Text { text: "Рекомендации"; color: Theme.text-primary; font-size: Theme.fs-md; font-weight: 600; }
-
-                Rectangle {
-                    height: round(56.0 * Theme.ui-scale) * 1px;
-                    border-radius: Theme.radius-sm;
-                    background: r1.has-hover ? Theme.surface-hover : Theme.surface-elevated;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    r1 := TouchArea { mouse-cursor: pointer; clicked => { root.show-config = false; Live.diagnose(0); } }
-                    Rectangle { x: 0px; y: 6px; width: 3px; height: parent.height - 12px; border-radius: 1.5px; background: Theme.cta-end; }
-                    VerticalLayout {
-                        padding-left: 12px;
-                        padding-right: 10px;
-                        alignment: center;
-                        spacing: 2px;
-                        Text { text: "Анализ нагрузки ЦП и ОЗУ"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 600; overflow: elide; }
-                        Text { text: "Показать топ активных процессов"; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
-                    }
-                }
-
-                Rectangle {
-                    height: round(48.0 * Theme.ui-scale) * 1px;
-                    border-radius: Theme.radius-sm;
-                    background: r2.has-hover ? Theme.surface-hover : transparent;
-                    r2 := TouchArea { mouse-cursor: pointer; clicked => { root.show-config = false; Live.diagnose(1); } }
-                    VerticalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        alignment: center;
-                        spacing: 2px;
-                        Text { text: "Контроль температур"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 500; overflow: elide; }
-                        Text { text: "ГП: " + root.gpu-temp-text; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
-                    }
-                }
-
-                Rectangle {
-                    height: round(48.0 * Theme.ui-scale) * 1px;
-                    border-radius: Theme.radius-sm;
-                    background: r3.has-hover ? Theme.surface-hover : transparent;
-                    r3 := TouchArea { mouse-cursor: pointer; clicked => { root.show-config = false; Live.diagnose(2); } }
-                    VerticalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        alignment: center;
-                        spacing: 2px;
-                        Text { text: "Подготовка перед игрой"; color: Theme.text-primary; font-size: Theme.fs-sm; font-weight: 500; overflow: elide; }
-                        Text { text: "Сводка ресурсов перед запуском"; color: Theme.text-tertiary; font-size: Theme.fs-xs; overflow: elide; }
-                    }
-                }
-
-                Rectangle { vertical-stretch: 1; background: transparent; }
-
-                NexusButton {
-                    text: "Полная сводка";
-                    enabled: !Live.busy;
-                    clicked => { root.show-config = false; Live.diagnose(3); }
+            Card {
+                title: "Что видит помощник";
+                spacing: Theme.u;
+                SwitchRow { title: "Показания датчиков"; note: "Нагрузка, температура, память"; checked <=> Live.attach; toggled => { Live.save(); } }
+                SwitchRow { title: "Названия процессов"; note: "Пять самых активных программ"; enabled: Live.attach; checked <=> Live.include-processes; toggled => { Live.save(); } }
+                Note {
+                    text: !Live.attach ? "Сейчас помощник видит только ваши сообщения и файлы." : Live.cloud ? "Эти данные уходят в облако вместе с каждым вопросом." : "Данные не покидают компьютер.";
+                    color: Live.attach && Live.cloud ? Theme.warn : Theme.text-2;
                 }
             }
+            if Live.messages.length > 0: ConfirmButton { action: "Очистить беседу"; question: "Точно очистить"; danger: false; icon: "trash"; enabled: !Live.busy; confirmed => { Live.clear-chat(); } }
         }
     }
 }

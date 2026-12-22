@@ -1,0 +1,184 @@
+import { Theme } from "../theme.slint";
+import { Telemetry } from "../live.slint";
+
+// Instrument dial: a 270-degree scale with a tick every 10 %.
+export component Gauge inherits Rectangle {
+    in property <string> label;
+    in property <float> value: -1;
+    in property <string> note;
+    in property <color> ink: Theme.accent;
+    property <float> shown: max(0, root.value);
+    animate shown { duration: Theme.normal; easing: ease-out; }
+    property <angle> end: 135deg + 270deg * clamp(root.shown, 0.4, 100) / 100;
+    accessible-role: progress-indicator;
+    accessible-label: root.label;
+    accessible-value: root.value < 0 ? "нет данных" : round(root.value) + "%";
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    min-height: Theme.u * 28;
+    property <length> dial-size: min(root.width, root.height - Theme.u * 5, Theme.u * 52);
+    Rectangle {
+        width: 100%;
+        height: root.dial-size + Theme.u * 5;
+        dial-area := Rectangle {
+            y: 0;
+            height: root.dial-size;
+            dial := Rectangle {
+                width: root.dial-size;
+                height: self.width;
+                property <length> ring: max(6px, self.width * 0.07);
+                Path {
+                    width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+                    stroke: Theme.line-strong;
+                    stroke-width: 1px;
+                    commands: "M19.6 80.4 L22.1 77.9 M8.2 63.6 L11.5 62.5 M7.5 43.3 L10.9 43.8 M13.6 30.9 L16.6 32.4 M30.9 13.6 L32.4 16.6 M50 7 L50 10.5 M69.1 13.6 L67.6 16.6 M86.4 30.9 L83.4 32.4 M92.5 43.3 L89.1 43.8 M91.8 63.6 L88.5 62.5 M80.4 80.4 L77.9 77.9";
+                }
+                Path {
+                    width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+                    stroke: Theme.track;
+                    stroke-width: dial.ring;
+                    stroke-line-cap: round;
+                    MoveTo { x: 50 + 35 * cos(135deg); y: 50 + 35 * sin(135deg); }
+                    ArcTo { radius-x: 35; radius-y: 35; x: 50 + 35 * cos(45deg); y: 50 + 35 * sin(45deg); large-arc: true; sweep: true; }
+                }
+                if root.value >= 0: Path {
+                    width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+                    stroke: root.ink;
+                    stroke-width: dial.ring;
+                    stroke-line-cap: round;
+                    MoveTo { x: 50 + 35 * cos(135deg); y: 50 + 35 * sin(135deg); }
+                    ArcTo { radius-x: 35; radius-y: 35; x: 50 + 35 * cos(root.end); y: 50 + 35 * sin(root.end); large-arc: root.end - 135deg > 180deg; sweep: true; }
+                }
+                Text {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    text: root.value < 0 ? "—" : round(root.shown) + "%";
+                    color: Theme.text-1;
+                    font-size: dial.width * 0.21;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Text {
+                    y: parent.height * 0.76;
+                    width: 100%;
+                    text: root.label;
+                    color: Theme.text-2;
+                    font-size: Theme.fs-s;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        Text {
+            y: parent.height - self.height;
+            width: 100%;
+            text: root.note;
+            color: Theme.text-2;
+            font-size: Theme.fs-s;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+component Series inherits Rectangle {
+    in property <int> index;
+    in property <color> ink;
+    in property <bool> filled;
+    // The viewbox equals the size in pixels: without it Path stretches the line to its own bounds.
+    if root.filled: Path {
+        width: 100%; height: 100%;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        fill: @linear-gradient(180deg, root.ink.with-alpha(0.22) 0%, root.ink.with-alpha(0) 100%);
+        commands: Telemetry.plot(root.index, true, self.width, self.height, Telemetry.tick);
+        clip: true;
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        stroke: root.ink;
+        stroke-width: 2px;
+        stroke-line-join: round;
+        stroke-line-cap: round;
+        commands: Telemetry.plot(root.index, false, self.width, self.height, Telemetry.tick);
+        clip: true;
+    }
+}
+
+component Legend inherits HorizontalLayout {
+    horizontal-stretch: 0;
+    in property <string> label;
+    in property <color> ink;
+    spacing: Theme.u * 1.5;
+    VerticalLayout {
+        alignment: center;
+        Rectangle { width: Theme.u * 3; height: 3px; border-radius: 1.5px; background: root.ink; }
+    }
+    Text {
+        text: root.label;
+        color: Theme.text-2;
+        font-size: Theme.fs-s;
+        vertical-alignment: center;
+    }
+}
+
+export component HistoryChart inherits VerticalLayout {
+    in property <string> title: "Нагрузка";
+    spacing: Theme.gap;
+    HorizontalLayout {
+        spacing: Theme.gap;
+        vertical-stretch: 0;
+        Text {
+            text: root.title;
+            color: Theme.text-1;
+            font-size: Theme.fs-l;
+            font-weight: 600;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Legend { label: "Процессор"; ink: Theme.cpu; }
+        if Telemetry.has-gpu: Legend { label: "Видеокарта"; ink: Theme.gpu; }
+        Legend { label: "Память"; ink: Theme.ram; }
+    }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: Theme.u * 2;
+        VerticalLayout {
+            width: Theme.u * 9;
+            alignment: space-between;
+            for mark in ["100", "50", "0"]: Text {
+                text: mark;
+                color: Theme.text-3;
+                font-size: Theme.fs-s;
+                horizontal-alignment: right;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            min-height: Theme.u * 24;
+            clip: true;
+            accessible-role: image;
+            accessible-label: "График нагрузки за " + Telemetry.span;
+            for i in 5: Rectangle {
+                y: i * (parent.height - 1px) / 4;
+                height: 1px;
+                background: Theme.line;
+            }
+            Series { index: 2; ink: Theme.ram; }
+            if Telemetry.has-gpu: Series { index: 1; ink: Theme.gpu; }
+            Series { index: 0; ink: Theme.cpu; filled: true; }
+        }
+    }
+    HorizontalLayout {
+        padding-left: Theme.u * 11;
+        vertical-stretch: 0;
+        Text { text: Telemetry.span + " назад"; color: Theme.text-3; font-size: Theme.fs-s; horizontal-stretch: 1; }
+        Text { text: "сейчас"; color: Theme.text-3; font-size: Theme.fs-s; }
+    }
+}
