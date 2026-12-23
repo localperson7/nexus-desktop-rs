@@ -8,6 +8,7 @@ const USAGE: &str = "NEXUS Desktop
   nexus-desktop-rs --fix-word      исправить последнее слово перед курсором
   nexus-desktop-rs --ocr           скопировать текст с области экрана
   nexus-desktop-rs --color-picker  скопировать цвет с экрана
+  nexus-desktop-rs --clip-hud      показать действие для буфера
   nexus-desktop-rs --version       показать версию";
 
 fn run_cli(flag: &str) -> Result<String, String> {
@@ -35,9 +36,11 @@ fn run_cli(flag: &str) -> Result<String, String> {
 
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
-    AppConfig::load().speak();
+    let config = AppConfig::load();
+    config.speak();
     let result = match std::env::args().nth(1).as_deref() {
         None => return open_window(false),
+        Some("--clip-hud") => nexus_desktop_rs::hud::run(config.options.mode == 1),
         Some("--tray") => return open_window(true),
         Some(flag @ ("--fix-layout" | "--fix-word" | "--ocr" | "--color-picker")) => run_cli(flag),
         Some("--version" | "-V") => Ok(format!("nexus-desktop-rs {}", env!("CARGO_PKG_VERSION"))),

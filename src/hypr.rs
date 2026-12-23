@@ -58,10 +58,17 @@ pub enum Hotkey {
     Word,
     Ocr,
     Picker,
+    Clipboard,
 }
 
 impl Hotkey {
-    pub const ALL: [Hotkey; 4] = [Hotkey::Layout, Hotkey::Word, Hotkey::Ocr, Hotkey::Picker];
+    pub const ALL: [Hotkey; 5] = [
+        Hotkey::Layout,
+        Hotkey::Word,
+        Hotkey::Ocr,
+        Hotkey::Picker,
+        Hotkey::Clipboard,
+    ];
 
     pub fn from_id(id: i32) -> Option<Self> {
         Self::ALL.get(usize::try_from(id).ok()?).copied()
@@ -91,6 +98,13 @@ impl Hotkey {
                 "--ocr",
                 "NEXUS: текст с экрана",
             ),
+            Hotkey::Clipboard => (
+                "SUPER + ALT + V",
+                72,
+                "V",
+                "--clip-hud",
+                "NEXUS: действие для буфера",
+            ),
             Hotkey::Picker => (
                 "SUPER + ALT + P",
                 72,
@@ -106,6 +120,7 @@ impl Hotkey {
             Hotkey::Layout => "Super+Shift+R",
             Hotkey::Word => "Super+Shift+W",
             Hotkey::Ocr => "Super+Shift+O",
+            Hotkey::Clipboard => "Super+Alt+V",
             Hotkey::Picker => "Super+Alt+P",
         }
     }

@@ -153,6 +153,7 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             r.hotkey_word = l.get_hotkey_word();
             r.hotkey_ocr = l.get_hotkey_ocr();
             r.hotkey_picker = l.get_hotkey_picker();
+            r.hotkey_clipboard = l.get_hotkey_clipboard();
         });
         // A failed save has put the switches back, so read them again.
         seen.set((l.get_performance(), l.get_stream_mic()));
@@ -245,6 +246,7 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
                     Hotkey::Word => l.set_hotkey_word(false),
                     Hotkey::Ocr => l.set_hotkey_ocr(false),
                     Hotkey::Picker => l.set_hotkey_picker(false),
+                    Hotkey::Clipboard => l.set_hotkey_clipboard(false),
                 }
                 l.invoke_automate();
             }
@@ -340,6 +342,7 @@ fn show_rules(l: &Live, r: &Rules) {
     l.set_hotkey_word(r.hotkey_word);
     l.set_hotkey_ocr(r.hotkey_ocr);
     l.set_hotkey_picker(r.hotkey_picker);
+    l.set_hotkey_clipboard(r.hotkey_clipboard);
 }
 
 const GAMING: &str = "Игровой";

@@ -30,6 +30,7 @@ pub struct Rules {
     pub hotkey_word: bool,
     pub hotkey_ocr: bool,
     pub hotkey_picker: bool,
+    pub hotkey_clipboard: bool,
 }
 
 impl Rules {
@@ -39,6 +40,7 @@ impl Rules {
             Hotkey::Word => self.hotkey_word,
             Hotkey::Ocr => self.hotkey_ocr,
             Hotkey::Picker => self.hotkey_picker,
+            Hotkey::Clipboard => self.hotkey_clipboard,
         }
     }
 }
@@ -75,6 +77,7 @@ impl Default for Rules {
             hotkey_word: false,
             hotkey_ocr: false,
             hotkey_picker: false,
+            hotkey_clipboard: false,
         }
     }
 }

@@ -39,9 +39,9 @@ export component AutomationsPage inherits Page {
     changed on => { if (!root.on) { Live.clear-preview(); } }
     // The combination under the pointer, or the first one.
     property <int> seen;
-    property <int> hovered: k0.seen ? 0 : k1.seen ? 1 : k2.seen ? 2 : k3.seen ? 3 : -1;
+    property <int> hovered: k0.seen ? 0 : k1.seen ? 1 : k2.seen ? 2 : k3.seen ? 3 : k4.seen ? 4 : -1;
     changed hovered => { if (self.hovered >= 0) { self.seen = self.hovered; } }
-    property <bool> working: root.tab == 0 ? [Live.hotkey-layout, Live.hotkey-word, Live.hotkey-ocr, Live.hotkey-picker][root.seen]
+    property <bool> working: root.tab == 0 ? [Live.hotkey-layout, Live.hotkey-word, Live.hotkey-ocr, Live.hotkey-picker, Live.hotkey-clipboard][root.seen]
         : root.tab == 1 ? Live.clean
         : root.tab == 2 ? Live.otp-dbus || Live.gmail-enabled
         : root.tab == 3 ? Live.caffeine
@@ -50,7 +50,7 @@ export component AutomationsPage inherits Page {
     property <float> down: root.hovered >= 0 ? 1 : 0.12;
     scene: {
         // The combination the keys below stand for; on the other tabs, what the rules do now.
-        word: root.tab == 0 ? ["SUPER SHIFT R", "SUPER SHIFT W", "SUPER SHIFT O", "SUPER ALT P"][root.seen]
+        word: root.tab == 0 ? ["SUPER SHIFT R", "SUPER SHIFT W", "SUPER SHIFT O", "SUPER ALT P", "SUPER ALT V"][root.seen]
             : root.tab == 1 ? (Live.clean ? @tr("ЧИСТО") : @tr("КАК ЕСТЬ"))
             : root.tab == 2 ? (Live.otp-code != "" ? @tr("КОД ЕСТЬ") : root.working ? @tr("КОДЫ ВКЛ") : @tr("КОДЫ ВЫКЛ"))
             : root.tab == 3 ? (Live.caffeine ? @tr("НЕ СПИТ") : @tr("КАК ВСЕГДА"))
@@ -87,6 +87,7 @@ export component AutomationsPage inherits Page {
                 k1 := Hotkey { id: 1; title: @tr("Исправить последнее слово"); keys: "Super+Shift+W"; caps: ["Super", "Shift", "W"]; on <=> Live.hotkey-word; }
                 k2 := Hotkey { id: 2; title: @tr("Текст с экрана"); keys: "Super+Shift+O"; caps: ["Super", "Shift", "O"]; on <=> Live.hotkey-ocr; }
                 k3 := Hotkey { id: 3; title: @tr("Цвет с экрана"); keys: "Super+Alt+P"; caps: ["Super", "Alt", "P"]; on <=> Live.hotkey-picker; }
+                k4 := Hotkey { id: 4; title: @tr("Действие для буфера"); keys: "Super+Alt+V"; caps: ["Super", "Alt", "V"]; on <=> Live.hotkey-clipboard; }
                 SwitchRow { title: @tr("Своя раскладка для программ"); last: true; checked <=> Live.layout; toggled => { Live.automate(); } }
                 Fold {
                     open: Live.layout;

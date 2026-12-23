@@ -13,3 +13,5 @@ Desktop требует fontconfig и OpenSSL 4 (libssl.so.4, libcrypto.so.4). Д
 Install использует GTK 3 и libarchive. Для некоторых AppImage полезны 7-Zip и FUSE. Подробности в Install/README.md.
 
 Для удаления закройте программы через трей. В XDG_DATA_HOME (обычно ~/.local/share) удалите только созданные этой установкой файлы. У Desktop это applications/nexus-desktop.desktop и каталог nexus-desktop-portable. У Install это applications/tech.nexus.Install.desktop и nexus-install/manager. Сохраните остальной каталог nexus-install с установленными программами, а также настройки nexus-rs. Перед заменой версии сохраните копию старых файлов.
+
+В «Автоматике» можно включить «Клавиши → Действие для буфера» (Super+Alt+V). На Wayland с wlr-layer-shell и wl-clipboard появится подсказка. Нажмите на действие для замены или на крестик для закрытия. Для проверки вручную после установки в Fish выполните `~/.local/share/nexus-desktop-portable/nexus-desktop-rs --clip-hud` (если XDG_DATA_HOME стандартный). Используйте обычный текст без секретов.

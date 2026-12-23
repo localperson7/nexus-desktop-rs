@@ -1912,8 +1912,8 @@ msgstr "Stopped at {}%"
 msgid "Не удалось прочитать звук: {}"
 msgstr "Could not read the sound: {}"
 
-msgid "NEXUS Desktop\n\n  nexus-desktop-rs                 открыть окно\n  nexus-desktop-rs --tray          запустить в трее, без окна\n  nexus-desktop-rs --fix-layout    исправить раскладку выделенного текста\n  nexus-desktop-rs --fix-word      исправить последнее слово перед курсором\n  nexus-desktop-rs --ocr           скопировать текст с области экрана\n  nexus-desktop-rs --color-picker  скопировать цвет с экрана\n  nexus-desktop-rs --version       показать версию"
-msgstr "NEXUS Desktop\n\n  nexus-desktop-rs                 open the window\n  nexus-desktop-rs --tray          start in the tray, without a window\n  nexus-desktop-rs --fix-layout    correct the layout of the selected text\n  nexus-desktop-rs --fix-word      correct the last word before the cursor\n  nexus-desktop-rs --ocr           copy the text from an area of the screen\n  nexus-desktop-rs --color-picker  copy a colour from the screen\n  nexus-desktop-rs --version       show the version"
+msgid "NEXUS Desktop\n\n  nexus-desktop-rs                 открыть окно\n  nexus-desktop-rs --tray          запустить в трее, без окна\n  nexus-desktop-rs --fix-layout    исправить раскладку выделенного текста\n  nexus-desktop-rs --fix-word      исправить последнее слово перед курсором\n  nexus-desktop-rs --ocr           скопировать текст с области экрана\n  nexus-desktop-rs --color-picker  скопировать цвет с экрана\n  nexus-desktop-rs --clip-hud      показать действие для буфера\n  nexus-desktop-rs --version       показать версию"
+msgstr "NEXUS Desktop\n\n  nexus-desktop-rs                 open the window\n  nexus-desktop-rs --tray          start in the tray, without a window\n  nexus-desktop-rs --fix-layout    correct the layout of the selected text\n  nexus-desktop-rs --fix-word      correct the last word before the cursor\n  nexus-desktop-rs --ocr           copy the text from an area of the screen\n  nexus-desktop-rs --color-picker  copy a colour from the screen\n  nexus-desktop-rs --clip-hud      show clipboard action\n  nexus-desktop-rs --version       show the version"
 
 msgid "Код получен"
 msgstr "Code received"
@@ -1956,3 +1956,22 @@ msgstr "No suitable text or tracking link"
 
 msgid "Буфер изменился. Повторите просмотр"
 msgstr "Clipboard changed. Preview again"
+
+msgid "Действие для буфера"
+msgstr "Clipboard action"
+
+msgid "NEXUS: действие для буфера"
+msgstr "NEXUS: clipboard action"
+
+msgid "Убрать метки из ссылки"
+msgstr "Remove tracking tags"
+
+msgid "Подсказка Wayland недоступна"
+msgstr "Wayland prompt unavailable"
+
+
+msgid "Вернуть исходный текст"
+msgstr "Restore original text"
+
+msgid "Нет доступного текста"
+msgstr "No available text"
