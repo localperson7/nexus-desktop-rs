@@ -1,0 +1,7 @@
+{
+  "name": "nexus-desktop-browser-tests",
+  "private": true,
+  "description": "Only for the tests. The extension itself has no dependencies.",
+  "scripts": { "test": "node --test tests/forms.cjs" },
+  "devDependencies": { "jsdom": "26.1.0" }
+}

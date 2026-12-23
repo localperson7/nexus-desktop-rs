@@ -8,6 +8,8 @@ mkdir "$HOME"
 tar xzf "$1" -C "$tmp"
 cd "$tmp"/NEXUS-CachyOS-*
 bash setup check
+grep -q ' Browser/extension/manifest.json$' SHA256SUMS
+test -f Browser/extension/_locales/en/messages.json
 test ! -e "$XDG_DATA_HOME"
 bash setup
 desktop-file-validate "$XDG_DATA_HOME"/applications/*.desktop
