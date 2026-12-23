@@ -1,50 +1,47 @@
 import { Theme } from "../theme.slint";
 import { FileRow, Live } from "../live.slint";
-import { LineIcon } from "line_icon.slint";
-import { Bar, Button, Card, Empty, IconButton, Label, Note } from "kit.slint";
+import { Bar, Empty, IconButton, Label, Note, Scroll, TextAction } from "kit.slint";
 
 // Progress of the single running job, shown on the page that started it.
 export component JobProgress inherits VerticalLayout {
     in property <string> name;
     spacing: Theme.u * 2;
+    vertical-stretch: 0;
     HorizontalLayout {
         spacing: Theme.gap;
         Label {
             horizontal-stretch: 1;
             min-width: 0px;
-            text: root.name + (Live.fraction > 0 ? " · " + round(Live.fraction * 100) + "%" : "…");
+            font-weight: 700;
+            text: root.name + (Live.fraction > 0 ? ", " + round(Live.fraction * 100) + "%" : "…");
         }
-        if Live.media-speed != "": Note { text: Live.media-speed + (Live.media-eta != "" ? " · осталось " + Live.media-eta : ""); wrap: no-wrap; }
-        Button { text: "Остановить"; icon: "stop"; compact: true; clicked => { Live.cancel-job(); } }
+        if Live.media-speed != "": Note { text: Live.media-speed + (Live.media-eta != "" ? ", осталось " + Live.media-eta : ""); wrap: no-wrap; }
+        TextAction { text: "Остановить"; icon: "stop"; clicked => { Live.cancel-job(); } }
     }
-    Bar { value: Live.fraction * 100; label: root.name; }
+    Bar { value: Live.fraction * 100; label: root.name; bold: true; }
 }
 
-export component FileList inherits Card {
+export component FileList inherits VerticalLayout {
+    in property <string> title;
     in property <[FileRow]> files;
-    in property <string> empty-title;
     in property <string> empty-note;
-    if root.files.length == 0: Empty {
-        vertical-stretch: 1;
-        icon: "file";
-        title: root.empty-title;
-        note: root.empty-note;
+    vertical-stretch: 1;
+    Label { text: root.title; font-weight: 700; height: Theme.u * 9; vertical-stretch: 0; }
+    Rectangle { height: 1px; background: Theme.line-strong; vertical-stretch: 0; }
+    if root.files.length == 0: Note {
+        text: root.empty-note;
+        height: Theme.u * 11;
     }
-    if root.files.length > 0: Flickable {
-        vertical-stretch: 1;
-        min-height: Theme.u * 30;
-        content-width: self.width;
-        content-height: rows.preferred-height;
-        rows := VerticalLayout {
-            width: 100%;
-            alignment: start;
-            for f in root.files: HorizontalLayout {
-                height: Theme.u * 13;
-                spacing: Theme.u * 2;
+    if root.files.length > 0: Scroll {
+        for f in root.files: Rectangle {
+            height: Theme.u * 13;
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                spacing: Theme.u * 3;
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
-                    Label { text: f.name; min-width: 0px; }
+                    Label { text: f.name; min-width: 0px; font-weight: 700; }
                     Note { text: f.size; }
                 }
                 VerticalLayout {

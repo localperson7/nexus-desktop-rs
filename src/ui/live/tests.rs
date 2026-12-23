@@ -1,6 +1,6 @@
 //! One window drives every scenario: the Slint test platform can be installed only once.
 use super::*;
-use crate::telemetry::plot::HistorySample;
+use crate::ui::demo::{fill, talk};
 use i_slint_backend_testing::{
     AccessibleRole, ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
 };
@@ -33,134 +33,6 @@ fn press(app: &AppWindow, label: &str) {
 
 fn settle() {
     mock_elapsed_time(Duration::from_millis(600));
-}
-
-fn fill(app: &AppWindow) {
-    let t = app.global::<Telemetry>();
-    t.set_ready(true);
-    t.set_cpu(24.0);
-    t.set_cpu_model("AMD Ryzen 7 9800X3D".into());
-    t.set_cpu_cores_text("8 ядер, 16 потоков".into());
-    t.set_cpu_temp("48 °C".into());
-    t.set_cpu_freq("5,2 ГГц".into());
-    t.set_cores(model((0..16).map(|i| Core {
-        label: i.to_string().into(),
-        usage: 6.0 + ((i * 23) % 62) as f32,
-    })));
-    t.set_has_gpu(true);
-    t.set_gpu(37.0);
-    t.set_gpu_name("GeForce RTX 5070 Ti".into());
-    t.set_gpu_temp("52 °C".into());
-    t.set_gpu_power("72 Вт".into());
-    t.set_vram(26.0);
-    t.set_vram_text("4,2 из 16,0 ГБ".into());
-    t.set_ram(58.0);
-    t.set_ram_text("18,1 из 31,2 ГБ".into());
-    t.set_swap_text("Подкачка 0,4 ГБ".into());
-    t.set_disk(45.0);
-    t.set_disk_text("450 из 931 ГБ".into());
-    t.set_disks(model([
-        Storage {
-            mount: "/".into(),
-            fs: "btrfs".into(),
-            usage: 45.0,
-            capacity: "450 из 931 ГБ".into(),
-        },
-        Storage {
-            mount: "/mnt/games".into(),
-            fs: "ext4".into(),
-            usage: 82.0,
-            capacity: "1,5 из 1,8 ТБ".into(),
-        },
-    ]));
-    t.set_processes(model(
-        [
-            ("firefox", "4,8%", "642 МБ"),
-            ("nexus-desktop-rs", "2,1%", "68,4 МБ"),
-            ("Hyprland", "1,4%", "88,1 МБ"),
-            ("telegram-desktop", "0,9%", "312 МБ"),
-            ("pipewire", "0,3%", "24,0 МБ"),
-        ]
-        .map(|(name, cpu, memory)| Process {
-            name: name.into(),
-            pid: "1420".into(),
-            cpu: cpu.into(),
-            memory: memory.into(),
-        }),
-    ));
-    t.set_os("CachyOS · Linux 7.3.9".into());
-    t.set_uptime("4 ч 12 мин".into());
-    t.set_clock("Вт, 22 декабря, 19:40".into());
-    t.set_self_memory("68 МБ".into());
-    t.set_span("1 мин".into());
-    let history = wire_plot(app);
-    for i in 0..60 {
-        let x = i as f32 / 9.0;
-        history.borrow_mut().push(HistorySample {
-            cpu: Some(24.0 + 14.0 * (x * 2.1).sin() + 7.0 * (x * 5.3).cos()),
-            gpu: Some(37.0 + 12.0 * (x * 0.8 + 1.2).sin()),
-            ram: Some(56.0 + 2.0 * (x * 0.5).sin()),
-        });
-    }
-    t.set_tick(1);
-
-    let l = app.global::<Live>();
-    l.set_user_name("Алекс".into());
-    l.set_version(env!("CARGO_PKG_VERSION").into());
-    l.set_config_path("~/.config/nexus-rs/settings.json".into());
-    l.set_output(channel(audio::Channel {
-        devices: vec![
-            (12, "Наушники USB".into()),
-            (13, "Динамики монитора".into()),
-        ],
-        selected: Some(0),
-        level: Some((64, false)),
-    }));
-    l.set_streams(model([
-        Stream {
-            id: 32,
-            name: "Плеер".into(),
-            volume: 45,
-            muted: false,
-        },
-        Stream {
-            id: 37,
-            name: "Браузер".into(),
-            volume: 75,
-            muted: true,
-        },
-    ]));
-    l.set_vu_active(true);
-    l.set_vu_left(0.72);
-    l.set_vu_right(0.66);
-    l.set_vu_db_left("−17".into());
-    l.set_vu_db_right("−20".into());
-    l.set_tools(model(
-        [
-            ("wl-clipboard", "буфер обмена и раскладка", true),
-            ("grim slurp", "снимки и текст с экрана", true),
-            ("tesseract", "распознавание текста", true),
-            ("tesseract-data-rus", "русский текст с экрана", false),
-            ("ffmpeg", "конвертер", true),
-            ("yt-dlp", "загрузка видео", true),
-        ]
-        .map(|(name, purpose, found)| Tool {
-            name: name.into(),
-            purpose: purpose.into(),
-            found,
-        }),
-    ));
-    l.set_has_ffmpeg(true);
-    l.set_has_ytdlp(true);
-    l.set_ollama(true);
-    l.set_ollama_text("Ollama 0.9.2 работает".into());
-    l.set_models(model(["qwen3:4b".into(), "gemma3:12b".into()]));
-    l.set_model_index(0);
-    l.set_has_qwen(true);
-    l.set_clean(true);
-    l.set_hotkey_layout(true);
-    l.set_hotkey_word(true);
-    l.set_rules("kitty=0,telegram=1".into());
 }
 
 /// Writes a frame as PPM when `NEXUS_SHOTS` names a directory.
@@ -219,13 +91,16 @@ fn profile_rules(app: &AppWindow, path: &Path) {
     assert_eq!(AppConfig::load_from(path).active_profile, "Игровой");
     assert_eq!(applied.borrow().last(), Some(&("Игровой".into(), 55)));
 
-    // Night borrows the neutral theme and gives the user's own one back.
-    let before = (theme.get_preset(), theme.get_tint());
+    // Night borrows the dark scene and gives the user's own one back.
+    theme.set_mode(1);
+    l.invoke_save();
     press(app, "Ночной");
-    assert_eq!((theme.get_preset(), theme.get_tint()), (3, 5));
+    assert_eq!(theme.get_mode(), 0);
     l.invoke_save();
     press(app, "Рабочий");
-    assert_eq!((theme.get_preset(), theme.get_tint()), before);
+    assert_eq!(theme.get_mode(), 1);
+    theme.set_mode(0);
+    l.invoke_save();
 
     l.invoke_create(Preset {
         name: "Тест".into(),
@@ -248,10 +123,9 @@ fn settings_survive_restart(app: &AppWindow, path: &Path, controls: &TelemetryCo
     let theme = app.global::<Theme>();
     app.set_active_page(7);
     settle();
-    press(app, "Фиолетовая");
-    press(app, "Зелёный");
-    theme.set_glow(15.0);
-    theme.set_radius(4.0);
+    press(app, "Светлая");
+    press(app, "Экономия");
+    element(app, "Сила материи").invoke_accessible_decrement_action();
     l.set_user_name("Алекс".into());
     l.set_startup(2);
     l.invoke_save();
@@ -260,25 +134,26 @@ fn settings_survive_restart(app: &AppWindow, path: &Path, controls: &TelemetryCo
     let saved = AppConfig::load_from(path);
     let o = &saved.options;
     assert_eq!(
-        (o.theme, o.accent, o.glow, o.radius, o.start),
-        (1, 4, 15, 4, 2)
+        (o.mode, o.quality, o.matter, o.start),
+        (1, 2, 75, 2)
     );
+    // Choices made in the interface of 0.2 stay in the file for it.
+    assert_eq!((o.theme, o.accent, o.glow, o.radius), (2, 0, 40, 12));
     assert_eq!(o.user_name, "Алекс");
     assert_eq!(saved.refresh_interval_ms, 2000);
     assert_eq!(controls.interval_ms.load(Ordering::Relaxed), 2000);
     assert!(saved.reduced_motion && theme.get_reduced_motion());
 
     // What a restart does: everything comes back from the file.
-    theme.set_preset(0);
-    theme.set_glow(99.0);
+    theme.set_mode(0);
+    theme.set_matter(99.0);
     preferences::apply(app, &saved);
-    assert_eq!((theme.get_preset(), theme.get_glow()), (1, 15.0));
+    assert_eq!((theme.get_mode(), theme.get_matter()), (1, 75.0));
 
     l.invoke_set_reduced_motion(false);
-    theme.set_preset(2);
-    theme.set_tint(0);
-    theme.set_glow(40.0);
-    theme.set_radius(12.0);
+    theme.set_mode(0);
+    theme.set_quality(1);
+    theme.set_matter(80.0);
     l.set_startup(0);
     l.invoke_save();
 
@@ -420,38 +295,19 @@ fn pages_render(app: &AppWindow) {
         }
     }
     app.window().set_size(slint::PhysicalSize::new(1200, 780));
-    for (preset, tint) in [(0, 1), (1, 2), (3, 5), (2, 4)] {
-        for mode in [0, 1] {
-            theme.set_preset(preset);
-            theme.set_tint(tint);
+    for page in 0..9 {
+        app.set_active_page(page);
+        let frames = [0, 1].map(|mode| {
             theme.set_mode(mode);
-            for page in [0, 1, 7] {
-                app.set_active_page(page);
-                settle();
-                shot(app, &format!("theme{preset}{mode}-{page}"));
-            }
-        }
+            settle();
+            shot(app, &format!("scene{mode}-{page}"))
+        });
+        assert!(frames[0] != frames[1], "сцены страницы {page} одинаковы");
     }
-    theme.set_preset(2);
-    theme.set_tint(0);
     theme.set_mode(0);
 
     // States that the resting pages do not show.
-    l.set_messages(model([
-        Entry {
-            user: true,
-            body: "Почему шумит вентилятор?".into(),
-        },
-        Entry {
-            user: false,
-            body: "Процессор загружен на 24% и нагрет до 48 °C, это обычные значения. Проверьте кривую вентилятора в BIOS. ".repeat(3).into(),
-        },
-        Entry {
-            user: true,
-            body: "Спасибо".into(),
-        },
-        Entry::default(),
-    ]));
+    talk(app);
     l.set_busy(true);
     l.set_cloud(true);
     l.set_attach(true);
@@ -484,6 +340,8 @@ fn pages_render(app: &AppWindow) {
     l.set_picked_hex("#00E5FF".into());
     l.set_picked_color(slint::Color::from_rgb_u8(0, 229, 255));
     app.set_active_page(4);
+    settle();
+    press(app, "Коды");
     settle();
     press(app, "Настроить");
     settle();

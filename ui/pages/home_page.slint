@@ -1,76 +1,157 @@
-import { Theme } from "../theme.slint";
+import { Ease, Stage, Theme } from "../theme.slint";
 import { Live, Telemetry } from "../live.slint";
 import { LineIcon } from "../components/line_icon.slint";
-import { Gauge, HistoryChart } from "../components/charts.slint";
-import { Button, Card, Divider, Label, Note, Page, Select, Spacer } from "../components/kit.slint";
+import { Arrive, Display, Fact, Foot, Label, Note, Page, Ruler, Stem, TextAction } from "../components/kit.slint";
 
-component Fact inherits HorizontalLayout {
+// One reading, tied by a thin line to the body that shows it.
+component Reading inherits Rectangle {
+    in property <bool> on;
+    in property <int> order;
     in property <string> name;
-    in property <string> value;
-    spacing: Theme.gap;
-    vertical-stretch: 0;
-    Note { text: root.name; wrap: no-wrap; horizontal-stretch: 0; }
-    Label { text: root.value; font-size: Theme.fs-s; horizontal-stretch: 1; horizontal-alignment: right; min-width: 0px; }
+    in property <string> note;
+    in property <float> value: -1;
+    // Point on the matter, in window coordinates.
+    in property <length> px;
+    in property <length> py;
+    in property <bool> leftward;
+    callback open();
+    property <float> shown: max(0, root.value);
+    animate shown { duration: Theme.travel; easing: Ease.settle; }
+    property <float> drawn: root.on ? 1 : 0;
+    animate drawn { duration: root.on ? Theme.travel * 1.4 : 0ms; delay: root.on && !Theme.reduced-motion ? 260ms + root.order * 70ms : 0ms; easing: Ease.out; }
+    width: Theme.u * 46;
+    height: Theme.u * 24;
+    accessible-role: button;
+    accessible-label: root.name + ", " + (root.value < 0 ? "нет данных" : round(root.value) + "%");
+    accessible-description: root.note;
+    accessible-action-default => { root.open(); }
+    // Leader: along the shelf over the text, then down to the matter.
+    property <length> knee: root.leftward ? root.width + Theme.u * 5 : -Theme.u * 5;
+    Rectangle {
+        x: root.leftward ? 0px : root.width - self.width;
+        y: 0;
+        width: (root.width + Theme.u * 5) * root.drawn;
+        height: 1px;
+        background: Theme.line-strong;
+    }
+    Path {
+        width: 100%; height: 100%;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        opacity: root.drawn;
+        visible: Stage.live;
+        stroke: Theme.line-strong;
+        stroke-width: 1px;
+        MoveTo { x: root.knee / 1px; y: 0.5; }
+        LineTo { x: (root.px - root.x) / 1px; y: (root.py - root.y) / 1px; }
+    }
+    Rectangle {
+        x: root.px - root.x - self.width / 2;
+        y: root.py - root.y - self.height / 2;
+        width: Theme.u * 1.75;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.text-1;
+        border-width: 1px;
+        border-color: Theme.on-solid;
+        opacity: root.drawn;
+        visible: Stage.live;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
+    VerticalLayout {
+        opacity: root.drawn;
+        padding-top: Theme.u * 2.5;
+        spacing: Theme.u * 1.5;
+        alignment: start;
+        HorizontalLayout {
+            spacing: Theme.u * 3;
+            Display {
+                size: Theme.u * 13;
+                width: Theme.u * 20;
+                text: root.value < 0 ? "—" : round(root.shown) + "%";
+                room: Theme.u * 20;
+            }
+            VerticalLayout {
+                alignment: end;
+                Label { text: root.name; font-weight: 700; height: Theme.fs-m; }
+            }
+        }
+        Ruler { value: root.value / 100; }
+        Note { text: root.note; wrap: no-wrap; overflow: elide; }
+    }
 }
 
 export component HomePage inherits Page {
     callback open(int);
-    HorizontalLayout {
-        spacing: Theme.gap;
-        vertical-stretch: 2;
-        min-height: Theme.u * 48;
-        Card {
-            horizontal-stretch: 1;
-            preferred-width: 0px;
-            HorizontalLayout {
-                spacing: Theme.gap;
-                Gauge { label: "Процессор"; value: Telemetry.cpu; ink: Theme.cpu; note: Telemetry.cpu-temp + " · " + Telemetry.cpu-freq; }
-                Gauge { label: "Видеокарта"; value: Telemetry.gpu; ink: Theme.gpu; note: Telemetry.has-gpu ? Telemetry.gpu-temp + " · " + Telemetry.gpu-power : "Нет датчика NVIDIA"; }
-                Gauge { label: "Память"; value: Telemetry.ram; ink: Theme.ram; note: Telemetry.ram-text; }
-                Gauge { label: "Диск"; value: Telemetry.disk; ink: Theme.disk; note: Telemetry.disk-text; }
-            }
-        }
-        Card {
-            title: "Компьютер";
-            width: Theme.u * 78;
-            VerticalLayout {
-                vertical-stretch: 1;
-                alignment: space-around;
-                Fact { name: "Процессор"; value: Telemetry.cpu-model; }
-                if Telemetry.has-gpu: Fact { name: "Видеокарта"; value: Telemetry.gpu-name; }
-                Fact { name: "Система"; value: Telemetry.os; }
-                Fact { name: "Включён"; value: Telemetry.uptime; }
-                Fact { name: "NEXUS занимает"; value: Telemetry.self-memory; }
-            }
+    property <length> right: root.width - root.m - Theme.u * 46;
+    scene: {
+        word: Telemetry.state,
+        x: root.m, y: root.top + root.body * 0.075,
+        size: root.body * 0.44, room: root.width * 0.66,
+        cx: root.width * 0.535, cy: root.top + root.body * 0.545, half: root.body * 0.435, floor: 1, form: 0,
+    };
+
+    // Processor, graphics card and disk on the right, memory on the left: next to their bodies.
+    Reading {
+        on: root.on; order: 0;
+        x: root.right; y: root.top + root.body * 0.10;
+        name: "Процессор"; value: Telemetry.cpu; note: Telemetry.cpu-temp + ", " + Telemetry.cpu-freq;
+        px: Stage.at-x(0.32); py: Stage.at-y(0.55);
+        open => { root.open(2); }
+    }
+    Reading {
+        on: root.on; order: 1;
+        x: root.right; y: root.top + root.body * 0.40;
+        name: "Видеокарта"; value: Telemetry.gpu; note: Telemetry.has-gpu ? Telemetry.gpu-temp + ", " + Telemetry.gpu-power : "Нет датчика NVIDIA";
+        px: Stage.at-x(0.90); py: Stage.at-y(-0.06);
+        open => { root.open(2); }
+    }
+    Reading {
+        on: root.on; order: 2;
+        x: root.right; y: root.top + root.body * 0.80;
+        name: "Диск"; value: Telemetry.disk; note: Telemetry.disk-text;
+        px: Stage.at-x(0.29); py: Stage.at-y(-0.66);
+        open => { root.open(2); }
+    }
+    Reading {
+        on: root.on; order: 3; leftward: true;
+        x: root.m; y: root.top + root.body * 0.435;
+        name: "Память"; value: Telemetry.ram; note: Telemetry.ram-text;
+        px: Stage.at-x(-0.78); py: Stage.at-y(-0.24);
+        open => { root.open(2); }
+    }
+
+    Arrive {
+        on: root.on; order: 5;
+        x: root.m;
+        y: root.bottom - self.height - Theme.u * 3;
+        width: Theme.u * 74;
+        height: facts.preferred-height;
+        facts := VerticalLayout {
+            Note { text: Telemetry.state-note; height: Theme.u * 9; wrap: no-wrap; }
+            Rectangle { height: 1px; background: Theme.line-strong; }
+            Fact { name: "Система"; value: Telemetry.os; }
+            Fact { name: "Работает"; value: Telemetry.uptime; }
+            if root.height > 700px: Fact { name: "NEXUS занимает"; value: Telemetry.self-memory; last: true; }
         }
     }
-    HorizontalLayout {
-        spacing: Theme.gap;
-        vertical-stretch: 3;
-        min-height: Theme.u * 56;
-        Card {
-            horizontal-stretch: 1;
-            preferred-width: 0px;
-            HistoryChart { }
+
+    Foot {
+        y: root.bottom;
+        on: root.on;
+        HorizontalLayout {
+            spacing: Theme.u * 8;
+            TextAction { text: "Снимок области"; icon: "crop"; enabled: !Live.action-busy; clicked => { Live.action(0); } }
+            TextAction { text: "Текст с экрана"; icon: "text"; clicked => { Live.run-ocr(); } }
+            TextAction { text: "Цвет с экрана"; icon: "drop"; clicked => { Live.run-color-picker(); } }
+            TextAction { text: "Заблокировать"; label: "Заблокировать экран"; icon: "lock"; enabled: !Live.action-busy; clicked => { Live.action(4); } }
+            if root.width > 1080px: TextAction { text: "Загрузки"; label: "Папка загрузок"; icon: "folder"; clicked => { Live.action(3); } }
         }
-        Card {
-            title: "Быстрые действия";
+        Rectangle { horizontal-stretch: 1; }
+        HorizontalLayout {
             spacing: Theme.u * 2;
-            width: Theme.u * 78;
-            Button { text: "Снимок области"; icon: "camera"; enabled: !Live.action-busy; clicked => { Live.action(0); } }
-            Button { text: "Текст с экрана"; icon: "text"; clicked => { Live.run-ocr(); } }
-            Button { text: "Цвет с экрана"; icon: "drop"; clicked => { Live.run-color-picker(); } }
-            Button { text: "Заблокировать экран"; icon: "lock"; enabled: !Live.action-busy; clicked => { Live.action(4); } }
-            Button { text: "Папка загрузок"; icon: "folder"; clicked => { Live.action(3); } }
-            Spacer { vertical-stretch: 1; }
-            Divider { }
-            HorizontalLayout {
-                vertical-stretch: 0;
-                spacing: Theme.gap;
-                Note { text: "Профиль"; horizontal-stretch: 0; }
-                Label { text: Live.active-profile; horizontal-stretch: 1; min-width: 0px; font-weight: 600; }
-                Button { text: "Сменить"; compact: true; clicked => { root.open(8); } }
-            }
+            Note { text: "Профиль"; wrap: no-wrap; }
+            TextAction { text: Live.active-profile; label: "Сменить профиль, сейчас " + Live.active-profile; clicked => { root.open(8); } }
         }
     }
 }

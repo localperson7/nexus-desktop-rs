@@ -319,6 +319,8 @@ mod tests {
 #[serde(default)]
 pub struct Options {
     pub automation: crate::automations::Rules,
+    // `theme`, `accent`, `glow`, `radius` and `opacity` belong to the interface of 0.2. They are
+    // kept as they were, so an older NEXUS still finds the choices of its user.
     pub theme: i32,
     pub accent: i32,
     pub start: i32,
@@ -344,6 +346,10 @@ pub struct Options {
     pub radius: i32,
     /// Percent.
     pub opacity: i32,
+    /// Strength of the liquid detail, percent.
+    pub matter: i32,
+    /// 0 maximum, 1 balanced, 2 economical.
+    pub quality: i32,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -367,6 +373,8 @@ impl Default for Options {
             glow: 40,
             radius: 12,
             opacity: 90,
+            matter: 80,
+            quality: 1,
         }
     }
 }
@@ -401,6 +409,8 @@ fn options_roundtrip() {
             glow: 0,
             radius: 6,
             opacity: 100,
+            matter: 35,
+            quality: 2,
         },
         refresh_interval_ms: 2000,
         ..Default::default()

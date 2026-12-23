@@ -4,6 +4,7 @@ use crate::telemetry::{
     self, Detail, TelemetryControls, TelemetrySnapshot, format_gib, format_opt_mib,
     format_opt_temp, format_opt_watts,
     plot::{HistoryRing, HistorySample},
+    state,
     spawn_telemetry_loop,
 };
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -17,10 +18,13 @@ use tokio::sync::{Notify, watch};
 
 slint::include_modules!();
 mod chat;
+#[cfg(any(test, feature = "demo"))]
+mod demo;
 mod live;
 mod preferences;
 mod tools;
 mod tray;
+mod venom;
 
 /// What the user is looking at. Background work stops when nobody can see its result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,6 +175,11 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     }
     t.set_uptime(telemetry::uptime_label().into());
     t.set_clock(telemetry::local_datetime_label().into());
+    let before = STATE.get();
+    let (now, note) = state::judge(before, &state::Readings::of(snap));
+    STATE.set(now);
+    t.set_state(now.word().into());
+    t.set_state_note(note.into());
     t.set_ready(true);
 }
 
@@ -190,7 +199,24 @@ fn wire_plot(app: &AppWindow) -> Rc<RefCell<HistoryRing>> {
         .on_plot(move |index, area, w, h, _tick| {
             source.borrow().path(series(index), area, w, h).into()
         });
+    app.global::<Stage>()
+        .on_ruler(|count, major, w, h| ruler(count, major, w, h).into());
     history
+}
+
+/// SVG path of `count` equal steps along `w`; every `major` mark is full height. The marks are
+/// filled shapes: a stroked path would be shrunk by the width of its stroke.
+fn ruler(count: i32, major: i32, w: f32, h: f32) -> String {
+    use std::fmt::Write;
+    let (count, major) = (count.clamp(1, 200), major.max(1));
+    let mut out = String::new();
+    for i in 0..=count {
+        // Marks stay on whole pixels: a ruler with uneven lines looks broken.
+        let x = ((w - 1.0).max(0.0) * i as f32 / count as f32).round();
+        let top = if i % major == 0 { 0.0 } else { h * 0.45 };
+        let _ = write!(out, "M{x} {top:.1} h1 V{h:.1} h-1 Z ");
+    }
+    out
 }
 
 fn span_label(interval_ms: u64) -> String {
@@ -279,9 +305,22 @@ pub fn run_app(
     let frames = Arc::new(AtomicU64::new(0));
     let watched = {
         let (frames, view, controls) = (frames.clone(), view.clone(), controls.clone());
+        let weak = app.as_weak();
+        let mut matter = None;
         app.window()
-            .set_rendering_notifier(move |state, _| {
-                if matches!(state, slint::RenderingState::AfterRendering) {
+            .set_rendering_notifier(move |state, api| match state {
+                slint::RenderingState::RenderingSetup => {
+                    matter = venom::Venom::new(api);
+                    if let Some(app) = weak.upgrade() {
+                        app.global::<Stage>().set_room(matter.is_some());
+                    }
+                }
+                slint::RenderingState::BeforeRendering => {
+                    if let (Some(matter), Some(app)) = (&mut matter, weak.upgrade()) {
+                        matter.before(&app);
+                    }
+                }
+                slint::RenderingState::AfterRendering => {
                     frames.fetch_add(1, Ordering::Relaxed);
                     if !view.borrow().visible {
                         view.send_modify(|v| v.visible = true);
@@ -289,6 +328,17 @@ pub fn run_app(
                         controls.force_refresh.notify_one();
                     }
                 }
+                slint::RenderingState::RenderingTeardown => {
+                    matter = None;
+                    if let Some(app) = weak.upgrade() {
+                        let stage = app.global::<Stage>();
+                        // The textures die with the context; the interface must not keep them.
+                        stage.set_live(false);
+                        stage.set_room(false);
+                        stage.set_matter(slint::Image::default());
+                    }
+                }
+                _ => {}
             })
             .is_ok()
     };
@@ -312,7 +362,7 @@ pub fn run_app(
                     view.send_modify(|v| v.visible = false);
                     set_detail(controls, *view.borrow());
                 }
-                if app.global::<Live>().get_paused() {
+                if app.global::<Live>().get_paused() || cfg!(feature = "demo") {
                     return;
                 }
                 *history.borrow_mut() = snap.history.clone();
@@ -323,6 +373,9 @@ pub fn run_app(
             });
         });
     }
+
+    #[cfg(feature = "demo")]
+    demo::listen(&app);
 
     if smoke.is_none() {
         let weak = app.as_weak();
@@ -429,6 +482,8 @@ type Shared = (
 thread_local! {
     /// UI-thread state for samples that arrive from the telemetry task.
     static UI: RefCell<Option<Rc<Shared>>> = const { RefCell::new(None) };
+    /// The word on screen: leaving a state takes more than entering it.
+    static STATE: std::cell::Cell<state::State> = const { std::cell::Cell::new(state::State::Unknown) };
 }
 
 fn set_detail(controls: &TelemetryControls, view: View) {

@@ -1,110 +1,127 @@
 import { Theme } from "../theme.slint";
 import { Live } from "../live.slint";
 import { FileList, JobProgress } from "../components/files.slint";
-import { Button, Card, Divider, Empty, Field, IconButton, Label, Note, Page, Segmented, Select } from "../components/kit.slint";
+import { Arrive, Button, Choice, Field, Foot, IconButton, Label, Note, Page, Select, Stem, TextAction } from "../components/kit.slint";
 
 export component MediaPage inherits Page {
     property <int> kind;
     property <int> quality;
-    VerticalLayout {
-        spacing: Theme.gap;
-        Card {
-            title: "Скачать по ссылке";
-            vertical-stretch: 0;
+    property <bool> mine: Live.working && Live.working-download;
+    property <length> left: max(root.width * 0.52, 500px);
+    property <length> right: root.width - root.left - root.m * 3;
+    scene: {
+        word: "ВИДЕО",
+        x: root.m, y: root.top + root.body * 0.075,
+        size: root.body * 0.42, room: root.width * 0.6,
+        cx: root.width * 0.74, cy: root.top + root.body * 0.35, half: root.body * 0.30, floor: 0, form: 6,
+        a: root.mine ? Live.fraction : 0.12, b: root.mine ? 1 : 0,
+    };
+
+    Arrive {
+        on: root.on; order: 1;
+        x: root.m; y: root.top + root.body * 0.40;
+        width: root.left; height: root.bottom - self.y - Theme.u * 3;
+        VerticalLayout {
+            alignment: start;
+            spacing: Theme.u * 2;
             HorizontalLayout {
-                vertical-stretch: 0;
-                spacing: Theme.u * 2;
+                spacing: Theme.u * 4;
                 url := Field {
                     label: "Ссылка на видео";
-                    placeholder: "https://…";
+                    placeholder: "Ссылка на видео";
+                    size: Theme.fs-xl;
                     accepted => { if (self.text != "") { Live.probe-media(self.text); } }
                     edited => { Live.media-preview-title = ""; Live.media-preview-meta = ""; }
                 }
-                Button {
-                    text: Live.media-probing ? "Проверка…" : "Проверить";
-                    enabled: url.text != "" && !Live.media-probing && Live.has-ytdlp;
-                    clicked => { Live.probe-media(url.text); }
-                }
-            }
-            if Live.media-preview-title != "": Rectangle {
-                vertical-stretch: 0;
-                background: Theme.accent-soft;
-                border-radius: Theme.r-s;
                 VerticalLayout {
-                    padding: Theme.u * 3;
-                    spacing: 2px;
-                    Label { text: Live.media-preview-title; font-weight: 600; wrap: word-wrap; }
-                    Note { text: Live.media-preview-meta; }
+                    alignment: end;
+                    TextAction {
+                        text: Live.media-probing ? "Проверка…" : "Проверить";
+                        label: "Проверить ссылку";
+                        icon: "";
+                        enabled: url.text != "" && !Live.media-probing && Live.has-ytdlp;
+                        clicked => { Live.probe-media(url.text); }
+                    }
                 }
             }
+            VerticalLayout {
+                height: Theme.u * 13;
+                alignment: center;
+                Label { text: Live.media-preview-title != "" ? Live.media-preview-title : "Сначала можно проверить, что по ссылке"; font-weight: Live.media-preview-title != "" ? 700 : 400; color: Live.media-preview-title != "" ? Theme.text-1 : Theme.text-2; min-width: 0px; }
+                if Live.media-preview-meta != "": Note { text: Live.media-preview-meta; wrap: no-wrap; overflow: elide; }
+            }
+            Choice { label: "Что сохранить"; model: ["Видео", "Звук", "Обложка"]; size: Theme.fs-l; index <=> root.kind; selected => { root.quality = 0; } }
             HorizontalLayout {
-                vertical-stretch: 0;
-                spacing: Theme.gap;
+                height: Theme.u * 12;
+                spacing: Theme.u * 5;
+                Label { text: root.kind == 2 ? "Формат" : "Качество"; font-weight: 700; horizontal-stretch: 0; width: Theme.u * 22; }
                 VerticalLayout {
-                    horizontal-stretch: 3;
-                    preferred-width: 0px;
-                    spacing: Theme.u;
-                    Note { text: "Что сохранить"; }
-                    Segmented { label: "Что сохранить"; model: ["Видео", "Звук", "Обложка"]; index <=> root.kind; selected => { root.quality = 0; } }
-                }
-                VerticalLayout {
-                    horizontal-stretch: 2;
-                    preferred-width: 0px;
-                    spacing: Theme.u;
-                    Note { text: root.kind == 2 ? "Формат" : "Качество"; }
+                    alignment: center;
+                    horizontal-stretch: 1;
                     Select {
                         label: "Качество";
+                        upwards: true;
                         model: root.kind == 0 ? ["Лучшее", "До 1080p", "До 720p", "До 480p"] : root.kind == 1 ? ["MP3, лучшее", "MP3, 320 кбит/с"] : ["JPG", "PNG"];
                         index <=> root.quality;
                     }
                 }
-                VerticalLayout {
-                    horizontal-stretch: 4;
-                    preferred-width: 0px;
-                    spacing: Theme.u;
-                    Note { text: "Папка"; }
-                    HorizontalLayout {
-                        spacing: Theme.u * 2;
-                        Field { label: "Папка для загрузок"; placeholder: "~/Downloads"; text <=> Live.media-dir; }
-                        Button { text: "Выбрать"; clicked => { Live.pick-media-dir(); } }
+            }
+            HorizontalLayout {
+                spacing: Theme.u * 5;
+                Label { text: "Папка"; font-weight: 700; horizontal-stretch: 0; width: Theme.u * 22; }
+                Field { label: "Папка для загрузок"; placeholder: "~/Downloads"; text <=> Live.media-dir; }
+                TextAction { text: "Выбрать"; label: "Выбрать папку"; icon: ""; clicked => { Live.pick-media-dir(); } }
+            }
+            Rectangle { height: Theme.u * 2; }
+            if root.mine: JobProgress { name: "Загрузка"; }
+            if !root.mine: HorizontalLayout {
+                spacing: Theme.u * 5;
+                alignment: start;
+                Button {
+                    text: "Скачать";
+                    icon: "download";
+                    primary: true;
+                    enabled: url.text != "" && !Live.working && Live.has-ytdlp;
+                    clicked => {
+                        Live.start(true, url.text, root.kind == 2 ? 2 + root.quality : root.kind,
+                            root.kind == 1 && root.quality == 1 ? 4 : root.kind == 0 ? root.quality : 0);
                     }
                 }
-            }
-            if Live.working && Live.working-download: JobProgress { name: "Загрузка"; vertical-stretch: 0; }
-            if !Live.working || !Live.working-download: Button {
-                text: "Скачать";
-                icon: "download";
-                primary: true;
-                enabled: url.text != "" && !Live.working && Live.has-ytdlp;
-                clicked => {
-                    Live.start(true, url.text, root.kind == 2 ? 2 + root.quality : root.kind,
-                        root.kind == 1 && root.quality == 1 ? 4 : root.kind == 0 ? root.quality : 0);
+                Note {
+                    text: !Live.has-ytdlp ? "Нужен yt-dlp: sudo pacman -S yt-dlp" : Live.working ? "Идёт преобразование файла, загрузка начнётся после него" : "";
                 }
             }
-            if Live.working && !Live.working-download: Note { text: "Идёт преобразование файла, загрузка станет доступна после него."; }
-            if !Live.has-ytdlp: Note { text: "Установите yt-dlp: sudo pacman -S yt-dlp"; color: Theme.warn; }
         }
+    }
+
+    Arrive {
+        on: root.on; order: 2;
+        x: root.width - root.m - root.right; y: root.top + root.body * 0.66;
+        width: root.right; height: root.bottom - self.y - Theme.u * 3;
         FileList {
             title: "Загрузки";
-            vertical-stretch: 1;
             files: Live.downloads;
-            empty-title: "Пока ничего нет";
-            empty-note: "Здесь появятся файлы, скачанные с момента запуска.";
+            empty-note: "Здесь появятся файлы, скачанные с момента запуска";
         }
-        Card {
-            vertical-stretch: 0;
-            HorizontalLayout {
-                vertical-stretch: 0;
-                spacing: Theme.u * 2;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    Label { text: Live.player == "" ? "Плеер не запущен" : Live.title != "" ? Live.title : Live.player; font-weight: 500; min-width: 0px; }
-                    Note { text: Live.player == "" ? (Live.media-state != "" ? Live.media-state : "Управление появится, когда заиграет музыка или видео") : (Live.artist != "" ? Live.artist + " · " : "") + Live.player; }
-                }
-                IconButton { icon: "prev"; label: "Предыдущий трек"; enabled: Live.player != ""; clicked => { Live.media(0); } }
-                IconButton { icon: Live.playback == "Playing" ? "pause" : "play"; label: Live.playback == "Playing" ? "Пауза" : "Воспроизвести"; enabled: Live.player != ""; clicked => { Live.media(1); } }
-                IconButton { icon: "next"; label: "Следующий трек"; enabled: Live.player != ""; clicked => { Live.media(2); } }
+    }
+
+    Foot {
+        y: root.bottom;
+        on: root.on;
+        HorizontalLayout {
+            spacing: Theme.u * 2;
+            horizontal-stretch: 1;
+            VerticalLayout { alignment: center; IconButton { icon: "prev"; label: "Предыдущий трек"; enabled: Live.player != ""; clicked => { Live.media(0); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Live.playback == "Playing" ? "pause" : "play"; label: Live.playback == "Playing" ? "Пауза" : "Воспроизвести"; active: true; enabled: Live.player != ""; clicked => { Live.media(1); } } }
+            VerticalLayout { alignment: center; IconButton { icon: "next"; label: "Следующий трек"; enabled: Live.player != ""; clicked => { Live.media(2); } } }
+            Rectangle { width: Theme.u * 2; }
+            if Live.player != "": Label { text: Live.title != "" ? Live.title : Live.player; font-weight: 700; horizontal-stretch: 0; }
+            Note {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                wrap: no-wrap;
+                overflow: elide;
+                text: Live.player == "" ? (Live.media-state != "" ? Live.media-state : "Здесь появится управление, когда заиграет музыка или видео") : (Live.artist != "" ? Live.artist + ", " : "") + Live.player;
             }
         }
     }

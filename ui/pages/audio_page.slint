@@ -1,170 +1,170 @@
 import { Theme } from "../theme.slint";
 import { Channel, Live } from "../live.slint";
-import { Button, Card, Empty, IconButton, Label, Note, Page, Segmented, Select, Slider, Spacer } from "../components/kit.slint";
+import { Arrive, Choice, Display, Foot, IconButton, Label, Note, Page, Select, Slider, TextAction } from "../components/kit.slint";
 
-// One channel of the level meter, 2 dB per segment from -60 to 0 dBFS.
-component Meter inherits VerticalLayout {
+// One channel of the level meter on a scale from -60 to 0 dBFS. Follows the sound at once.
+component Meter inherits HorizontalLayout {
     in property <float> level;
     in property <string> name;
     in property <string> db;
-    horizontal-stretch: 1;
-    spacing: Theme.u * 1.5;
+    spacing: Theme.u * 3;
+    height: Theme.u * 7;
     accessible-role: progress-indicator;
     accessible-label: "Уровень, " + root.name;
     accessible-value: root.db + " дБ";
+    Note { text: root.name; width: Theme.u * 15; wrap: no-wrap; }
     Rectangle {
-        vertical-stretch: 1;
-        property <length> cell: self.height / 30;
-        for i in 30: Rectangle {
-            y: (29 - i) * parent.cell;
-            height: max(1px, parent.cell - 2px);
-            border-radius: 1px;
-            background: root.level * 30 <= i ? Theme.track : i >= 28 ? Theme.danger : i >= 24 ? Theme.warn : Theme.accent;
-        }
+        horizontal-stretch: 1;
+        Rectangle { height: 1px; background: Theme.line-strong; }
+        Rectangle { x: 0; height: 4px; width: parent.width * clamp(root.level, 0, 1); background: Theme.text-1; }
+        // −12 dB: louder than this is loud.
+        Rectangle { x: parent.width * 0.8; width: 1px; height: Theme.u * 3; background: Theme.text-1; }
     }
-    Label { text: root.db; horizontal-alignment: center; font-weight: 600; vertical-stretch: 0; }
-    Note { text: root.name; horizontal-alignment: center; vertical-stretch: 0; }
+    Label { text: root.db; width: Theme.u * 11; horizontal-alignment: right; font-weight: 700; }
 }
 
 export component AudioPage inherits Page {
     property <Channel> channel: Live.mic-mode ? Live.input : Live.output;
     property <bool> ready: root.channel.volume >= 0;
-    HorizontalLayout {
-        spacing: Theme.gap;
+    property <length> left: root.width * 0.40;
+    // Voices of programs stand on the right, under the driver.
+    property <length> strips: root.width - root.m * 2 - root.left - Theme.u * 14;
+    scene: {
+        word: !root.ready ? "—" : root.channel.muted ? "ВЫКЛ" : round(volume.value) + "",
+        x: root.m, y: root.top + root.body * 0.20,
+        size: root.body * 0.50, room: root.width * 0.46,
+        cx: root.width * 0.715, cy: root.top + root.body * 0.31, half: min(root.body * 0.38, root.width * 0.22), floor: 0, form: 1,
+    };
+
+    Arrive {
+        on: root.on;
+        x: root.m; y: root.top + root.body * 0.045;
+        width: root.left; height: Theme.u * 11;
+        Choice {
+            label: "Канал";
+            size: Theme.fs-l;
+            model: ["Выход", "Микрофон"];
+            controlled: true;
+            index: Live.mic-mode ? 1 : 0;
+            selected(i) => { Live.set-mic-mode(i == 1); }
+        }
+    }
+    Arrive {
+        on: root.on; order: 2;
+        x: root.m; y: root.top + root.body * 0.60;
+        width: root.left; height: root.bottom - self.y - Theme.u * 3;
         VerticalLayout {
-            horizontal-stretch: 5;
-            preferred-width: 0px;
-            spacing: Theme.gap;
-            Card {
-                vertical-stretch: 0;
-                HorizontalLayout {
-                    spacing: Theme.gap;
-                    Segmented {
-                        width: Theme.u * 60;
-                        label: "Канал";
-                        model: ["Выход", "Микрофон"];
-                        controlled: true;
-                        index: Live.mic-mode ? 1 : 0;
-                        selected(i) => { Live.set-mic-mode(i == 1); }
-                    }
-                    Select {
-                        horizontal-stretch: 1;
-                        label: "Устройство по умолчанию";
-                        placeholder: "Устройств нет";
-                        enabled: root.channel.devices.length > 0;
-                        model: root.channel.devices;
-                        controlled: true;
-                        index: root.channel.index;
-                        selected(i) => { Live.audio(Live.mic-mode, 2, i); }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: Theme.gap;
+            alignment: start;
+            spacing: Theme.u * 2;
+            HorizontalLayout {
+                spacing: Theme.gap;
+                VerticalLayout {
                     IconButton {
+                        x: -Theme.u * 2;
                         icon: Live.mic-mode ? (root.channel.muted ? "mic-off" : "mic") : root.channel.muted ? "sound-off" : "sound";
                         label: root.channel.muted ? "Включить звук" : "Выключить звук";
-                        active: !root.channel.muted;
+                        size: Theme.icon * 1.3;
+                        active: true;
                         enabled: root.ready;
                         clicked => { Live.audio(Live.mic-mode, 1, 0); }
                     }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        volume := Slider {
-                            label: Live.mic-mode ? "Громкость микрофона" : "Громкость выхода";
-                            enabled: root.ready;
-                            muted: root.channel.muted;
-                            released(v) => { Live.audio(Live.mic-mode, 0, v); }
-                            property <int> actual: root.channel.volume;
-                            changed actual => { if (!self.dragging) { self.value = max(0, self.actual); } }
-                            init => { self.value = max(0, self.actual); }
-                        }
-                    }
-                    Text {
-                        width: Theme.u * 22;
-                        text: !root.ready ? "—" : root.channel.muted ? "Выкл." : round(volume.value) + "%";
-                        color: root.channel.muted ? Theme.text-2 : Theme.text-1;
-                        font-size: Theme.fs-xl;
-                        font-weight: 600;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
-                    }
                 }
-                if Live.audio-state != "": Note { text: Live.audio-state; color: Theme.warn; }
+                volume := Slider {
+                    label: Live.mic-mode ? "Громкость микрофона" : "Громкость выхода";
+                    scaled: true;
+                    cap: Theme.control;
+                    enabled: root.ready;
+                    muted: root.channel.muted;
+                    released(v) => { Live.audio(Live.mic-mode, 0, v); }
+                    property <int> actual: root.channel.volume;
+                    changed actual => { if (!self.dragging) { self.value = max(0, self.actual); } }
+                    init => { self.value = max(0, self.actual); }
+                }
             }
-            Card {
-                title: "Громкость приложений";
-                vertical-stretch: 1;
-                if Live.streams.length == 0: Empty {
-                    vertical-stretch: 1;
-                    icon: "waves";
-                    title: Live.mixer != "" ? Live.mixer : "Ничего не играет";
-                    note: "Программа появится здесь, как только начнёт воспроизводить звук.";
-                }
-                if Live.streams.length > 0: Flickable {
-                    vertical-stretch: 1;
-                    min-height: Theme.u * 30;
-                    content-width: self.width;
-                    content-height: apps.preferred-height;
-                    apps := VerticalLayout {
-                        width: 100%;
-                        alignment: start;
-                        for s in Live.streams: HorizontalLayout {
-                            height: Theme.u * 12;
-                            spacing: Theme.gap;
-                            VerticalLayout {
-                                alignment: center;
-                                IconButton {
-                                    icon: s.muted ? "sound-off" : "sound";
-                                    label: (s.muted ? "Включить: " : "Выключить: ") + s.name;
-                                    active: !s.muted;
-                                    clicked => { Live.mix(s.id, s.name, -1); }
-                                }
+            Select {
+                label: "Устройство по умолчанию";
+                placeholder: "Устройств нет";
+                strong: true;
+                upwards: true;
+                enabled: root.channel.devices.length > 0;
+                model: root.channel.devices;
+                controlled: true;
+                index: root.channel.index;
+                selected(i) => { Live.audio(Live.mic-mode, 2, i); }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            Meter { name: "Левый"; level: Live.vu-left; db: Live.vu-db-left; }
+            Meter { name: "Правый"; level: Live.vu-right; db: Live.vu-db-right; }
+        }
+    }
+
+    Arrive {
+        on: root.on; order: 3;
+        x: root.width - root.m - root.strips;
+        y: root.top + root.body * 0.69;
+        width: root.strips; height: root.bottom - self.y - Theme.u * 3;
+        if Live.streams.length == 0: VerticalLayout {
+            alignment: end;
+            padding-bottom: Theme.u * 3;
+            Label { text: Live.mixer != "" ? Live.mixer : "Программы молчат"; font-weight: 700; font-size: Theme.fs-l; }
+            Note { text: "Здесь появится регулятор каждой программы, которая заиграет."; font-size: Theme.fs-m; }
+        }
+        if Live.streams.length > 0: Flickable {
+            width: 100%;
+            height: 100%;
+            content-width: max(self.width, desk.preferred-width);
+            content-height: self.height;
+            desk := HorizontalLayout {
+                height: 100%;
+                alignment: start;
+                spacing: Theme.u * 7;
+                for s in Live.streams: VerticalLayout {
+                    width: Theme.u * 30;
+                    spacing: Theme.u;
+                    HorizontalLayout {
+                        vertical-stretch: 1;
+                        spacing: Theme.u * 2;
+                        app := Slider {
+                            label: "Громкость: " + s.name;
+                            upright: true;
+                            muted: s.muted;
+                            property <int> actual: s.volume;
+                            changed actual => { if (!self.dragging) { self.value = min(100, self.actual); } }
+                            init => { self.value = min(100, self.actual); }
+                            released(v) => { Live.mix(s.id, s.name, v); }
+                        }
+                        VerticalLayout {
+                            alignment: space-between;
+                            horizontal-stretch: 1;
+                            Display {
+                                size: Theme.u * 11;
+                                text: round(app.value) + "";
+                                ink: s.muted ? Theme.text-3 : Theme.text-1;
                             }
-                            Label { text: s.name; width: Theme.u * 36; }
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                alignment: center;
-                                app := Slider {
-                                    label: "Громкость: " + s.name;
-                                    muted: s.muted;
-                                    property <int> actual: s.volume;
-                                    changed actual => { if (!self.dragging) { self.value = min(100, self.actual); } }
-                                    init => { self.value = min(100, self.actual); }
-                                    released(v) => { Live.mix(s.id, s.name, v); }
-                                }
+                            IconButton {
+                                x: 0;
+                                icon: s.muted ? "sound-off" : "sound";
+                                label: (s.muted ? "Включить: " : "Выключить: ") + s.name;
+                                active: !s.muted;
+                                clicked => { Live.mix(s.id, s.name, -1); }
                             }
-                            Label { text: s.muted ? "Выкл." : round(app.value) + "%"; width: Theme.u * 12; horizontal-alignment: right; }
                         }
                     }
+                    Label { text: s.name; font-weight: 700; vertical-stretch: 0; height: Theme.u * 7; }
                 }
             }
         }
-        Card {
-            title: "Уровень сигнала";
-            width: Theme.u * 60;
-            HorizontalLayout {
-                vertical-stretch: 1;
-                spacing: Theme.gap;
-                min-height: Theme.u * 60;
-                VerticalLayout {
-                    padding-bottom: Theme.u * 12;
-                    width: Theme.u * 8;
-                    alignment: space-between;
-                    for mark in ["0", "−12", "−24", "−36", "−48", "−60"]: Text {
-                        text: mark;
-                        color: Theme.text-3;
-                        font-size: Theme.fs-s;
-                        horizontal-alignment: right;
-                    }
-                }
-                Meter { name: "Левый"; level: Live.vu-left; db: Live.vu-db-left; }
-                Meter { name: "Правый"; level: Live.vu-right; db: Live.vu-db-right; }
-            }
-            Note {
-                vertical-stretch: 0;
-                text: Live.vu-active ? "Средний уровень (RMS), дБ" : "Нет сигнала: проверьте, установлен ли parec (libpulse)";
-            }
+    }
+
+    Foot {
+        y: root.bottom;
+        on: root.on;
+        Note {
+            horizontal-stretch: 1;
+            wrap: no-wrap;
+            text: Live.audio-state != "" ? Live.audio-state
+                : Live.vu-active ? "Средний уровень (RMS) в дБ. Металл повторяет его слева и справа."
+                : "Нет сигнала. Если звук играет, проверьте, установлен ли parec из libpulse.";
         }
     }
 }

@@ -1,10 +1,20 @@
 import { Theme } from "../theme.slint";
-import { Live, Telemetry } from "../live.slint";
-import { LineIcon } from "../components/line_icon.slint";
-import { Bar, Button, Card, ConfirmButton, Divider, Empty, Field, Fold, IconButton, Label, Note, Page, Segmented, Select, SwitchRow } from "../components/kit.slint";
+import { Live } from "../live.slint";
+import { Arrive, Bar, Choice, ConfirmAction, Field, Foot, IconButton, Label, Note, Page, Scroll, ScrollMark, Select, SwitchRow, TextAction, Button } from "../components/kit.slint";
 
 export component IntelligencePage inherits Page {
     property <bool> can-send: !Live.busy && (prompt.text != "" || Live.attachment-name != "");
+    property <bool> talking: Live.messages.length > 0;
+    property <length> side: clamp(root.width * 0.29, 272px, 480px);
+    property <length> left: root.width - root.m * 3 - root.side;
+    scene: {
+        word: "ИНТЕЛЛЕКТ",
+        x: root.m, y: root.top + root.body * 0.075,
+        // Steps back once there is something to read.
+        size: root.talking ? root.body * 0.15 : root.body * 0.42, room: root.left + root.m,
+        cx: root.width - root.m - root.side * (root.talking ? 0.50 : 0.62), cy: root.top + root.body * (root.talking ? 0.235 : 0.265),
+        half: root.body * (root.talking ? 0.205 : 0.27), floor: 0, form: 3,
+    };
     function submit() {
         if (root.can-send) {
             Live.send(prompt.text);
@@ -12,93 +22,117 @@ export component IntelligencePage inherits Page {
             if (Live.busy) { prompt.text = ""; }
         }
     }
-    HorizontalLayout {
-        spacing: Theme.gap;
-        Card {
-            horizontal-stretch: 5;
-            preferred-width: 0px;
-            chat := Flickable {
-                vertical-stretch: 1;
-                min-height: Theme.u * 40;
-                min-width: 0px;
-                preferred-width: 0px;
-                max-width: 9999px;
-                content-width: self.width;
-                content-height: max(self.height, log.preferred-height);
-                // Follow the answer unless the reader scrolled up.
-                property <bool> follow: true;
-                property <length> tail: min(0px, self.height - self.content-height);
-                changed tail => { if (self.follow) { self.content-y = self.tail; } }
-                flicked => { self.follow = self.content-y <= self.tail + 24px; }
-                log := VerticalLayout {
-                    x: 0;
-                    width: 100%;
-                    spacing: Theme.gap;
-                    alignment: Live.messages.length == 0 ? center : start;
-                    if Live.messages.length == 0: VerticalLayout {
-                        spacing: Theme.gap;
-                        Empty {
-                            icon: "chat";
-                            title: "Спросите о системе или прикрепите журнал";
-                            note: Live.cloud ? "Ответит " + (Live.remote-model != "" ? Live.remote-model : "облачная модель") + ". Вопрос уйдёт на " + Live.endpoint : "Отвечает модель на этом компьютере. Вопросы никуда не отправляются.";
-                        }
-                        HorizontalLayout {
-                            alignment: center;
-                            spacing: Theme.u * 2;
-                            Button { text: "Что нагружает ПК?"; clicked => { Live.diagnose(0); } }
-                            Button { text: "Температуры"; clicked => { Live.diagnose(1); } }
-                            Button { text: "Сводка"; clicked => { Live.diagnose(3); } }
-                        }
-                    }
-                    for m[i] in Live.messages: HorizontalLayout {
-                        alignment: m.user ? end : start;
-                        Rectangle {
-                            width: min(chat.width * 0.86, body.preferred-width + 2 * Theme.u * 3.5);
-                            background: m.user ? Theme.accent-soft : Theme.raised;
-                            border-radius: Theme.r;
-                            VerticalLayout {
-                                padding: Theme.u * 3;
-                                padding-left: Theme.u * 3.5;
-                                padding-right: Theme.u * 3.5;
-                                // Selectable, so commands can be copied.
-                                body := TextInput {
-                                    read-only: true;
-                                    single-line: false;
-                                    selection-background-color: Theme.accent;
-                                    selection-foreground-color: Theme.on-accent;
-                                    text: m.body != "" ? m.body : Live.busy && i == Live.messages.length - 1 ? "Думает…" : "Нет ответа";
-                                    color: m.body != "" ? Theme.text-1 : Theme.text-2;
-                                    font-size: Theme.fs-m;
-                                    wrap: word-wrap;
-                                }
-                            }
+
+    // Before the first question.
+    if !root.talking: Arrive {
+        on: root.on; order: 1;
+        x: root.m; y: root.top + root.body * 0.42;
+        width: root.left; height: starts.preferred-height;
+        starts := VerticalLayout {
+            spacing: Theme.u * 4;
+            Text {
+                text: "Спросите о компьютере или приложите журнал";
+                color: Theme.text-1;
+                font-size: Theme.fs-xl;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            Note {
+                font-size: Theme.fs-m;
+                text: Live.cloud ? "Ответит " + (Live.remote-model != "" ? Live.remote-model : "облачная модель") + ". Вопрос уйдёт на " + Live.endpoint : "Отвечает модель на этом компьютере. Вопросы никуда не отправляются.";
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Theme.u * 8;
+                TextAction { text: "Что нагружает компьютер"; clicked => { Live.diagnose(0); } }
+                TextAction { text: "Температуры"; clicked => { Live.diagnose(1); } }
+                TextAction { text: "Сводка"; clicked => { Live.diagnose(3); } }
+            }
+        }
+    }
+
+    // The conversation is set like an interview: who speaks on the left, words on the right.
+    if root.talking: Rectangle {
+        x: root.m; y: root.top + root.body * 0.215;
+        width: root.left; height: root.top + root.body - self.y - Theme.u * (Live.chat-state != "" || Live.attachment-name != "" ? 32 : 24);
+        chat := Flickable {
+            width: 100%;
+            height: 100%;
+            content-width: self.width;
+            content-height: max(self.height, log.preferred-height);
+            // Follow the answer unless the reader scrolled up.
+            property <bool> follow: true;
+            property <length> tail: min(0px, self.height - self.content-height);
+            changed tail => { if (self.follow) { self.content-y = self.tail; } }
+            flicked => { self.follow = self.content-y <= self.tail + 24px; }
+            log := VerticalLayout {
+                x: 0;
+                width: parent.width - Theme.u * 5;
+                alignment: start;
+                for m[i] in Live.messages: VerticalLayout {
+                    Rectangle { height: 1px; background: m.user ? Theme.line-strong : transparent; }
+                    HorizontalLayout {
+                        padding-top: Theme.u * (m.user ? 4 : 0);
+                        padding-bottom: Theme.u * 4;
+                        spacing: Theme.u * 4;
+                        Note { width: Theme.u * 22; text: m.user ? (Live.user-name != "" ? Live.user-name : "Вы") : "NEXUS"; wrap: no-wrap; overflow: elide; font-size: Theme.fs-m; vertical-alignment: top; }
+                        // Selectable, so commands can be copied.
+                        TextInput {
+                            horizontal-stretch: 1;
+                            read-only: true;
+                            single-line: false;
+                            selection-background-color: Theme.solid;
+                            selection-foreground-color: Theme.on-solid;
+                            text: m.body != "" ? m.body : Live.busy && i == Live.messages.length - 1 ? "Думает…" : "Нет ответа";
+                            color: m.body != "" ? Theme.text-1 : Theme.text-2;
+                            font-size: m.user ? Theme.fs-l : Theme.fs-m;
+                            font-weight: m.user ? 700 : 400;
+                            wrap: word-wrap;
                         }
                     }
                 }
             }
+        }
+        ScrollMark { x: parent.width - self.width; content: chat.content-height; offset: chat.content-y; view: chat.height; }
+    }
+
+    Arrive {
+        on: root.on; order: 2;
+        x: root.m; y: root.bottom - self.height - Theme.u * 4;
+        width: root.left; height: ask.preferred-height;
+        ask := VerticalLayout {
+            spacing: Theme.u;
             if Live.chat-state != "" || Live.attachment-name != "": HorizontalLayout {
-                vertical-stretch: 0;
+                height: Theme.u * 8;
                 spacing: Theme.u * 2;
-                if Live.attachment-name != "": Label { text: "Файл: " + Live.attachment-name; font-size: Theme.fs-s; }
-                if Live.attachment-name != "": IconButton { icon: "close"; label: "Убрать файл"; width: Theme.u * 6; height: self.width; clicked => { Live.clear-attachment(); } }
-                Note { text: Live.chat-state; horizontal-stretch: 1; color: Theme.warn; }
+                if Live.attachment-name != "": Label { text: "Файл: " + Live.attachment-name; font-weight: 700; }
+                if Live.attachment-name != "": IconButton { icon: "close"; label: "Убрать файл"; width: Theme.u * 8; height: self.width; clicked => { Live.clear-attachment(); } }
+                Label { text: Live.chat-state; horizontal-stretch: 1; min-width: 0px; }
             }
             HorizontalLayout {
-                vertical-stretch: 0;
                 spacing: Theme.u * 2;
-                IconButton { icon: "paperclip"; label: "Прикрепить текстовый файл"; active: Live.attachment-name != ""; clicked => { Live.attach-file(); } }
-                prompt := Field { label: "Вопрос"; placeholder: "Ваш вопрос"; accepted => { root.submit(); } }
-                if Live.busy && !Live.pulling: IconButton { icon: "stop"; label: "Остановить ответ"; primary: true; clicked => { Live.stop(); } }
-                if !Live.busy || Live.pulling: IconButton { icon: "send"; label: "Отправить"; primary: true; enabled: root.can-send; clicked => { root.submit(); } }
+                height: Theme.u * 14;
+                prompt := Field { label: "Вопрос"; placeholder: "Ваш вопрос"; size: Theme.fs-xl; accepted => { root.submit(); } }
+                VerticalLayout { alignment: center; IconButton { icon: "paperclip"; label: "Прикрепить текстовый файл"; active: Live.attachment-name != ""; clicked => { Live.attach-file(); } } }
+                VerticalLayout {
+                    alignment: center;
+                    if Live.busy && !Live.pulling: IconButton { icon: "stop"; label: "Остановить ответ"; primary: true; clicked => { Live.stop(); } }
+                    if !Live.busy || Live.pulling: IconButton { icon: "send"; label: "Отправить"; primary: true; enabled: root.can-send; clicked => { root.submit(); } }
+                }
             }
         }
-        VerticalLayout {
-            width: Theme.u * 84;
-            spacing: Theme.gap;
-            alignment: start;
-            Card {
-                title: "Кто отвечает";
-                Segmented {
+    }
+
+    Arrive {
+        on: root.on; order: 3;
+        x: root.width - root.m - root.side; y: root.top + root.body * (root.talking ? 0.47 : 0.55);
+        width: root.side; height: root.bottom - self.y - Theme.u * 3;
+        Scroll {
+            width: 100%;
+            height: 100%;
+            VerticalLayout {
+                spacing: Theme.u * 2;
+                Choice {
                     label: "Кто отвечает";
                     model: ["Этот компьютер", "Облако"];
                     controlled: true;
@@ -107,61 +141,71 @@ export component IntelligencePage inherits Page {
                     selected(i) => { Live.set-cloud(i == 1); }
                 }
                 if !Live.cloud: VerticalLayout {
-                    spacing: Theme.u * 2;
                     HorizontalLayout {
-                        Note { text: Live.ollama-text; horizontal-stretch: 1; color: Live.ollama ? Theme.ok : Theme.text-2; }
-                        Button { text: "Обновить"; compact: true; quiet: true; clicked => { Live.refresh-models(); } }
+                        Note { text: Live.ollama-text; horizontal-stretch: 1; }
+                        IconButton { icon: "refresh"; label: "Обновить список моделей"; clicked => { Live.refresh-models(); } }
                     }
                     if Live.models.length > 0: Select {
                         label: "Модель";
+                        strong: true;
                         model: Live.models;
                         controlled: true;
                         index: Live.model-index;
                         enabled: !Live.busy;
                         selected(i) => { Live.choose-model(i); }
                     }
-                    if Live.ollama && !Live.has-qwen && !Live.pulling: Button {
+                    if Live.ollama && !Live.has-qwen && !Live.pulling: TextAction {
                         text: "Скачать Qwen 3 (2,5 ГБ)";
                         icon: "download";
                         enabled: !Live.busy;
                         clicked => { Live.pull(); }
                     }
-                    if Live.pulling: Bar { label: "Загрузка модели"; value: Live.progress * 100; }
-                    if Live.pulling: Button { text: "Остановить загрузку"; compact: true; clicked => { Live.stop(); } }
+                    if Live.pulling: HorizontalLayout {
+                        spacing: Theme.gap;
+                        Bar { label: "Загрузка модели"; value: Live.progress * 100; bold: true; height: Theme.u * 9; horizontal-stretch: 1; }
+                        IconButton { icon: "stop"; label: "Остановить загрузку"; clicked => { Live.stop(); } }
+                    }
                     if !Live.ollama: Note { text: "Установите Ollama и запустите: systemctl start ollama"; }
                 }
                 if Live.cloud: VerticalLayout {
-                    spacing: Theme.u * 2;
+                    spacing: Theme.u;
                     Note { text: "Адрес сервера"; }
                     address := Field { label: "Адрес сервера"; placeholder: "https://api.openai.com/v1"; text: Live.endpoint; }
                     Note { text: "Модель"; }
                     remote := Field { label: "Модель"; placeholder: "Название модели"; text: Live.remote-model; }
                     Note { text: "Ключ API"; }
-                    key := Field { label: "Ключ API"; placeholder: Live.cloud-ready ? "Ключ сохранён, можно заменить" : "Ключ API"; masked: true; }
+                    key := Field { label: "Ключ API"; placeholder: Live.cloud-ready ? "Сохранён, можно заменить" : "Вставьте ключ"; masked: true; }
+                    Rectangle { height: Theme.u * 2; }
                     HorizontalLayout {
-                        spacing: Theme.u * 2;
+                        spacing: Theme.u * 5;
+                        alignment: start;
                         Button {
-                            horizontal-stretch: 1;
                             text: "Сохранить";
-                            primary: !Live.cloud-ready;
                             enabled: !Live.busy && remote.text != "" && (key.text != "" || Live.cloud-ready);
                             clicked => { Live.credentials(address.text, key.text, remote.text); key.text = ""; }
                         }
-                        if Live.cloud-ready: ConfirmButton { action: "Удалить ключ"; enabled: !Live.busy; confirmed => { Live.forget(); } }
+                        if Live.cloud-ready: ConfirmAction { action: "Удалить ключ"; enabled: !Live.busy; confirmed => { Live.forget(); } }
                     }
                 }
-            }
-            Card {
-                title: "Что видит помощник";
-                spacing: Theme.u;
-                SwitchRow { title: "Показания датчиков"; note: "Нагрузка, температура, память"; checked <=> Live.attach; toggled => { Live.save(); } }
-                SwitchRow { title: "Названия процессов"; note: "Пять самых активных программ"; enabled: Live.attach; checked <=> Live.include-processes; toggled => { Live.save(); } }
-                Note {
-                    text: !Live.attach ? "Сейчас помощник видит только ваши сообщения и файлы." : Live.cloud ? "Эти данные уходят в облако вместе с каждым вопросом." : "Данные не покидают компьютер.";
-                    color: Live.attach && Live.cloud ? Theme.warn : Theme.text-2;
+                Rectangle { height: Theme.u * 2; }
+                VerticalLayout {
+                    Label { text: "Что видит помощник"; font-weight: 700; height: Theme.u * 9; }
+                    Rectangle { height: 1px; background: Theme.line-strong; }
+                    SwitchRow { title: "Показания датчиков"; note: "Нагрузка, температура, память"; checked <=> Live.attach; toggled => { Live.save(); } }
+                    SwitchRow { title: "Названия процессов"; note: "Пять самых активных программ"; last: true; enabled: Live.attach; checked <=> Live.include-processes; toggled => { Live.save(); } }
                 }
             }
-            if Live.messages.length > 0: ConfirmButton { action: "Очистить беседу"; question: "Точно очистить"; danger: false; icon: "trash"; enabled: !Live.busy; confirmed => { Live.clear-chat(); } }
         }
+    }
+
+    Foot {
+        y: root.bottom;
+        on: root.on;
+        Note {
+            horizontal-stretch: 1;
+            wrap: no-wrap;
+            text: !Live.attach ? "Помощник видит только ваши сообщения и файлы" : Live.cloud ? "Показания датчиков уходят в облако вместе с каждым вопросом" : "Показания датчиков остаются на этом компьютере";
+        }
+        if root.talking: ConfirmAction { action: "Очистить беседу"; question: "Точно очистить"; enabled: !Live.busy; confirmed => { Live.clear-chat(); } }
     }
 }

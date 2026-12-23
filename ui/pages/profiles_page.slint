@@ -1,9 +1,8 @@
-import { Theme } from "../theme.slint";
+import { Ease, Theme } from "../theme.slint";
 import { Live, Preset } from "../live.slint";
-import { LineIcon } from "../components/line_icon.slint";
-import { Button, Card, ConfirmButton, Field, FocusRing, Fold, Label, Note, Page, Slider, Switch, SwitchRow } from "../components/kit.slint";
+import { Arrive, Button, ConfirmAction, Display, Field, FocusRing, Fold, Foot, Label, Note, Page, Press, Scroll, Slider, Switch, SwitchRow, TextAction } from "../components/kit.slint";
 
-component Tile inherits Rectangle {
+component Name inherits Press {
     in property <Preset> preset;
     in property <bool> active;
     accessible-role: radio-button;
@@ -11,120 +10,108 @@ component Tile inherits Rectangle {
     accessible-description: root.preset.description;
     accessible-checkable: true;
     accessible-checked: root.active;
-    accessible-action-default => { Live.select-profile(root.preset.name); }
-    background: root.active ? Theme.accent-soft : ta.has-hover ? Theme.hover : Theme.panel;
-    border-radius: Theme.r;
-    border-width: root.active ? 2px : 1px;
-    border-color: root.active ? Theme.accent : Theme.line;
-    animate background, border-color { duration: Theme.fast; }
-    fs := FocusScope {
-        focus-on-click: false;
-        key-pressed(e) => {
-            if (e.text == " " || e.text == Key.Return) { Live.select-profile(root.preset.name); return accept; }
-            return reject;
-        }
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { Live.select-profile(root.preset.name); }
-    }
-    FocusRing { shown: fs.has-focus; radius: Theme.r; }
-    VerticalLayout {
-        padding: Theme.pad;
-        spacing: Theme.u * 1.5;
-        HorizontalLayout {
-            spacing: Theme.u * 2;
-            vertical-stretch: 0;
-            height: Theme.u * 7;
-            VerticalLayout {
-                alignment: center;
-                LineIcon { symbol: root.preset.icon; ink: root.active ? Theme.accent : Theme.text-2; }
-            }
-            Label { text: root.preset.name; font-weight: 600; font-size: Theme.fs-l; horizontal-stretch: 1; min-width: 0px; }
-            if root.preset.custom: ConfirmButton { compact: true; action: "Удалить"; confirmed => { Live.remove(root.preset.name); } }
-        }
-        Note { text: root.preset.description; vertical-stretch: 1; vertical-alignment: top; }
-        Note {
-            vertical-stretch: 0;
-            color: Theme.text-1;
-            text: (root.preset.volume < 0 ? "Громкость не меняется" : "Громкость " + root.preset.volume + "%")
-                + (root.preset.quiet && root.preset.reduced ? ", без предупреждений и анимаций" : root.preset.quiet ? ", без предупреждений" : root.preset.reduced ? ", без анимаций" : "");
-        }
+    accessible-action-default => { root.clicked(); }
+    height: Theme.u * 13;
+    vertical-stretch: 0;
+    property <float> warm: root.active ? 1 : root.hovered ? 0.5 : 0;
+    animate warm { duration: Theme.normal; easing: Ease.out; }
+    FocusRing { shown: root.focused; }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    Rectangle { x: 0; y: parent.height - 3px; height: 3px; width: parent.width * (root.active ? root.warm : 0); background: Theme.text-1; }
+    HorizontalLayout {
+        spacing: Theme.u * 4;
+        padding-left: root.warm * Theme.u * 3;
+        Label { text: root.preset.name; font-size: Theme.fs-l; font-weight: 700; color: root.active || root.hovered ? Theme.text-1 : Theme.text-2; horizontal-stretch: 0; }
+        Note { text: root.preset.description; horizontal-stretch: 1; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
+        if root.preset.custom: VerticalLayout { alignment: center; ConfirmAction { action: "Удалить"; label: "Удалить профиль " + root.preset.name; confirmed => { Live.remove(root.preset.name); } } }
     }
 }
 
 export component ProfilesPage inherits Page {
-    VerticalLayout {
-        spacing: Theme.gap;
-        alignment: start;
-        HorizontalLayout {
-            spacing: Theme.gap;
-            Note { horizontal-stretch: 1; text: "Профиль сразу меняет громкость системы и поведение NEXUS. «Ночной» на время включает нейтральную тему."; }
-            VerticalLayout {
-                alignment: center;
-                Button {
-                    text: Live.editing ? "Отмена" : "Новый профиль";
-                    icon: Live.editing ? "close" : "plus";
-                    clicked => { Live.editing = !Live.editing; Live.profile-error = ""; }
-                }
-            }
-        }
-        Fold {
-            open: Live.editing;
-            Card {
-                title: "Новый профиль";
-                HorizontalLayout {
-                    spacing: Theme.gap;
-                    name := Field { placeholder: "Название"; }
-                    about := Field { placeholder: "Описание, если нужно"; horizontal-stretch: 2; }
-                }
-                HorizontalLayout {
-                    spacing: Theme.gap;
-                    VerticalLayout { alignment: center; sets-volume := Switch { label: "Менять громкость"; checked: true; } }
-                    Label { text: "Громкость"; }
-                    level := Slider { label: "Громкость профиля"; value: 40; enabled: sets-volume.checked; }
-                    Label { text: sets-volume.checked ? round(level.value) + "%" : "не менять"; width: Theme.u * 20; }
-                }
-                HorizontalLayout {
-                    spacing: Theme.gap;
-                    VerticalLayout { alignment: center; quiet := Switch { label: "Без предупреждений NEXUS"; } }
-                    Label { text: "Без предупреждений"; }
-                    VerticalLayout { alignment: center; still := Switch { label: "Без анимаций"; } }
-                    Label { text: "Без анимаций"; horizontal-stretch: 1; }
-                    Button {
-                        text: "Создать и включить";
-                        primary: true;
-                        enabled: name.text != "";
-                        clicked => {
-                            Live.create({ name: name.text, description: about.text, volume: sets-volume.checked ? round(level.value) : -1, quiet: quiet.checked, reduced: still.checked });
-                            if (Live.profile-error == "") { name.text = ""; about.text = ""; }
+    property <int> at: Live.active-index;
+    property <Preset> now: Live.profiles[max(0, root.at)];
+    property <length> left: max(root.width * 0.48, 470px);
+    scene: {
+        word: Live.active-profile.to-uppercase(),
+        x: root.m, y: root.top + root.body * 0.095,
+        size: root.body * 0.42, room: root.width - root.m * 2,
+        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.47, cy: root.top + root.body * 0.53,
+        half: min(root.body * 0.37, (root.width - root.left - root.m * 2) * 0.52), floor: 1,
+        form: root.at < 0 ? 13 : root.at < 5 ? 8 + root.at : 13,
+        a: root.at < 5 ? 0 : mod(root.at * 0.37, 1),
+    };
+
+    Arrive {
+        on: root.on; order: 1;
+        x: root.m; y: root.top + root.body * 0.40;
+        width: root.left; height: root.bottom - self.y - Theme.u * 2;
+        Scroll {
+            width: 100%;
+            height: 100%;
+            Fold {
+                open: Live.editing;
+                VerticalLayout {
+                    spacing: Theme.u * 3;
+                    padding-bottom: Theme.u * 6;
+                    name := Field { placeholder: "Название"; size: Theme.fs-xl; }
+                    about := Field { placeholder: "Описание, если нужно"; }
+                    HorizontalLayout {
+                        spacing: Theme.gap;
+                        VerticalLayout { alignment: center; sets-volume := Switch { label: "Менять громкость"; checked: true; } }
+                        Label { text: sets-volume.checked ? "Громкость " + round(level.value) + "%" : "Громкость не менять"; width: Theme.u * 46; }
+                        VerticalLayout { alignment: center; level := Slider { label: "Громкость профиля"; value: 40; enabled: sets-volume.checked; } }
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.gap;
+                        VerticalLayout { alignment: center; quiet := Switch { label: "Без предупреждений NEXUS"; } }
+                        Label { text: "Без предупреждений"; }
+                        VerticalLayout { alignment: center; still := Switch { label: "Без анимаций"; } }
+                        Label { text: "Без анимаций"; horizontal-stretch: 1; }
+                    }
+                    if Live.profile-error != "": Label { text: Live.profile-error; font-weight: 700; }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: "Создать и включить";
+                            primary: true;
+                            enabled: name.text != "";
+                            clicked => {
+                                Live.create({ name: name.text, description: about.text, volume: sets-volume.checked ? round(level.value) : -1, quiet: quiet.checked, reduced: still.checked });
+                                if (Live.profile-error == "") { name.text = ""; about.text = ""; }
+                            }
                         }
                     }
                 }
-                if Live.profile-error != "": Note { text: Live.profile-error; color: Theme.danger; }
             }
-        }
-        grid := Rectangle {
-            property <int> cols: self.width > Theme.u * 210 ? 3 : 2;
-            property <length> tile: Theme.u * 34;
-            vertical-stretch: 0;
-            height: ceil(Live.profiles.length / self.cols) * (self.tile + Theme.gap) - Theme.gap;
-            for p[i] in Live.profiles: Tile {
+            for p in Live.profiles: Name {
                 preset: p;
                 active: Live.active-profile == p.name;
-                width: (grid.width - (grid.cols - 1) * Theme.gap) / grid.cols;
-                height: grid.tile;
-                x: mod(i, grid.cols) * (self.width + Theme.gap);
-                y: floor(i / grid.cols) * (self.height + Theme.gap);
+                clicked => { Live.select-profile(p.name); }
             }
+            Rectangle { height: Theme.u * 8; }
+            Label { text: "Переключать без вас"; font-weight: 700; height: Theme.u * 9; }
+            Rectangle { height: 1px; background: Theme.line-strong; }
+            SwitchRow { title: "«Игровой», когда открыта игра из Steam"; note: "Прежний профиль после игры выберите сами"; checked <=> Live.game; toggled => { Live.automate(); } }
+            SwitchRow { title: "«Ночной» после 23:00"; note: "Утром прежний профиль выберите сами"; checked <=> Live.night; toggled => { Live.automate(); } }
+            SwitchRow { title: "В «Игровом» отключать размытие Hyprland"; note: "Вернётся при смене профиля или выходе из NEXUS"; checked <=> Live.performance; toggled => { Live.automate(); } }
+            SwitchRow { title: "В «Стрим / Медиа» включать микрофон"; last: true; checked <=> Live.stream-mic; toggled => { Live.automate(); } }
         }
-        Card {
-            title: "Переключать автоматически";
-            spacing: Theme.u;
-            SwitchRow { icon: "gamepad"; title: "«Игровой», когда открыта игра из Steam"; note: "Прежний профиль после игры выберите сами."; checked <=> Live.game; toggled => { Live.automate(); } }
-            SwitchRow { icon: "moon"; title: "«Ночной» после 23:00"; note: "Утром прежний профиль выберите сами."; checked <=> Live.night; toggled => { Live.automate(); } }
-            SwitchRow { icon: "bolt"; title: "В «Игровом» отключать размытие Hyprland"; note: "Вернётся при смене профиля или выходе из NEXUS."; checked <=> Live.performance; toggled => { Live.automate(); } }
-            SwitchRow { icon: "mic"; title: "В «Стрим / Медиа» включать микрофон"; checked <=> Live.stream-mic; toggled => { Live.automate(); } }
+    }
+
+    Foot {
+        y: root.bottom;
+        on: root.on;
+        TextAction {
+            text: Live.editing ? "Отмена" : "Новый профиль";
+            icon: Live.editing ? "close" : "plus";
+            clicked => { Live.editing = !Live.editing; Live.profile-error = ""; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Note {
+            wrap: no-wrap;
+            text: (root.now.volume < 0 ? "Громкость не меняется" : "Громкость " + root.now.volume + "%")
+                + (root.now.quiet ? ", без предупреждений" : "") + (root.now.reduced ? ", без анимаций" : "")
+                + (Live.active-profile == "Ночной" ? ", тёмная сцена" : "");
         }
     }
 }

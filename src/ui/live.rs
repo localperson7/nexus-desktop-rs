@@ -14,6 +14,11 @@ fn show_profiles(app: &AppWindow, cfg: &AppConfig) {
     let l = app.global::<Live>();
     l.set_quiet(cfg.active().is_some_and(|p| p.quiet));
     l.set_active_profile(cfg.active_profile.clone().into());
+    let place = cfg
+        .profiles()
+        .iter()
+        .position(|p| p.name == cfg.active_profile);
+    l.set_active_index(place.map_or(-1, |i| i as i32));
     l.set_profiles(model(cfg.profiles().into_iter().enumerate().map(
         |(i, p)| Preset {
             name: p.name.into(),
@@ -94,7 +99,7 @@ pub(super) fn profiles(
     });
 }
 
-fn channel(c: audio::Channel) -> Channel {
+pub(super) fn channel(c: audio::Channel) -> Channel {
     let (volume, muted) = c.level.unwrap_or((-1, false));
     let (ids, names): (Vec<i32>, Vec<slint::SharedString>) = c
         .devices
