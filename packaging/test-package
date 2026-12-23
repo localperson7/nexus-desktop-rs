@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export HOME="$tmp/Дом с пробелом" XDG_DATA_HOME="$tmp/Мои приложения" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_STATE_HOME="$tmp/state" XDG_RUNTIME_DIR="$tmp"
+unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS HYPRLAND_INSTANCE_SIGNATURE
+mkdir "$HOME"
+tar xzf "$1" -C "$tmp"
+cd "$tmp"/NEXUS-CachyOS-*
+bash setup check
+test ! -e "$XDG_DATA_HOME"
+bash setup
+desktop-file-validate "$XDG_DATA_HOME"/applications/*.desktop
+cmp Desktop/nexus-desktop-rs "$XDG_DATA_HOME/nexus-desktop-portable/nexus-desktop-rs"
+cmp Install/nexus-install "$XDG_DATA_HOME/nexus-install/manager/nexus-install"
+if bash setup; then exit 1; fi
+XDG_DATA_HOME="$tmp/a" bash setup desktop
+test ! -e "$tmp/a/nexus-install"
+XDG_DATA_HOME="$tmp/b" bash setup install
+test ! -e "$tmp/b/nexus-desktop-portable"
+echo 'corrupt' >> Desktop/nexus-desktop-rs
+if XDG_DATA_HOME="$tmp/c" bash setup; then exit 1; fi
+test ! -e "$tmp/c"
+echo PASS
