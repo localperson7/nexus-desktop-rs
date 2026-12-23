@@ -68,6 +68,11 @@ fn args(src: &str, dst: &str, f: usize, q: usize) -> Vec<String> {
     v.into_iter().map(String::from).collect()
 }
 async fn dialog(zenity: &[&str], kdialog: &[&str]) -> Result<Option<String>> {
+    // A second click must not open a second dialog.
+    static OPEN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let Ok(_open) = OPEN.try_lock() else {
+        return Ok(None);
+    };
     for (bin, args) in [("zenity", zenity), ("kdialog", kdialog)] {
         if let Ok(out) = Command::new(bin)
             .args(args)
@@ -77,10 +82,15 @@ async fn dialog(zenity: &[&str], kdialog: &[&str]) -> Result<Option<String>> {
             .await
         {
             let path = String::from_utf8_lossy(&out.stdout).trim_end().to_string();
-            return Ok((out.status.success() && !path.is_empty()).then_some(path));
+            match out.status.code() {
+                Some(0) => return Ok((!path.is_empty()).then_some(path)),
+                Some(1) => return Ok(None),
+                // It did not even open: try the next one.
+                _ => {}
+            }
         }
     }
-    Err("Установите zenity или kdialog, чтобы выбирать файлы".into())
+    Err("Не удалось открыть выбор файла: проверьте zenity или kdialog".into())
 }
 
 /// `Ok(None)` means the user closed the dialog.

@@ -61,8 +61,8 @@ impl Readings {
 
     fn busiest(&self) -> Option<(&'static str, f32)> {
         [
-            ("занят процессор", self.cpu),
-            ("занята видеокарта", self.gpu),
+            ("Процессор загружен", self.cpu),
+            ("Видеокарта загружена", self.gpu),
         ]
         .into_iter()
         .filter_map(|(name, v)| Some((name, v?)))
@@ -105,7 +105,7 @@ pub fn judge(before: State, now: &Readings) -> (State, String) {
     } else {
         State::Rest
     };
-    (state, format!("Больше всего {name}: {load:.0}%"))
+    (state, format!("{name} на {load:.0}%"))
 }
 
 #[cfg(test)]
@@ -126,7 +126,7 @@ mod tests {
         let (work, note) = judge(rest, &cpu(27.0));
         assert_eq!(
             (work, note.as_str()),
-            (State::Work, "Больше всего занят процессор: 27%")
+            (State::Work, "Процессор загружен на 27%")
         );
         assert_eq!(judge(work, &cpu(20.0)).0, State::Work, "держится у порога");
         assert_eq!(judge(work, &cpu(12.0)).0, State::Rest);

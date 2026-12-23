@@ -45,7 +45,12 @@ fn main() -> std::process::ExitCode {
     };
     match result {
         Ok(text) => {
-            println!("{text}");
+            // The corrected text may be a password and must not reach the system journal.
+            let shown = match text.split_once(": ") {
+                Some((word @ "Исправлено", _)) => word,
+                _ => &text,
+            };
+            println!("{shown}");
             ExitCode::SUCCESS
         }
         Err(text) => {
@@ -78,7 +83,11 @@ fn only_window() -> Result<Option<std::fs::File>, String> {
         Err(std::fs::TryLockError::WouldBlock) => {
             Err(std::fs::read_to_string(path).unwrap_or_default())
         }
-        _ => Ok(Some(file)),
+        _ => {
+            // Until the new number is written, nobody may signal the process that had the old one.
+            let _ = file.set_len(0);
+            Ok(Some(file))
+        }
     }
 }
 

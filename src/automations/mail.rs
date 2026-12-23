@@ -8,6 +8,8 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 
 const HOST: &str = "imap.gmail.com";
+/// The only failure that says nothing about the account.
+pub const OFFLINE: &str = "Нет соединения с Gmail";
 const MAX_BODY: usize = 24 * 1024;
 
 /// Messages read in one check, so a flood of mail cannot stall the watcher.
@@ -27,7 +29,7 @@ pub async fn unread_since(email: &str, password: &str, after: Option<u32>) -> Re
     let work = async {
         let tcp = tokio::net::TcpStream::connect((HOST, 993))
             .await
-            .map_err(|_| "Нет соединения с Gmail")?;
+            .map_err(|_| OFFLINE)?;
         let tls = native_tls::TlsConnector::new().map_err(|_| "Не удалось включить TLS")?;
         let stream = tokio_native_tls::TlsConnector::from(tls)
             .connect(HOST, tcp)

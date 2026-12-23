@@ -121,6 +121,8 @@ export global Live {
     in-out property <string> media-speed;
     in-out property <string> media-eta;
     in-out property <bool> media-probing;
+    // The link being checked; emptied when it is edited.
+    in-out property <string> media-probed;
     in-out property <[FileRow]> downloads;
     in-out property <[FileRow]> conversions;
     // Picture files can be looked at before and after.
@@ -212,6 +214,8 @@ export global Live {
     in-out property <string> config-path;
     in-out property <string> version;
     in-out property <[Tool]> tools;
+    // How many of them are not installed.
+    in-out property <int> tools-missing;
     in-out property <bool> paused;
     callback save();
     callback set-reduced-motion(bool);

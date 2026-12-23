@@ -276,8 +276,14 @@ pub fn run_app(
     let controls_for_tray = controls.clone();
     let smoke = std::env::var_os("NEXUS_SMOKE_EXIT_MS");
     let normal_run = smoke.is_none();
-    preferences::wire(&app, config.clone(), controls.clone(), AppConfig::save);
-    live::profiles(&app, config.clone(), AppConfig::save);
+    // The demo shows invented values and must never write them over the real ones.
+    let save: fn(&AppConfig) -> std::io::Result<()> = if cfg!(feature = "demo") {
+        |_| Ok(())
+    } else {
+        AppConfig::save
+    };
+    preferences::wire(&app, config.clone(), controls.clone(), save);
+    live::profiles(&app, config.clone(), save);
     let shutdown = Arc::new(Mutex::new(smoke.is_none().then(|| {
         live::connect(&app, &runtime, models.clone(), config.clone(), view_rx)
     })));

@@ -243,6 +243,8 @@ async fn meter(weak: slint::Weak<AppWindow>, mut view: watch::Receiver<View>) {
             loop {
                 tokio::select! {
                     _ = &mut run, if !ended => ended = true,
+                    // The sound server may have been restarted: try again.
+                    _ = tokio::time::sleep(Duration::from_secs(5)), if ended => break,
                     changed = view.changed() => {
                         if changed.is_err() || wanted(&view.borrow_and_update()) != current {
                             break;
@@ -381,7 +383,9 @@ pub(super) fn connect(
     let weak = app.as_weak();
     rt.spawn(async move {
         let found = find_tools().await;
+        let missing = found.iter().filter(|(_, _, found)| !found).count();
         let _ = weak.upgrade_in_event_loop(move |a| {
+            a.global::<Live>().set_tools_missing(missing as i32);
             a.global::<Live>()
                 .set_tools(model(found.into_iter().map(|(name, purpose, found)| {
                     Tool {

@@ -106,9 +106,16 @@ impl AppConfig {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        if let Ok(raw) = fs::read(path)
-            && serde_json::from_slice::<Self>(&raw).is_err()
-        {
+        // Settings kept elsewhere through a link stay there.
+        let real = fs::canonicalize(path);
+        let path = real.as_deref().unwrap_or(path);
+        let old = match fs::read(path) {
+            Ok(raw) => Some(raw),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            // Someone else's file: defaults must not replace what could not be read.
+            Err(e) => return Err(e),
+        };
+        if old.is_some_and(|raw| serde_json::from_slice::<Self>(&raw).is_err()) {
             // Keep the unreadable file: it may hold keys and rules worth recovering by hand.
             let backup = path.with_extension("broken.json");
             if backup.exists() {
@@ -145,7 +152,10 @@ impl AppConfig {
 
     /// The file exists but cannot be read, so defaults are in use.
     pub fn damaged(path: &Path) -> bool {
-        fs::read(path).is_ok_and(|raw| serde_json::from_slice::<Self>(&raw).is_err())
+        match fs::read(path) {
+            Ok(raw) => serde_json::from_slice::<Self>(&raw).is_err(),
+            Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+        }
     }
 
     /// The profile can only switch animations off; the user's own choice stays untouched.
@@ -278,6 +288,50 @@ mod tests {
         assert!(!AppConfig::damaged(&path));
         let backup = dir.path().join("settings.broken.json");
         assert_eq!(fs::read_to_string(backup).unwrap(), "{ invalid json");
+    }
+
+    #[test]
+    fn settings_of_0_2_keep_everything() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut before = AppConfig::default();
+        let o = &mut before.options;
+        (o.theme, o.accent, o.glow, o.radius, o.opacity, o.mode) = (1, 4, 15, 4, 70, 1);
+        o.automation.rules = "kitty=0".into();
+        let mut json = serde_json::to_value(&before).unwrap();
+        let options = json["options"].as_object_mut().unwrap();
+        assert!(options.remove("matter").is_some() && options.remove("quality").is_some());
+        fs::write(&path, json.to_string()).unwrap();
+        let loaded = AppConfig::load_from(&path);
+        assert_eq!(loaded, before);
+        loaded.save_to(&path).unwrap();
+        assert_eq!(AppConfig::load_from(&path), before);
+    }
+
+    #[test]
+    fn a_link_to_the_settings_survives_saving() {
+        let dir = tempdir().unwrap();
+        let (real, link) = (dir.path().join("real.json"), dir.path().join("link.json"));
+        AppConfig::default().save_to(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let changed = AppConfig {
+            refresh_interval_ms: 5000,
+            ..Default::default()
+        };
+        changed.save_to(&link).unwrap();
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(AppConfig::load_from(&real), changed);
+    }
+
+    #[test]
+    fn unreadable_settings_are_not_replaced() {
+        // A directory in place of the file fails to be read for everybody, even for root.
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::create_dir(&path).unwrap();
+        assert!(AppConfig::damaged(&path));
+        assert!(AppConfig::default().save_to(&path).is_err());
+        assert!(path.is_dir());
     }
 
     #[test]
