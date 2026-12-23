@@ -60,6 +60,8 @@ fn window_scenarios() {
     let mut old = AppConfig::default();
     // Choices made in the interface of 0.2; none of them is a default.
     let o = &mut old.options;
+    // This scenario starts with an existing Russian profile, regardless of host locale.
+    o.language = "ru".into();
     (o.theme, o.accent, o.glow, o.radius, o.opacity) = (1, 4, 15, 4, 70);
     let config = Arc::new(Mutex::new(old));
     let store = path.clone();
@@ -79,7 +81,11 @@ fn window_scenarios() {
     chat::tests::context_follows_the_switches(&app);
     assistant_is_honest(&app, &path);
     audio_controls_send_commands(&app);
+    // Capture fully visible settled pages; animation timing is covered separately.
+    app.global::<Theme>().set_reduced_motion(true);
     pages_render(&app);
+    living_matter_matrix(&app, &path);
+    crowded_audio(&app);
     app.hide().unwrap();
 }
 
@@ -441,8 +447,11 @@ fn pages_render(app: &AppWindow) {
     settle();
 
     let with_toast = shot(app, "state-toast");
-    mock_elapsed_time(Duration::from_secs(8));
+    assert!(l.get_toast_open());
+    // Errors remain readable for 12 seconds, unlike success notifications.
+    mock_elapsed_time(Duration::from_secs(13));
     settle();
+    assert!(!l.get_toast_open());
     assert!(
         with_toast != shot(app, "state-toast-gone"),
         "сообщение само исчезает"
@@ -459,4 +468,121 @@ fn pages_render(app: &AppWindow) {
     app.set_active_page(1);
     settle();
     shot(app, "state-silent");
+}
+
+/// Physical scale factors from the compositor, at a 960×640 logical window.
+/// The software testing backend verifies layout and controls, not the OpenGL matter.
+fn living_matter_matrix(app: &AppWindow, path: &Path) {
+    use slint::platform::WindowEvent;
+    let l = app.global::<Live>();
+    let theme = app.global::<Theme>();
+    let sections = [
+        "Пульт",
+        "Монитор",
+        "Звук",
+        "Интеллект",
+        "Автоматика",
+        "Профили",
+        "Конвертер",
+        "Видео",
+        "Настройки",
+    ];
+    let pages = [0, 2, 1, 3, 4, 8, 5, 6, 7];
+    l.set_editing(false);
+    l.set_working(false);
+    l.set_working_download(false);
+    l.set_paused(false);
+    l.set_alert(false);
+    for language in [0, 1] {
+        l.invoke_set_language(language);
+        assert_eq!(AppConfig::load_from(path).options.english(), language == 1);
+        // Refresh the test fixture just as the production language callback does.
+        show_profiles(app, &AppConfig::load_from(path));
+        fill(app);
+        theme.set_reduced_motion(true);
+        for mode in [0, 1] {
+            theme.set_mode(mode);
+            for scale in [1.5, 2.0] {
+                app.window()
+                    .dispatch_event(WindowEvent::ScaleFactorChanged {
+                        scale_factor: scale,
+                    });
+                let width = (960.0 * scale) as u32;
+                let height = (640.0 * scale) as u32;
+                app.window()
+                    .set_size(slint::PhysicalSize::new(width, height));
+                // The testing adapter's set_size treats physical pixels as logical.
+                // Deliver the logical resize the Wayland backend would send.
+                app.window().dispatch_event(WindowEvent::Resized {
+                    size: slint::LogicalSize::new(960.0, 640.0),
+                });
+                settle();
+                let mut last_right = 0.0;
+                for section in sections {
+                    let tab = element(app, crate::lang::t(section));
+                    let x = tab.absolute_position().x;
+                    let right = x + tab.size().width;
+                    assert!(
+                        x >= last_right - 1.0 && right <= 960.0,
+                        "tab {section}: {x}..{right}"
+                    );
+                    last_right = right;
+                }
+                for (section, page) in sections.into_iter().zip(pages) {
+                    press(app, crate::lang::t(section));
+                    settle();
+                    assert_eq!(app.get_active_page(), page);
+                    let frame = shot(app, &format!("matrix-{language}-{mode}-{scale}-{page}"));
+                    assert_eq!(frame.len(), (width * height * 4) as usize);
+                }
+            }
+        }
+    }
+    l.invoke_set_language(0);
+    theme.set_reduced_motion(false);
+    app.window()
+        .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
+}
+
+/// A long mixer must remain navigable without touching a live sound server.
+fn crowded_audio(app: &AppWindow) {
+    app.global::<Theme>().set_reduced_motion(true);
+    app.window().set_size(slint::PhysicalSize::new(960, 640));
+    app.set_active_page(1);
+    let sounds = (0..24)
+        .map(|id| crate::audio::Sound {
+            id: 100 + id,
+            program: if id < 4 {
+                "Browser".into()
+            } else {
+                format!("Player {id}")
+            },
+            title: if id < 4 {
+                format!("Tab {id}")
+            } else {
+                String::new()
+            },
+            volume: 42,
+            muted: false,
+        })
+        .collect();
+    desk::show(app, sounds);
+    desk::unfold(app, "Browser");
+    settle();
+    assert_eq!(app.global::<Live>().get_voices().row_count(), 25);
+    let first = element(app, "Громкость: Browser");
+    assert!(
+        ElementHandle::find_by_accessible_label(app, "Громкость: Player 23")
+            .next()
+            .is_none()
+    );
+    shot(app, "crowded-audio-start");
+    first.scroll(0.0, -10000.0);
+    settle();
+    let last = element(app, "Громкость: Player 23");
+    assert!(
+        last.absolute_position().x >= 0.0
+            && last.absolute_position().x + last.size().width <= 960.0
+    );
+    shot(app, "crowded-audio-end");
 }

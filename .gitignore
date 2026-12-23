@@ -8,3 +8,5 @@
 .DS_Store
 *.png
 !/docs/*.png
+
+!/docs/living-matter/*.png
