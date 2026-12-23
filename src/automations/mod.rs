@@ -415,6 +415,16 @@ async fn protected_clipboard() -> bool {
         })
 }
 
+/// Why there is no text to work with: a missing program is not the fault of the clipboard.
+async fn refusal(r: &impl Runner, reason: &str) -> String {
+    match r.run("wl-paste", &["--version"]).await {
+        Err(e) if e.starts_with(crate::lang::t("Не найден")) => {
+            crate::lang::t("Установите wl-clipboard").into()
+        }
+        _ => crate::lang::t(reason).into(),
+    }
+}
+
 fn suitable(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     !text.trim().is_empty()
@@ -448,7 +458,7 @@ pub(crate) async fn text_source() -> Result<String, String> {
     let blocked =
         || crate::lang::t("Нужен обычный текст до 2048 знаков без кодов и секретов").to_owned();
     if protected_clipboard().await {
-        return Err(blocked());
+        return Err(refusal(&Linux, &blocked()).await);
     }
     let text = read_clipboard().await?;
     if !suitable(&text) || protected_clipboard().await || read_clipboard().await? != text {
@@ -495,7 +505,7 @@ fn suggestion(text: &str) -> Option<(String, bool)> {
 pub async fn preview() -> Result<(String, String, bool), String> {
     let blocked = || crate::lang::t("Нет подходящего текста или ссылки с метками").to_owned();
     if protected_clipboard().await {
-        return Err(blocked());
+        return Err(refusal(&Linux, &blocked()).await);
     }
     let old = read_clipboard().await?;
     let (new, url) = suggestion(&old).ok_or_else(blocked)?;
@@ -544,6 +554,18 @@ mod tests {
         assert_eq!(change.original("привет", false), Some("ghbdtn"));
         assert_eq!(change.original("привет", true), None);
         assert_eq!(change.original("новый текст", false), None);
+    }
+
+    #[tokio::test]
+    async fn a_missing_program_is_named() {
+        use crate::actions::tests::Mock;
+        for (answer, said) in [
+            ("missing", "Установите wl-clipboard"),
+            ("2.2.1", "Нет текста"),
+        ] {
+            let r = Mock(std::sync::Mutex::new(vec![("wl-paste --version", answer)]));
+            assert_eq!(refusal(&r, "Нет текста").await, said);
+        }
     }
 
     #[test]

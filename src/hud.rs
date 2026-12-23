@@ -294,7 +294,15 @@ pub fn run(light: bool) -> std::result::Result<String, String> {
         Ok(change) => change,
         Err(e) => {
             // Do not put command output, secrets or the clipboard itself on the surface.
-            let _ = ask(t("Нет доступного текста"), light, 3);
+            let missing = e == t("Установите wl-clipboard");
+            let label = if missing {
+                &e
+            } else {
+                t("Нет доступного текста")
+            };
+            if ask(label, light, 3).is_err() {
+                rt.block_on(automations::notify(&e));
+            }
             return Err(e);
         }
     };
@@ -304,7 +312,12 @@ pub fn run(light: bool) -> std::result::Result<String, String> {
         t("Исправить раскладку")
     };
     let prompt = |label: &str, seconds| {
-        ask(label, light, seconds).map_err(|_| t("Подсказка Wayland недоступна").to_owned())
+        ask(label, light, seconds).map_err(|_| {
+            // A shortcut has no terminal: without a word it would look broken.
+            let text = t("Подсказка Wayland недоступна");
+            rt.block_on(automations::notify(text));
+            text.to_owned()
+        })
     };
     if !prompt(action, 10)? {
         return Ok(String::new());

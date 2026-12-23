@@ -2,7 +2,8 @@
 //! business; a minute at the limit is worth a quiet word.
 use std::time::{Duration, Instant};
 
-/// How long the load has to stay at its limit before anything is said.
+/// How long the average has to stay at the limit before anything is said. From rest it takes the
+/// average some twenty seconds more to get there.
 const HOLD: Duration = Duration::from_secs(60);
 /// Averaging time: a dip of a second does not start the minute anew, a lone peak does not count.
 const SMOOTH: f32 = 10.0;
@@ -144,6 +145,15 @@ mod tests {
         assert_eq!(changes.len(), 2, "{changes:?}");
         assert_eq!(changes[0], (60, Some(Part::Cpu)));
         assert!(changes[1].0 >= 120 && changes[1].0 < 125 && changes[1].1.is_none());
+    }
+
+    #[test]
+    fn from_rest_the_average_needs_its_time_too() {
+        let mut load = vec![[5.0, 5.0, 40.0]; 30];
+        load.extend(vec![[100.0, 5.0, 40.0]; 100]);
+        let changes = run(&mut Strain::default(), Instant::now(), &load);
+        let waited = changes[0].0 - 30;
+        assert!((75..90).contains(&waited), "{waited}");
     }
 
     #[test]
