@@ -33,8 +33,12 @@ float smin(float a, float b, float k) {
 }
 
 // Nearest point of a spherical Fibonacci lattice (Keinert et al. 2015): direction and index.
+// Like smoothstep, but also defined when the ramp goes down.
+float ramp(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
+vec2 ramp(vec2 a, vec2 b, vec2 x) { return vec2(ramp(a.x, b.x, x.x), ramp(a.y, b.y, x.y)); }
+
 vec4 lattice(vec3 p, float n) {
-  float phi = min(atan(p.y, p.x), PI), ct = p.z;
+  float phi = min(atan(p.y, p.x + 1e-6), PI), ct = p.z;
   float k = max(2., floor(log(n * PI * sqrt(5.) * max(1. - ct * ct, 1e-4)) / log(PHI * PHI)));
   float fk = pow(PHI, k) / sqrt(5.);
   vec2 F = vec2(round(fk), round(fk * PHI));
@@ -64,10 +68,10 @@ float urchin(vec3 p, float R, float H, float n, vec3 field) {
   if (H < .006) return d;
   if (d > H * 1.5 + .12) return d - H * 1.45;
   vec4 f = lattice(p / max(l, 1e-4), n);
-  float w = sqrt(4. * PI / n) * .56 * R * smoothstep(0., .10, H);
+  float w = sqrt(4. * PI / n) * .56 * R * ramp(0., .10, H);
   float along = dot(p, f.xyz);
   float side = length(p - f.xyz * along);
-  float h = H * (.62 + .30 * hash(f.w) + .08 * sin(uT * 1.6 + f.w * 1.7)) * (.55 + .90 * smoothstep(-.4, 1., dot(f.xyz, field)));
+  float h = H * (.62 + .30 * hash(f.w) + .08 * sin(uT * 1.6 + f.w * 1.7)) * (.55 + .90 * ramp(-.4, 1., dot(f.xyz, field)));
   along -= R * .985;
   float t = clamp(along / h, 0., 1.);
   float cone = along > h ? length(vec2(side, along - h)) : (side - w * pow(1. - t, 2.3) - .045 * w) * .62;
@@ -84,7 +88,7 @@ float splash(vec3 p, float R, float L, float n, float seed, float share, vec3 gu
   float id = f.w + seed * 17.;
   float far = max(.05, sqrt(4. * PI / n) * .34 * l);
   float lee = dot(f.xyz, gust);
-  if (hash(id) > share * smoothstep(-.35, .75, lee) * 1.5) return far;
+  if (hash(id) > share * ramp(-.35, .75, lee) * 1.5) return far;
   float reach = L * (.35 + 1.25 * pow(hash(id + 3.1), 1.6)) * (.6 + .5 * max(lee, 0.));
   float along = dot(p, f.xyz) - R;
   vec3 e = normalize(cross(f.xyz, vec3(.31, .87, .39))), g = cross(f.xyz, e);
@@ -92,7 +96,7 @@ float splash(vec3 p, float R, float L, float n, float seed, float share, vec3 gu
   float bend = (hash(id + 5.7) - .5) * .55 * reach;
   vec3 q = p - e * bend * s * s - g * bend * .7 * sin(s * 3.1);
   float side = length(q - f.xyz * dot(q, f.xyz));
-  float thread = side - .0055 - .085 * exp(-max(along, 0.) * 13.) - .010 * smoothstep(.55, 1., s);
+  float thread = side - .0055 - .064 * exp(-max(along, 0.) * 11.) - .010 * ramp(.55, 1., s);
   thread = max(thread, along - reach);
   float rb = .017 + .040 * hash(id + 9.3) * hash(id + 2.2);
   vec3 b = q - f.xyz * (R + reach);
@@ -153,10 +157,10 @@ float core(vec3 p, vec4 a) {
   float R0 = .40 + .012 * sin(uT * 1.1);
   vec3 c0 = p - vec3(.02, .26, 0.);
   c0.xz *= rot(uT * .05 + .4);
-  float d = urchin(c0, R0, .10 + .46 * v.x, 150., up);
+  float d = urchin(c0, R0, .06 + .50 * pow(v.x, 1.2), 150., up);
   vec3 c1 = p - vec3(.74, -.20, .08);
   float R1 = a.y < 0. ? .16 : .235;
-  d = smin(d, urchin(c1.zxy, R1, .05 + .30 * v.y, 90., up.zxy), .07);
+  d = smin(d, urchin(c1.zxy, R1, .04 + .32 * pow(v.y, 1.2), 90., up.zxy), .07);
   vec3 c2 = p - vec3(-.66, -.36, .10);
   float R2 = .17 + .15 * v.z;
   d = smin(d, length(c2 * vec3(1., 1.06, 1.)) - R2 - .008 * ripple(p * 2.), .10);
@@ -168,7 +172,7 @@ float core(vec3 p, vec4 a) {
   d = smin(d, strand(p, vec3(-.62, -.42, .10), vec3(.14, -.66, .16), .09, .012, .06), .09);
   d = smin(d, strand(p, vec3(.70, -.28, .08), vec3(.16, -.64, .16), .09, .010, .05), .09);
   d = smin(d, splash(p - vec3(-.66, -.36, .10), R2, .33, 30., 2., .5, vec3(-.86, .2, .46)), .04);
-  d = smin(d, splash(c1, R1, .37, 34., 5., .42, vec3(.80, .25, .54)), .03);
+  d = smin(d, splash(c1, R1, .27, 34., 5., .42, vec3(.80, .25, .54)), .03);
   return loose(d, mist(p - vec3(.05, -.1, 0.), .55, .75, 90., 1.));
 }
 
@@ -182,7 +186,8 @@ float comb(vec3 p, vec4 a) {
   float x = p.x / w + n * .5 - .5;
   float i0 = floor(x);
   for (int k = 0; k < 2; k++) {
-    float i = clamp(i0 + float(k), 0., n - 1.);
+    float i = i0 + float(k);
+    if (i < 0. || i > n - 1.) continue;
     float h = .035 + 1.12 * uBars[int(i)];
     vec3 q = p - vec3((i - n * .5 + .5) * w, 0., .02 * sin(i * 2.1));
     float t = clamp(q.y / h, 0., 1.);
@@ -207,7 +212,7 @@ float driver(vec3 p, vec4 a) {
   d = smin(d, ring, .03);
   // surround: two rolled edges
   d = smin(d, length(vec2(r - .755, p.z + .115)) - .050, .03);
-  float lvl = mix(a.x, a.y, smoothstep(-.35, .35, p.x));
+  float lvl = mix(a.x, a.y, ramp(-.35, .35, p.x));
   // pool with a hexagonal field of crests
   float pool = p.z + .125 - .10 * exp(-r * r * 5.) * (.5 + lvl);
   if (r < .78 && p.z < .95) {
@@ -216,8 +221,8 @@ float driver(vec3 p, vec4 a) {
     vec2 g = dot(g0, g0) < dot(g1, g1) ? g0 : g1;
     vec2 c = p.xy - g;
     float cr = length(c), id = c.x * 7.1 + c.y * 13.7;
-    float env = exp(-cr * cr * 5.2) * smoothstep(.70, .52, cr);
-    float e = mix(a.x, a.y, smoothstep(-.3, .3, c.x));
+    float env = exp(-cr * cr * 5.2) * ramp(.70, .52, cr);
+    float e = mix(a.x, a.y, ramp(-.3, .3, c.x));
     float h = (.06 + 1.25 * pow(e, 1.4) * (.35 + .65 * uLife)) * env * (.80 + .2 * hash(id) + .10 * sin(uT * 9. + id * 3.) * e) + .012 * uLife;
     float z0 = -.125 + .10 * exp(-cr * cr * 5.) * (.5 + e);
     float z = p.z - z0 + .02;
@@ -293,7 +298,7 @@ float link(vec3 p, vec4 a) {
   float A = mix(length(qa) - rA, slab(qa, vec3(rA * edge), .035), a.z);
   float B = length(qb) - rB;
   if (a.w > .5) {
-    float s = smoothstep(.35, 1., moved);
+    float s = ramp(.35, 1., moved);
     float shape = a.w < 1.5 ? slab(qb, vec3(rB * 1.12, rB * .74, rB * .30), .03)       // frame
       : a.w < 2.5 ? disc(qb, rB * 1.02, rB * .16, .03)                                  // record
       : slab(qb, vec3(rB * .92, rB * .92, rB * .10), .02);                              // print
@@ -310,8 +315,10 @@ float link(vec3 p, vec4 a) {
     d = smin(d, s, .13 * bridge + .01);
   } else {
     // a broken bridge: two threads that no longer meet
-    d = smin(d, strand(p, cA, cA + vec3(.46, -.10, 0.), .15, .012, .05), .08);
-    d = smin(d, strand(p, cB, cB + vec3(-.44, .08, 0.), .15, .010, .05), .08);
+    vec3 eA = cA + vec3(.58, -.10, 0.), eB = cB + vec3(-.46, .10, 0.);
+    d = smin(d, strand(p, cA, eA, .05, .012, .05), .10);
+    d = smin(d, strand(p, cB, eB, .05, .010, .05), .10);
+    d = smin(d, min(length(p - eA) - .038, length(p - eB) - .046), .05);
   }
   d = smin(d, splash(p - cA - vec3(-.62, .50, -.10) * rA, rA * .38, .32 + .08 * melt, 30., 4., .5 + .25 * melt, vec3(-.72, .66, .20)), .035);
   d = smin(d, splash(p - cB, rB, .48, 34., 9., .45, vec3(.86, -.25, .42)), .035);
@@ -344,7 +351,7 @@ float reel(vec3 p, vec4 a) {
   float y0 = -roll + .002 - .42 * pow(1. - u, 2.) + .10 * sin((1. - u) * 5.);
   vec2 strip = vec2(abs(q.z) - .15, abs(q.y - y0) * .74 - .009);
   float film = max(max(strip.x, strip.y), max(q.x, -q.x - 1.55));
-  float hole = max(abs(abs(q.z) - .118) - .014, abs(fract(q.x * 9. + a.y * 2.) - .5) / 9. - .022);
+  float hole = max(abs(abs(q.z) - .118) - .014, abs(fract(q.x * 9. + a.y * 1.9098593) - .5) / 9. - .022);
   film = max(film, -hole);
   d = min(d, film * .8);
   d = smin(d, splash(q - vec3(.42, .52, 0.), .22, .52, 30., 12., .6, vec3(.72, .66, .2)) , .05);
@@ -358,7 +365,7 @@ float knob(vec3 p, vec4 a) {
   p.xz *= rot(.46);
   p.yz *= rot(.62);
   float r = length(p.xy), an = atan(p.y, p.x) + a.x;
-  float teeth = .012 * smoothstep(.05, -.02, p.z - .06) * (abs(fract(an * 48. / (2. * PI)) - .5) * 4. - 1.);
+  float teeth = .012 * ramp(.05, -.02, p.z - .06) * (abs(fract(an * 48. / (2. * PI)) - .5) * 4. - 1.);
   float d = disc(p, .74 + teeth, .23, .035);
   float bezel = length(vec2(r - .705, p.z - .222)) - .028;
   d = smin(d, bezel, .012);
@@ -392,7 +399,7 @@ float slabs(vec3 p, vec4 a) { // Рабочий: three plates in order, joined b
     float f = float(i), y = .56 - .56 * f;
     vec3 q = p - vec3(0., y + .010 * sin(uT * .9 + f * 1.4), 0.);
     float b = .50 + .10 * f;
-    float wave = .030 * uLife * ripple(q * vec3(2.4, 1., 2.4) + f * 3.) * smoothstep(-.02, .06, q.y);
+    float wave = .030 * uLife * ripple(q * vec3(2.4, 1., 2.4) + f * 3.) * ramp(-.02, .06, q.y);
     d = min(d, slab(q, vec3(b, .062, b), .020) * .9 - wave);
   }
   vec2 g = p.xz, c = (floor(g / .20) + .5) * .20;
@@ -446,7 +453,7 @@ float wave(vec3 p, vec4 a) { // Стрим: a standing wave of bars turned into 
     q.y -= clamp(q.y, -e, e);
     d = smin(d, length(q * vec3(1., 1., .75)) - .054, .045);
   }
-  d = smin(d, length(p.yz) - .030 + .02 * smoothstep(1.0, 1.25, abs(p.x)), .10);
+  d = smin(d, length(p.yz) - .030 + .02 * ramp(1.0, 1.25, abs(p.x)), .10);
   d = max(d, abs(p.x) - 1.32);
   return loose(d, mist(p, .9, .6, 90., 13.));
 }
@@ -485,7 +492,7 @@ float solid(vec3 p) {
     // The change sweeps through the body: every part passes through a shared drop on its way.
     float from = shape(int(uForm.x), p, uA[0], uB[0]);
     float lag = .16 * sin(p.x * 2.1 + p.y * 1.3) + .10 * sin(p.y * 4.3 - p.x * 1.9);
-    float t = smoothstep(0., 1., clamp(uForm.z * 1.5 - .25 + lag * uForm.w, 0., 1.));
+    float t = ramp(0., 1., clamp(uForm.z * 1.5 - .25 + lag * uForm.w, 0., 1.));
     float drop = length(p - vec3(0., .02, 0.)) - .50 - .07 * ripple(p * 2.2) * uForm.w;
     float heat = 4. * t * (1. - t);
     d = mix(mix(from, to, t), drop, .55 * heat) - .02 * heat;
@@ -527,19 +534,19 @@ vec3 normalAt(vec3 p, float e) {
 float box(vec3 r, vec3 c, vec3 u, vec3 v, vec2 h, float s) {
   float k = dot(r, c);
   vec2 q = abs(vec2(dot(r, u), dot(r, v)) / max(k, 1e-3));
-  vec2 e = smoothstep(h + s, h - s, q);
+  vec2 e = ramp(h + s, h - s, q);
   return e.x * e.y * step(0., k);
 }
 vec3 studio(vec3 r, float s) {
-  vec3 light = mix(vec3(.020, .028, .034), vec3(.604, .658, .694), pow(smoothstep(-.10, 1., r.y), 2.6));
-  light = mix(light, vec3(.36, .39, .42), .75 * smoothstep(-.25, -.95, r.y));
-  vec3 dark = mix(vec3(.0006, .0010, .0012), vec3(.0040, .0050, .0055), smoothstep(-.35, .9, r.y));
-  vec3 c = mix(light * .80, dark * 9., uDark);
+  vec3 light = mix(vec3(.020, .028, .034), vec3(.604, .658, .694), pow(ramp(-.10, 1., r.y), 2.6));
+  light = mix(light, vec3(.36, .39, .42), .75 * ramp(-.25, -.95, r.y));
+  vec3 dark = mix(vec3(.0006, .0010, .0012), vec3(.0040, .0050, .0055), ramp(-.35, .9, r.y));
+  vec3 c = mix(light * 1.0, dark * 9., uDark);
   // broad bounce from the walls: it is what draws the volume between the hard lights
   c += mix(vec3(.045), vec3(.115, .122, .134), uDark) * pow(max(dot(r, vec3(-.55, .38, .74)), 0.), 3.);
   c += mix(vec3(.035), vec3(.070, .078, .092), uDark) * pow(max(dot(r, vec3(.90, -.10, .42)), 0.), 4.);
   // a horizon keeps lower halves readable
-  c += mix(vec3(.05), vec3(.030, .032, .036), uDark) * exp(-pow((r.y + .06) * 7., 2.));
+  c += mix(vec3(.05), vec3(.030, .032, .036), uDark) * exp(-49. * (r.y + .06) * (r.y + .06));
   c += vec3(1.) * 3.1 * box(r, vec3(-.532, .726, .436), vec3(.633, 0., .774), vec3(.357, .674, -.647), vec2(.66, .20), .025 + s);
   c += vec3(.831, .930, 1.) * 2.0 * box(r, vec3(.951, .12, .3), vec3(-.301, 0., .954), vec3(0., 1., 0.), vec2(.10, 1.2), .02 + s);
   c += vec3(1., .930, .847) * 1.35 * box(r, vec3(-.993, -.052, -.104), vec3(-.104, 0., .994), vec3(0., 1., 0.), vec2(.20, .9), .05 + s);
@@ -551,8 +558,8 @@ vec3 studio(vec3 r, float s) {
 vec3 film(float x) {
   x = fract(x) * 5.;
   vec3 c[6] = vec3[6](vec3(.198, .147, .672), vec3(.078, .275, .694), vec3(.159, .546, .352), vec3(.745, .456, .107), vec3(.694, .159, .275), vec3(.198, .147, .672));
-  int i = int(x);
-  return mix(c[i], c[i + 1], smoothstep(0., 1., fract(x)));
+  int i = min(int(x), 4);
+  return mix(c[i], c[i + 1], ramp(0., 1., fract(x)));
 }
 
 struct Hit { float t; float near; };
@@ -582,7 +589,8 @@ void main() {
   float px = 1. / (half_ * zoom);
 
   // Everything lives inside this slab in front of the camera.
-  vec3 c = vec3(0.);
+  // Outside the body the colour of its edge, so averaged samples leave no dark rim.
+  vec3 c = mix(vec3(.10), vec3(.05), uDark);
   float alpha = 0.;
   float tFloor = rd.y < -1e-4 ? (FLOOR_Y - ro.y) / rd.y : 1e5;
   bool ground = uStage.w > .01;
@@ -612,36 +620,40 @@ void main() {
     vec3 r = reflect(rd, n);
     float F = mix(.24, .30, uDark) + .74 * pow(1. - nv, 4.2);
     // Interference shows where the skin is thin: grazing angles and tight curvature.
-    float thin = pow(1. - nv, 2.2);
-    vec3 tint = mix(vec3(1.), .55 + 1.35 * film(nv * 1.7 + p.y * .55 + p.x * .35 + .05 * uT), .55 * thin);
+    float thin = pow(1. - nv, 1.7);
+    vec3 skin = film(nv * 1.7 + p.y * .55 + p.x * .35 + .0499747 * uT);
+    vec3 tint = mix(vec3(1.), .30 + 2.1 * skin, .85 * thin);
     vec3 thr = F * tint * mix(.35, 1., ao);
     vec3 e = studio(r, .014 + .30 * bend);
     if (ground && r.y < 0.) { // the floor, seen in the body
       float tf = (FLOOR_Y - p.y) / r.y;
-      e = mix(e, mix(vec3(.42, .45, .48) * smoothstep(0., 1.2, tf), vec3(.012, .013, .015), uDark), exp(-tf * .55) * .7);
+      e = mix(e, mix(vec3(.42, .45, .48) * ramp(0., 1.2, tf), vec3(.012, .013, .015), uDark), exp(-tf * .55) * .7);
     }
     // Bodies see each other, but only where the skin is calm enough to hold a picture.
-    float calm = smoothstep(.16, .04, bend) * uCost.y;
+    float calm = ramp(.16, .04, bend) * uCost.y;
     if (calm > .02) {
       Hit g = march(p + n * .03, r, .02, 2.2, 30, .004);
       if (g.t > 0.) {
         vec3 q = p + n * .03 + r * g.t, m = normalAt(q, .006);
         float k = .26 + .74 * pow(1. - clamp(dot(m, -r), 0., 1.), 4.);
-        e = mix(e, k * studio(reflect(r, m), .09), calm * smoothstep(.02, .22, g.t));
+        e = mix(e, k * studio(reflect(r, m), .09), calm * ramp(.02, .22, g.t));
       }
     }
     c = thr * (vec3(.05) * ao * mix(.18, .10, uDark) + e);
+    c += skin * thin * .035 * ao;
+    // Against fog the body needs a lit edge, or black on black letters it has no volume.
+    c += vec3(.80, .88, .95) * (1. - uDark) * (.016 * ao + .17 * pow(1. - nv, 3.));
     c = pow(aces(c * .95), vec3(1. / 2.2));
   } else {
     // Edges: the closest pass of the ray decides how much of the pixel is covered.
     if (ground && tFloor < 60.) {
       vec3 p = ro + rd * tFloor;
       float r = length(p.xz * vec2(.62, 1.));
-      float fade = smoothstep(2.3, .2, r) * uStage.w;
+      float fade = ramp(2.3, .2, r) * uStage.w;
       if (fade > .004) {
         float occ = 0., w = .52;
         for (int i = 0; i < 5; i++) { float s = .05 + .17 * float(i); occ += w * clamp(1. - solid(p + vec3(0., s, 0.)) / (s * 1.15 + .03), 0., 1.); w *= .74; }
-        float shade = clamp(occ * .60, 0., .90) * fade * smoothstep(2.2, 1.2, r);
+        float shade = clamp(occ * .60, 0., .90) * fade * ramp(2.2, 1.2, r);
         vec3 r3 = reflect(rd, vec3(0., 1., 0.));
         Hit g = Hit(-1., 9.);
         if (uDark > .02 && uCost.y > .5) g = march(p, r3, .02, 2.8, 28, .006);
@@ -658,7 +670,7 @@ void main() {
         c = e * k / max(alpha, 1e-3);
       }
     }
-    float cover = smoothstep(1.15, .35, h.near);
+    float cover = ramp(1.15, .35, h.near);
     c = mix(c, mix(vec3(.10), vec3(.05), uDark), cover);
     alpha = mix(alpha, 1., cover);
   }

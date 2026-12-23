@@ -107,7 +107,8 @@ export global Stage {
     in-out property <float> pointer-y;
     in-out property <bool> pointer-in;
     in-out property <bool> pressed;
-    in-out property <bool> wake;
+    // Counts requests to give the focus back to the window, so its shortcuts keep working.
+    in-out property <int> unfocus;
 
     // Where a point of the form lands in the window.
     public pure function at-x(x: float) -> length { return (center-x + x * half) * 1px; }

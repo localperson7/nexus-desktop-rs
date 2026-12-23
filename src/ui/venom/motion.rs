@@ -29,7 +29,7 @@ impl Spring {
         let fade = (-rate * dt).exp();
         self.at = self.goal + (off + pull * dt) * fade;
         self.speed = (self.speed - rate * pull * dt) * fade;
-        if (self.at - self.goal).abs() < 1e-4 && self.speed.abs() < 1e-3 {
+        if (self.at - self.goal).abs() < 5e-4 && self.speed.abs() < 5e-3 {
             self.jump(self.goal);
         }
     }
@@ -46,6 +46,8 @@ pub struct Morph {
     pub to: i32,
     /// 0 is `from`, 1 is `to`.
     pub part: f32,
+    /// Another form is waiting.
+    hurry: bool,
 }
 
 impl Morph {
@@ -54,35 +56,35 @@ impl Morph {
             from: form,
             to: form,
             part: 1.0,
+            hurry: false,
         }
     }
 
-    /// Returns `true` when the live values of the two forms have changed places.
+    /// Returns `true` when the live values of the two forms have to change places. A third form
+    /// has to wait until the running passage has hurried to its end, or the shape would jump.
     pub fn go(&mut self, form: i32) -> bool {
+        self.hurry = false;
         if form == self.to {
             return false;
         }
-        if form == self.from && self.part < 1.0 {
-            // Turned back half-way: the same path in the other direction.
-            std::mem::swap(&mut self.from, &mut self.to);
-            self.part = 1.0 - self.part;
-            return true;
+        if self.moving() {
+            if form == self.from {
+                // Turned back half-way: the same path in the other direction.
+                std::mem::swap(&mut self.from, &mut self.to);
+                self.part = 1.0 - self.part;
+                return true;
+            }
+            self.hurry = true;
+            return false;
         }
-        if self.part >= 0.5 {
-            self.from = self.to;
-            self.to = form;
-            self.part = if self.part >= 1.0 {
-                0.0
-            } else {
-                1.0 - self.part
-            };
-            return true;
-        }
+        self.from = self.to;
         self.to = form;
-        false
+        self.part = 0.0;
+        true
     }
 
     pub fn step(&mut self, seconds: f32, dt: f32) {
+        let seconds = if self.hurry { 0.16 } else { seconds };
         self.part = (self.part + dt / seconds.max(1e-3)).min(1.0);
     }
 
@@ -121,13 +123,20 @@ mod tests {
         m.step(1.0, 0.5);
         assert!(!m.moving());
 
-        // Rushing through the sections ends in the last one, whatever was asked in between.
+        // Rushing through the sections: every frame asks for the latest one. The shape only ever
+        // changes at the end of a passage, and the last request wins.
         for form in [1, 2, 5, 7] {
-            m.go(form);
-            m.step(1.0, 0.1);
+            for _ in 0..3 {
+                let before = m;
+                m.go(form);
+                assert!(m.to == before.to || !before.moving() || m.to == before.from);
+                m.step(1.0, 0.016);
+            }
         }
-        assert_eq!(m.to, 7);
-        m.step(1.0, 1.0);
+        for _ in 0..90 {
+            m.go(7);
+            m.step(1.0, 0.016);
+        }
         assert_eq!((m.to, m.part), (7, 1.0));
     }
 }

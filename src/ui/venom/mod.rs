@@ -41,6 +41,8 @@ const JITTER: [(f32, f32); 8] = [
 struct Budget {
     /// Most pixels of one picture of moving matter; larger windows are drawn coarser.
     pixels: f32,
+    /// The same for one pass of the still picture.
+    rest: f32,
     steps: f32,
     bounces: f32,
     /// Shortest time between two pictures of moving matter.
@@ -49,6 +51,8 @@ struct Budget {
     idle: Option<Duration>,
     /// How long it breathes after the last event.
     awake: Duration,
+    /// How often resting matter may follow new measurements.
+    follow: Duration,
     refine: usize,
 }
 
@@ -56,29 +60,35 @@ fn budget(quality: i32) -> Budget {
     match quality {
         0 => Budget {
             pixels: 3.8e6,
+            rest: f32::INFINITY,
             steps: 130.0,
             bounces: 2.0,
             busy: Duration::from_micros(6_000),
             idle: Some(Duration::from_millis(16)),
             awake: Duration::from_secs(45),
+            follow: Duration::from_secs(1),
             refine: JITTER.len(),
         },
         1 => Budget {
             pixels: 1.5e6,
+            rest: 4.0e6,
             steps: 100.0,
             bounces: 1.0,
             busy: Duration::from_millis(15),
             idle: Some(Duration::from_millis(33)),
             awake: Duration::from_secs(8),
+            follow: Duration::from_secs(3),
             refine: 6,
         },
         _ => Budget {
             pixels: 0.4e6,
+            rest: 1.5e6,
             steps: 72.0,
             bounces: 0.0,
             busy: Duration::from_millis(30),
             idle: None,
             awake: Duration::ZERO,
+            follow: Duration::from_secs(10),
             refine: 4,
         },
     }
@@ -106,7 +116,7 @@ struct Picture {
 pub struct Venom {
     gl: glow::Context,
     room: glow::Program,
-    matter: Result<glow::Program, Pending>,
+    matter: Matter,
     corners: glow::VertexArray,
     target: glow::Framebuffer,
     /// Pictures of moving and of resting matter; they differ in resolution.
@@ -117,11 +127,22 @@ pub struct Venom {
     log: Option<Log>,
 }
 
+enum Matter {
+    Building(Pending),
+    Ready(glow::Program),
+    /// The driver refused the shader; everything else keeps working.
+    Failed,
+}
+
 /// A program the driver is still compiling on its own threads.
 struct Pending {
     program: glow::Program,
     parts: Vec<glow::Shader>,
 }
+
+/// All waves of the shader repeat after this time, so its clock can start over unseen and keep
+/// its precision for weeks.
+const CLOCK: f64 = 2000.0 * std::f64::consts::PI;
 
 struct Clock {
     last: Instant,
@@ -129,7 +150,7 @@ struct Clock {
     /// Last event worth waking up for.
     event: Instant,
     /// Seconds of the matter's own time.
-    time: f32,
+    time: f64,
     pace: Spring,
     morph: Morph,
     a: [[Spring; 4]; 2],
@@ -144,9 +165,13 @@ struct Clock {
     pulse: Option<([f32; 2], Instant)>,
     /// Turns made while something is being worked on.
     turn: f32,
+    /// How busy the task behind the form is, 0 to 1.
+    work: f32,
     wish: Option<Wish>,
     window: (u32, u32),
     refined: usize,
+    /// When new measurements were last taken over.
+    followed: Instant,
 }
 
 /// Frame times for performance checks, printed when `NEXUS_FRAME_LOG` is set.
@@ -278,6 +303,13 @@ impl Venom {
             return None;
         }
         let ready = compile(&gl, ROOM).and_then(|p| finish(&gl, &p));
+        if gl
+            .supported_extensions()
+            .contains("GL_KHR_parallel_shader_compile")
+        {
+            // SAFETY: the extension is there; asks the driver to compile on its own threads.
+            unsafe { gl.max_shader_compiler_threads(u32::MAX) };
+        }
         let started = compile(&gl, MATTER);
         let (room, pending) = match (ready, started) {
             (Ok(room), Ok(pending)) => (room, pending),
@@ -303,7 +335,7 @@ impl Venom {
             Some(Self {
                 gl,
                 room,
-                matter: Err(pending),
+                matter: Matter::Building(pending),
                 corners,
                 target,
                 pictures: [None, None],
@@ -326,9 +358,11 @@ impl Venom {
                     tilt: Default::default(),
                     pulse: None,
                     turn: 0.0,
+                    work: 0.0,
                     wish: None,
                     window: (0, 0),
                     refined: 0,
+                    followed: now,
                 },
                 timer: slint::Timer::default(),
                 log,
@@ -394,16 +428,22 @@ impl Venom {
 
         let first = c.wish.is_none();
         let resized = std::mem::replace(&mut c.window, window) != window;
-        let woken = stage.get_wake();
-        if woken {
-            stage.set_wake(false);
-        }
-        if first || resized || woken || c.wish.is_some_and(|w| worth_waking(&w, &wish)) {
+        if first || resized || c.wish.is_some_and(|w| worth_waking(&w, &wish)) {
             c.event = now;
             // Without motion nothing ever "moves", so the still picture has to be asked for here.
             c.refined = 0;
         }
-        c.aim(&wish, &stage, &app.global::<Telemetry>().get_cores(), now);
+        let settled = !c.moving() && c.pace.at == 0.0;
+        c.aim(
+            &wish,
+            &stage,
+            &app.global::<Telemetry>().get_cores(),
+            &budget,
+            now,
+        );
+        if settled && wish.still && c.moving() {
+            c.refined = 0;
+        }
         if first {
             c.arrive();
             // The matter condenses out of a plain drop when the window opens.
@@ -420,31 +460,43 @@ impl Venom {
         c.step(dt, now, &budget, wish.still);
         c.wish = Some(wish);
 
-        if let Err(pending) = &self.matter {
-            // SAFETY: asks about a program of the current context.
-            let ready = !self
-                .gl
-                .supported_extensions()
-                .contains("GL_KHR_parallel_shader_compile")
-                || unsafe { self.gl.get_program_completion_status(pending.program) };
-            if !ready {
-                return Some(Duration::from_millis(16));
-            }
-            match finish(&self.gl, pending) {
-                Ok(program) => {
-                    self.matter = Ok(program);
-                    stage.set_live(true);
-                    self.clock.life.jump(0.0);
-                    self.clock.life.goal = wish.life;
+        match &self.matter {
+            Matter::Ready(_) => {}
+            // Nothing to wait for: keep the room, the pages show their plain readings.
+            Matter::Failed => return None,
+            Matter::Building(pending) => {
+                // SAFETY: asks about a program of the current context.
+                let ready = !self
+                    .gl
+                    .supported_extensions()
+                    .contains("GL_KHR_parallel_shader_compile")
+                    || unsafe { self.gl.get_program_completion_status(pending.program) };
+                if !ready {
+                    return Some(Duration::from_millis(16));
                 }
-                Err(e) => {
-                    eprintln!("Живая материя отключена: {e}");
-                    // Nothing to wait for any more: keep the room, show the still pictures.
-                    self.matter = Err(Pending {
-                        parts: Vec::new(),
-                        ..*pending
-                    });
-                    return None;
+                match finish(&self.gl, pending) {
+                    Ok(program) => {
+                        self.matter = Matter::Ready(program);
+                        // The compiler of the driver leaves tens of megabytes behind it.
+                        std::thread::spawn(|| {
+                            std::thread::sleep(Duration::from_secs(2));
+                            #[cfg(target_env = "gnu")]
+                            // SAFETY: only returns free pages to the system; any thread may ask.
+                            unsafe {
+                                libc::malloc_trim(0);
+                            }
+                        });
+                        stage.set_live(true);
+                        if !wish.still {
+                            self.clock.life.jump(0.0);
+                            self.clock.life.goal = wish.life;
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("Живая материя отключена: {e}");
+                        self.matter = Matter::Failed;
+                        return None;
+                    }
                 }
             }
         }
@@ -452,9 +504,14 @@ impl Venom {
         let moving = c.moving();
         let breathing = c.pace.at > 0.0;
         let gap = if moving {
-            Some(budget.busy)
-        } else if breathing {
-            Some(budget.idle.unwrap_or(budget.busy))
+            // A spike that follows its sensor needs fewer pictures than a passage between pages.
+            Some(if c.travelling() {
+                budget.busy
+            } else {
+                budget.busy.max(Duration::from_millis(33))
+            })
+        } else if breathing || (c.work > 0.05 && !wish.still) {
+            Some(budget.idle.unwrap_or(Duration::from_millis(100)))
         } else {
             None
         };
@@ -462,7 +519,7 @@ impl Venom {
             Some(gap) => {
                 c.refined = 0;
                 let since = now - c.drawn;
-                if since + Duration::from_millis(2) < gap {
+                if !resized && since + Duration::from_millis(2) < gap {
                     return Some(gap - since);
                 }
                 c.drawn = now;
@@ -475,7 +532,8 @@ impl Venom {
             None if c.refined < budget.refine => {
                 let pass = c.refined;
                 c.refined += 1;
-                self.draw_matter(app, 1, 1.0, &budget, pass);
+                let scale = (budget.rest / (window.0 * window.1) as f32).sqrt().min(1.0);
+                self.draw_matter(app, 1, scale, &budget, pass);
                 Some(Duration::from_millis(12))
             }
             None => None,
@@ -527,10 +585,10 @@ impl Venom {
             ((h as f32 * scale) as i32).max(1),
         );
         let fresh = self.pictures[slot].as_ref().is_none_or(|p| p.size != size);
-        let (Ok(program), Some(texture)) = (
-            self.matter.as_ref().copied().map_err(|_| ()),
-            self.picture(slot, size),
-        ) else {
+        let Matter::Ready(program) = self.matter else {
+            return;
+        };
+        let Some(texture) = self.picture(slot, size) else {
             return;
         };
         let factor = app.window().scale_factor();
@@ -587,7 +645,7 @@ impl Venom {
             gl.uniform_4_f32_slice(at("uA").as_ref(), a.as_flattened());
             gl.uniform_4_f32_slice(at("uB").as_ref(), c.b.as_flattened());
             gl.uniform_1_f32_slice(at("uBars").as_ref(), &c.bars.map(|b| b.at));
-            gl.uniform_1_f32(at("uT").as_ref(), c.time);
+            gl.uniform_1_f32(at("uT").as_ref(), (c.time % CLOCK) as f32);
             gl.uniform_1_f32(at("uDark").as_ref(), c.dark.at);
             gl.uniform_1_f32(at("uLife").as_ref(), c.life.at);
             let [mx, my, pull] = c.mouse.map(|m| m.at);
@@ -614,7 +672,9 @@ impl Venom {
         }
 
         // A finer picture replaces the moving one only when it is complete enough to look better.
-        if (fresh || self.shown != Some(slot)) && (slot == 0 || pass >= 1 || self.shown.is_none()) {
+        // A recreated texture must reach the interface at once: the old one no longer exists.
+        let shown = self.shown == Some(slot);
+        if (fresh && shown) || (!shown && (slot == 0 || pass >= 1 || self.shown.is_none())) {
             self.shown = Some(slot);
             let id = NonZeroU32::from(texture.0);
             // SAFETY: the texture outlives its use: it is replaced here whenever it is recreated.
@@ -684,8 +744,14 @@ impl Drop for Venom {
             }
             gl.delete_program(self.room);
             match &self.matter {
-                Ok(program) => gl.delete_program(*program),
-                Err(pending) => gl.delete_program(pending.program),
+                Matter::Ready(program) => gl.delete_program(*program),
+                Matter::Building(pending) => {
+                    for part in &pending.parts {
+                        gl.delete_shader(*part);
+                    }
+                    gl.delete_program(pending.program);
+                }
+                Matter::Failed => {}
             }
             gl.delete_vertex_array(self.corners);
             gl.delete_framebuffer(self.target);
@@ -696,9 +762,8 @@ impl Drop for Venom {
     }
 }
 
-/// Small wobbles of the sensors do not wake resting matter; it catches up at the next event.
+/// Something was done, not only measured: the matter comes to life for a while.
 fn worth_waking(old: &Wish, new: &Wish) -> bool {
-    let quiet = |x: &[f32; 4], y: &[f32; 4]| x.iter().zip(y).all(|(a, b)| (a - b).abs() < 0.03);
     !(old.form == new.form
         && old.stage == new.stage
         && old.floor == new.floor
@@ -706,36 +771,60 @@ fn worth_waking(old: &Wish, new: &Wish) -> bool {
         && old.life == new.life
         && old.still == new.still
         && old.quality == new.quality
-        && old.b == new.b
-        && quiet(&old.a, &new.a))
+        && old.b == new.b)
 }
 
 impl Clock {
-    fn aim(&mut self, wish: &Wish, stage: &Stage, cores: &ModelRc<Core>, now: Instant) {
+    fn aim(
+        &mut self,
+        wish: &Wish,
+        stage: &Stage,
+        cores: &ModelRc<Core>,
+        budget: &Budget,
+        now: Instant,
+    ) {
         if self.wish.is_none() {
             self.morph = Morph::new(wish.form);
             self.a = [wish.a.map(Spring::new); 2];
             self.b = [wish.b; 2];
         } else if wish.form != self.morph.to {
+            let back = self.morph.moving() && wish.form == self.morph.from;
             if self.morph.go(wish.form) {
                 self.a.swap(0, 1);
                 self.b.swap(0, 1);
+                if !back {
+                    // The new form starts with its own values instead of another's.
+                    self.a[1] = wish.a.map(Spring::new);
+                }
             }
-            // The new form starts with its own values instead of sliding in from another's.
-            self.a[1] = wish.a.map(Spring::new);
         }
-        // Resting matter keeps its last pose until something real happens.
-        if self.event == now || self.pace.at > 0.0 || self.moving() {
+        // Resting matter follows the sensors in rare short steps, or it would never fall asleep:
+        // drawing it is itself a load they notice. Levels and running tasks are followed at once.
+        let sensors = matches!(wish.form, 0 | 2);
+        let level = |i: usize| {
+            cores
+                .row_data(i)
+                .map_or(0.0, |core| core.usage.clamp(0.0, 100.0) / 100.0)
+        };
+        let step = if wish.form == 0 { 0.04 } else { 0.008 };
+        let far = |s: &Spring, v: f32, by: f32| (s.goal - v).abs() > by;
+        let changed = self.a[1].iter().zip(wish.a).any(|(s, v)| far(s, v, step))
+            || (wish.form == 2 && (0..self.bars.len()).any(|i| far(&self.bars[i], level(i), 0.04)));
+        let due = !sensors || now - self.followed >= budget.follow;
+        if self.morph.to == wish.form && (self.event == now || (changed && due)) {
+            self.followed = now;
             for (s, v) in self.a[1].iter_mut().zip(wish.a) {
                 s.goal = v;
             }
-            for (i, bar) in self.bars.iter_mut().enumerate() {
-                bar.goal = cores
-                    .row_data(i)
-                    .map_or(0.0, |core| core.usage.clamp(0.0, 100.0) / 100.0);
+            if wish.form == 2 {
+                for (i, bar) in self.bars.iter_mut().enumerate() {
+                    bar.goal = level(i);
+                }
             }
         }
-        self.b[1] = wish.b;
+        if self.morph.to == wish.form {
+            self.b[1] = wish.b;
+        }
         for (s, v) in self.stage.iter_mut().zip(wish.stage) {
             s.goal = v;
         }
@@ -746,7 +835,7 @@ impl Clock {
         let [cx, cy, half] = wish.stage;
         let place = |x: f32, y: f32| [(x - cx) / half.max(1.0), (cy - y) / half.max(1.0)];
         let [x, y] = place(stage.get_pointer_x(), stage.get_pointer_y());
-        let near = stage.get_pointer_in() && x.abs() < 2.0 && y.abs() < 1.6;
+        let near = !wish.still && stage.get_pointer_in() && x.abs() < 2.0 && y.abs() < 1.6;
         self.mouse[2].goal = f32::from(u8::from(near));
         if near {
             if self.mouse[2].at < 0.02 {
@@ -778,7 +867,15 @@ impl Clock {
     }
 
     fn step(&mut self, dt: f32, now: Instant, budget: &Budget, still: bool) {
-        let awake = !still && budget.idle.is_some() && now - self.event < budget.awake;
+        self.work = match self.morph.to {
+            3 => self.a[1][0].at,
+            6 => self.a[1][1].at,
+            _ => 0.0,
+        };
+        // A running task keeps the matter moving; without a task it soon falls asleep.
+        let awake = !still
+            && budget.idle.is_some()
+            && (self.work > 0.05 || now - self.event < budget.awake);
         self.pace.goal = f32::from(u8::from(awake));
         if still {
             self.pace.jump(0.0);
@@ -788,13 +885,8 @@ impl Clock {
             self.pace.jump(0.0);
         }
         let push = if self.moving() { 1.0 } else { self.pace.at };
-        self.time += dt * push.max(self.pace.at);
-        let work = match self.morph.to {
-            3 => self.a[1][0].at,
-            6 => self.a[1][1].at,
-            _ => 0.0,
-        };
-        self.turn += dt * work * 0.9;
+        self.time += f64::from(dt * push.max(self.pace.at));
+        self.turn = (self.turn + dt * self.work * 0.9) % (20.0 * std::f32::consts::PI);
         self.morph.step(0.95, dt);
         self.a[1].iter_mut().for_each(|s| s.step(6.5, dt));
         self.bars.iter_mut().for_each(|s| s.step(9.0, dt));
@@ -815,12 +907,16 @@ impl Clock {
     }
 
     fn moving(&self) -> bool {
+        self.travelling() || self.a[1].iter().chain(&self.bars).any(Spring::moving)
+    }
+
+    /// Something other than a measured value is on its way.
+    fn travelling(&self) -> bool {
         self.morph.moving()
             || self.pulse.is_some()
-            || self.a[1]
+            || self
+                .stage
                 .iter()
-                .chain(&self.bars)
-                .chain(&self.stage)
                 .chain(&self.mouse)
                 .chain(&self.tilt)
                 .chain([&self.floor, &self.dark, &self.life])
@@ -862,7 +958,8 @@ fn wish(app: &AppWindow) -> Wish {
         a,
         b,
         stage: [stage.get_center_x(), stage.get_center_y(), stage.get_half()],
-        floor: stage.get_floor(),
+        // On the light floor the same shadow looks like a stain under the text.
+        floor: stage.get_floor() * if theme.get_light() { 0.6 } else { 1.0 },
         dark: !theme.get_light(),
         life: theme.get_matter() / 100.0,
         still: theme.get_reduced_motion(),
