@@ -76,8 +76,8 @@ export component ConverterPage inherits Page {
         word: Live.source != "" && Live.source-kind != "" ? Live.source-kind : "ФАЙЛ", end: root.names[root.format].to-uppercase(),
         x: root.m, y: root.top + root.body * 0.095,
         size: root.body * 0.40, room: root.width * 0.40,
-        cx: root.width * 0.52, cy: root.top + root.body * 0.265,
-        half: min(root.body * 0.36, root.width * 0.185), floor: 0, form: 5,
+        cx: root.width * 0.545, cy: root.top + root.body * 0.27,
+        half: min(root.body * 0.30, root.width * 0.138), floor: 0, form: 5,
         a: root.mine ? 1 : Live.source != "" ? 0.55 : 0,
         b: root.mine ? max(0.04, Live.fraction) : Live.converted ? 1 : 0,
         c: 1, d: floor(root.format / 3) + 1,
@@ -124,12 +124,14 @@ export component ConverterPage inherits Page {
         VerticalLayout {
             if root.mine: JobProgress { name: "Преобразование"; }
             if root.pictures: HorizontalLayout {
-                vertical-stretch: 1;
+                height: root.body * 0.22;
+                vertical-stretch: 0;
                 spacing: Theme.u * 5;
                 if Live.has-source-image: Picture { horizontal-stretch: 1; preferred-width: 0px; picture: Live.source-image; name: "Было"; size: Live.source-size; }
                 if Live.has-result-image: Picture { horizontal-stretch: 1; preferred-width: 0px; picture: Live.result-image; name: "Стало"; size: Live.result-size; }
             }
-            if !root.pictures: FileList {
+            if root.pictures || root.mine: Rectangle { height: Theme.u * 5; }
+            FileList {
                 title: "Готовые файлы";
                 files: Live.conversions;
                 empty-note: "Здесь появятся файлы, преобразованные с момента запуска";

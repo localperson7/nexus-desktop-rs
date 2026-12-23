@@ -42,8 +42,11 @@ export component MonitorPage inherits Page {
     property <length> table: clamp(root.width * 0.30, 268px, 520px);
     property <length> left: root.width - 3 * root.m - root.table;
     property <length> size: min(root.body * 0.20, root.left * 0.135);
+    property <length> crest: root.left / 4.05;
+    // The trough stands on this line, whatever the width makes of its height.
+    property <length> ground: root.top + root.body * 0.545;
     scene: {
-        cx: root.m + root.left * 0.5, cy: root.top + root.body * 0.545 - root.left / 4.05 * 0.36, half: root.left / 4.05, floor: 0, form: 2,
+        cx: root.m + root.left * 0.5, cy: root.ground - root.crest * 0.36, half: root.crest, floor: 0, form: 2,
     };
 
     Arrive {
@@ -74,7 +77,7 @@ export component MonitorPage inherits Page {
     }
     Arrive {
         on: root.on; order: 2;
-        x: root.m; y: root.top + root.body * 0.60;
+        x: root.m; y: root.ground + root.crest * 0.17 + Theme.u;
         width: root.left; height: Theme.u * 7;
         HorizontalLayout {
             Note { text: "Потоки процессора: " + Telemetry.cpu-cores-text; wrap: no-wrap; overflow: elide; horizontal-stretch: 1; }
@@ -83,7 +86,7 @@ export component MonitorPage inherits Page {
     }
     Arrive {
         on: root.on; order: 3;
-        x: root.m; y: root.top + root.body * 0.675;
+        x: root.m; y: root.ground + root.crest * 0.17 + Theme.u * 12;
         width: root.left; height: root.bottom - self.y - Theme.u * 3;
         HistoryChart { lead: root.lead; }
     }

@@ -71,7 +71,11 @@ impl Morph {
         if self.part >= 0.5 {
             self.from = self.to;
             self.to = form;
-            self.part = if self.part >= 1.0 { 0.0 } else { 1.0 - self.part };
+            self.part = if self.part >= 1.0 {
+                0.0
+            } else {
+                1.0 - self.part
+            };
             return true;
         }
         self.to = form;

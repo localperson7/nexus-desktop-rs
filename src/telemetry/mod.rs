@@ -2,8 +2,8 @@ pub mod cpu;
 pub mod gpu;
 pub mod memory;
 pub mod plot;
-pub mod state;
 pub mod processes;
+pub mod state;
 pub mod storage;
 
 use cpu::CpuSnapshot;

@@ -34,7 +34,7 @@ export component SettingsPage inherits Page {
                 Row {
                     title: "Сцена";
                     note: root.night ? "«Ночной» держит тёмную, пока включён" : "";
-                    Choice { width: root.control; label: "Сцена"; model: ["Тёмная", "Светлая", "Как в системе"]; enabled: !root.night; controlled: true; index: Theme.mode; selected(i) => { Theme.mode = i; Live.save(); } }
+                    Choice { width: root.control; label: "Сцена"; model: ["Тёмная", "Светлая", "Системная"]; enabled: !root.night; controlled: true; index: Theme.mode; selected(i) => { Theme.mode = i; Live.save(); } }
                 }
                 Row {
                     title: "Сила материи";

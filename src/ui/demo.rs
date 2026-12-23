@@ -201,6 +201,32 @@ fn obey(app: &AppWindow, line: &str) {
             l.set_destination_name("отпуск.mp4".into());
             l.set_destination_folder("/home/user/Видео".into());
         }
+        "click" => {
+            use slint::platform::{PointerEventButton, WindowEvent};
+            let mut at = rest.split(',').filter_map(|n| n.trim().parse::<f32>().ok());
+            if let (Some(x), Some(y)) = (at.next(), at.next()) {
+                let position = slint::LogicalPosition::new(x, y);
+                let button = PointerEventButton::Left;
+                for event in [
+                    WindowEvent::PointerMoved { position },
+                    WindowEvent::PointerPressed { position, button },
+                    WindowEvent::PointerReleased { position, button },
+                ] {
+                    app.window().dispatch_event(event);
+                }
+            }
+        }
+        "pictures" => {
+            if let Ok(image) = slint::Image::load_from_path(rest.as_ref()) {
+                l.set_source_image(image.clone());
+                l.set_result_image(image);
+                l.set_has_source_image(true);
+                l.set_has_result_image(true);
+                l.set_source_size("8,4 МБ".into());
+                l.set_result_size("1,9 МБ".into());
+                l.set_converted(true);
+            }
+        }
         "work" => {
             l.set_working(n > 0.0);
             l.set_working_download(app.get_active_page() == 6);
@@ -213,7 +239,10 @@ fn obey(app: &AppWindow, line: &str) {
             l.set_title("Утренний эфир".into());
             l.set_playback("Playing".into());
         }
-        "toast" => toast(app, Err("Не удалось сохранить снимок: в папке нет места".into())),
+        "toast" => toast(
+            app,
+            Err("Не удалось сохранить снимок: в папке нет места".into()),
+        ),
         "nogpu" => {
             t.set_has_gpu(false);
             t.set_gpu(-1.0);

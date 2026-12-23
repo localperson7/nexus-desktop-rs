@@ -5,17 +5,17 @@ import { Bar, Empty, IconButton, Label, Note, Scroll, TextAction } from "kit.sli
 // Progress of the single running job, shown on the page that started it.
 export component JobProgress inherits VerticalLayout {
     in property <string> name;
+    alignment: start;
     spacing: Theme.u * 2;
     vertical-stretch: 0;
     HorizontalLayout {
         spacing: Theme.gap;
         Label {
-            horizontal-stretch: 1;
-            min-width: 0px;
+            horizontal-stretch: 0;
             font-weight: 700;
             text: root.name + (Live.fraction > 0 ? ", " + round(Live.fraction * 100) + "%" : "…");
         }
-        if Live.media-speed != "": Note { text: Live.media-speed + (Live.media-eta != "" ? ", осталось " + Live.media-eta : ""); wrap: no-wrap; }
+        Note { text: Live.media-speed + (Live.media-eta != "" ? ", осталось " + Live.media-eta : ""); wrap: no-wrap; overflow: elide; min-width: 0px; horizontal-stretch: 1; horizontal-alignment: right; }
         TextAction { text: "Остановить"; icon: "stop"; clicked => { Live.cancel-job(); } }
     }
     Bar { value: Live.fraction * 100; label: root.name; bold: true; }

@@ -19,7 +19,7 @@ uniform vec4 uMouse;     // position in form units, pull, unused
 uniform vec4 uPulse;     // position in form units, age in seconds
 uniform vec2 uTilt;
 uniform vec2 uJit;       // sub-pixel offset used while a still picture is being refined
-uniform vec2 uCost;      // march steps, reflections
+uniform vec2 uCost;      // march steps, strength of reflections between the bodies
 
 const float PI = 3.14159265;
 const float PHI = 1.61803399;
@@ -123,6 +123,9 @@ float strand(vec3 p, vec3 a, vec3 b, float r0, float r1, float sag) {
   return length(q - d * h) - mix(r1, r0, e * e * e);
 }
 
+// Free drops keep a distance from the body they came from.
+float loose(float d, float drops) { return min(d, max(drops, .075 - d)); }
+
 float slab(vec3 p, vec3 b, float r) {
   vec3 q = abs(p) - b + r;
   return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r;
@@ -164,9 +167,9 @@ float core(vec3 p, vec4 a) {
   d = smin(d, strand(p, vec3(-.06, .10, .05), vec3(-.66, -.36, .10), .13, .022, .10), .12);
   d = smin(d, strand(p, vec3(-.62, -.42, .10), vec3(.14, -.66, .16), .09, .012, .06), .09);
   d = smin(d, strand(p, vec3(.70, -.28, .08), vec3(.16, -.64, .16), .09, .010, .05), .09);
-  d = smin(d, splash(p - vec3(-.66, -.36, .10), R2, .42, 30., 2., .5, vec3(-.86, .2, .46)), .04);
-  d = smin(d, splash(c1, R1, .48, 34., 5., .42, vec3(.80, .25, .54)), .03);
-  return min(d, mist(p - vec3(.05, -.1, 0.), .55, .75, 90., 1.));
+  d = smin(d, splash(p - vec3(-.66, -.36, .10), R2, .33, 30., 2., .5, vec3(-.86, .2, .46)), .04);
+  d = smin(d, splash(c1, R1, .37, 34., 5., .42, vec3(.80, .25, .54)), .03);
+  return loose(d, mist(p - vec3(.05, -.1, 0.), .55, .75, 90., 1.));
 }
 
 // Monitor: a trough of ferrofluid, one crest for every thread of the processor.
@@ -246,7 +249,7 @@ float neurons(vec3 p, vec4 a) {
   d = smin(d, splash(p - c1, .20, .52, 34., 3., .55, vec3(-.30, .92, .25)), .035);
   d = smin(d, splash(p - c2, .36, .50, 44., 8., .42, vec3(-.90, .15, .4)), .035);
   d = smin(d, splash(p - c0, .32, .55, 40., 6., .45, vec3(.82, .40, .4)), .035);
-  return min(d, mist(p, .55, .95, 110., 4.));
+  return loose(d, mist(p, .55, .55, 90., 4.));
 }
 
 // Shortcuts: keycaps standing in liquid. `a` says how far each one is pressed.
@@ -272,9 +275,9 @@ float keys(vec3 p, vec4 a, vec4 b) {
   float half_ = (n - 1.) * .41 + .34;
   web = slab(p - vec3(0., 0., -.21), vec3(half_, .30, .055), .05) - .02 * ripple(p * 2.6);
   d = smin(d, web, .16);
-  d = smin(d, splash((p - vec3(half_ - .1, -.12, -.16)), .20, .55, 30., 7., .6, vec3(.95, -.1, .3)), .05);
-  d = smin(d, splash((p - vec3(-half_ + .1, .06, -.18)), .20, .50, 30., 11., .6, vec3(-.95, .2, .25)), .05);
-  return min(d, mist(p, .85, .75, 90., 6.));
+  d = smin(d, splash((p - vec3(half_ - .1, -.12, -.16)), .20, .36, 30., 7., .6, vec3(.95, -.1, .3)), .05);
+  d = smin(d, splash((p - vec3(-half_ + .1, .06, -.18)), .20, .34, 30., 11., .6, vec3(-.95, .2, .25)), .05);
+  return loose(d, mist(p, .85, .40, 80., 6.));
 }
 
 // Condition and action, or source and result: two bodies and what flows between them.
@@ -310,9 +313,9 @@ float link(vec3 p, vec4 a) {
     d = smin(d, strand(p, cA, cA + vec3(.46, -.10, 0.), .15, .012, .05), .08);
     d = smin(d, strand(p, cB, cB + vec3(-.44, .08, 0.), .15, .010, .05), .08);
   }
-  d = smin(d, splash(p - cA - vec3(-.62, .50, -.10) * rA, rA * .38, .46 + .25 * melt, 30., 4., .5 + .25 * melt, vec3(-.72, .66, .20)), .035);
+  d = smin(d, splash(p - cA - vec3(-.62, .50, -.10) * rA, rA * .38, .32 + .08 * melt, 30., 4., .5 + .25 * melt, vec3(-.72, .66, .20)), .035);
   d = smin(d, splash(p - cB, rB, .48, 34., 9., .45, vec3(.86, -.25, .42)), .035);
-  return min(d, mist(p, .75, .70, 90., 9.));
+  return loose(d, mist(p, .75, .32, 80., 9.));
 }
 
 // Video: a reel, and the strip that leaves it while a download runs.
@@ -345,7 +348,7 @@ float reel(vec3 p, vec4 a) {
   film = max(film, -hole);
   d = min(d, film * .8);
   d = smin(d, splash(q - vec3(.42, .52, 0.), .22, .52, 30., 12., .6, vec3(.72, .66, .2)) , .05);
-  return min(d, mist(q, .85, .55, 90., 8.));
+  return loose(d, mist(q, .85, .36, 80., 8.));
 }
 
 // Settings: a machined knob rising out of the liquid it controls.
@@ -371,7 +374,7 @@ float knob(vec3 p, vec4 a) {
   d = smin(d, puddle(w, vec3(-.86, -1.04, .15), vec3(.60, .085, .40)), .20);
   d = smin(d, splash(w - vec3(-.42, .36, 0.), .20, .62, 30., 14., .6, vec3(-.45, .88, .1)), .06);
   d = smin(d, splash(w - vec3(-.70, -.55, .1), .16, .42, 30., 17., .55, vec3(-.90, .3, .2)), .05);
-  return min(d, mist(w - vec3(-.1, .1, 0.), .85, .45, 90., 11.));
+  return loose(d, mist(w - vec3(-.1, .1, 0.), .85, .34, 80., 11.));
 }
 
 // Profiles -----------------------------------------------------------------------------------------
@@ -379,7 +382,7 @@ float star(vec3 p, vec4 a) { // Игровой: everything on alert
   p.xz *= rot(uT * .08 + .3);
   float d = urchin(p, .40, .82, 64., normalize(vec3(uMouse.xy * uMouse.z, 1.)));
   d = smin(d, urchin(p.yzx, .43, .16, 300., vec3(0., 0., 1.)), .03);
-  return min(d, mist(p, .75, .65, 110., 2.));
+  return loose(d, mist(p, .75, .50, 90., 2.));
 }
 float slabs(vec3 p, vec4 a) { // Рабочий: three plates in order, joined by threads
   p.y -= .02;
@@ -399,7 +402,13 @@ float slabs(vec3 p, vec4 a) { // Рабочий: three plates in order, joined b
     float yy = fract((p.y - .56) / .56 + 1.) * 2. - 1.;
     vec2 o = c + .05 * vec2(hash(id + 1.) - .5, hash(id + 2.) - .5);
     float th = length(g - o) - mix(.0045, .055, pow(abs(yy), 5.));
-    d = smin(d, max(th * .8, abs(p.y) - .56), .05);
+    d = smin(d, max(th * .5, abs(p.y) - .56), .05);
+    // The next cell may hold another thread: never step far beyond this one.
+    vec2 e = abs(g - c);
+    d = min(d, abs(.10 - max(e.x, e.y)) + .045);
+  } else if (p.y < .60 && p.y > -.62) {
+    vec2 e = abs(g - c);
+    d = min(d, abs(.10 - max(e.x, e.y)) + .045);
   } else d = min(d, .12 + max(0., d));
   d = smin(d, splash(p - vec3(0., .56, 0.), .20, .62, 40., 21., .55, vec3(.12, .98, .1)) + .5 * max(0., .60 - p.y), .04);
   return d;
@@ -439,13 +448,13 @@ float wave(vec3 p, vec4 a) { // Стрим: a standing wave of bars turned into 
   }
   d = smin(d, length(p.yz) - .030 + .02 * smoothstep(1.0, 1.25, abs(p.x)), .10);
   d = max(d, abs(p.x) - 1.32);
-  return min(d, mist(p, .9, .6, 90., 13.));
+  return loose(d, mist(p, .9, .6, 90., 13.));
 }
 float own(vec3 p, vec4 a) { // A profile made by the user: a drop with its own arrangement of arms
   p.xz *= rot(uT * .06 + a.x * 6.);
   float d = length(p * vec3(1., .94, 1.)) - .46 - .03 * ripple(p * 3. + a.x * 5.);
   d = smin(d, splash(p, .44, .75, 50., a.x * 7. + 1., .5, normalize(vec3(sin(a.x * 9.), .8, .5))), .06);
-  return min(d, mist(p, .7, .7, 110., a.x * 3.));
+  return loose(d, mist(p, .7, .7, 110., a.x * 3.));
 }
 
 float shape(int id, vec3 p, vec4 a, vec4 b) {
@@ -469,9 +478,7 @@ float shape(int id, vec3 p, vec4 a, vec4 b) {
   }
 }
 
-float map(vec3 p) {
-  float far = length(p * vec3(.86, 1., 1.)) - 1.72;
-  if (far > .30) return far;
+float solid(vec3 p) {
   float to = shape(int(uForm.y), p, uA[1], uB[1]);
   float d = to;
   if (uForm.z < 1.) {
@@ -493,6 +500,11 @@ float map(vec3 p) {
     d -= .040 * uMouse.z * exp(-dot(m, m) * 9.);
   }
   return d;
+}
+// The same with a cheap answer far away from the body.
+float map(vec3 p) {
+  float far = length(p * vec3(.86, 1., 1.)) - 1.72;
+  return far > .30 ? far : solid(p);
 }
 
 // The skin is never still: slow currents bend what it reflects.
@@ -585,40 +597,40 @@ void main() {
   }
 
   if (h.t > 0.) {
-    vec3 p = ro + rd * h.t, d = rd, thr = vec3(1.);
+    vec3 p = ro + rd * h.t;
     alpha = 1.;
-    int bounces = int(uCost.y);
-    for (int b = 0; b <= bounces; b++) {
-      vec3 n = normalAt(p, max(.0012, px * length(p - ro) * .8));
-      if (b == 0) n = current(n, p, .13);
-      float nv = clamp(dot(n, -d), 0., 1.);
-      float ao = 1.;
-      if (b == 0) {
-        float occ = 0., w = 1.;
-        for (int i = 1; i <= 4; i++) { float s = .035 * float(i * i); occ += w * max(0., s - map(p + n * s)) / s; w *= .72; }
-        ao = clamp(1. - .42 * occ, .12, 1.);
-      }
-      vec3 r = reflect(d, n);
-      float F = mix(.24, .30, uDark) + .74 * pow(1. - nv, 4.2);
-      // Interference shows where the skin is thin: grazing angles and tight curvature.
-      float thin = pow(1. - nv, 2.2);
-      vec3 tint = mix(vec3(1.), .55 + 1.35 * film(nv * 1.7 + p.y * .55 + p.x * .35 + .05 * uT), .55 * thin * (b == 0 ? 1. : 0.));
-      thr *= F * tint * mix(.35, 1., ao);
-      c += thr * vec3(.05) * ao * mix(.18, .10, uDark);
-      if (b == bounces) { c += thr * studio(r, .05) * .9; break; }
-      Hit g = march(p + n * .012, r, .01, 2.2, 26, .004);
-      if (g.t < 0.) {
-        vec3 e = studio(r, .012);
-        if (ground && r.y < 0.) { // the floor, seen in the body
-          float tf = (FLOOR_Y - p.y) / r.y;
-          e = mix(e, mix(vec3(.42, .45, .48) * smoothstep(0., 1.2, tf), vec3(.012, .013, .015), uDark), exp(-tf * .55) * .7);
-        }
-        c += thr * e; break;
-      }
-      p += n * .012 + r * g.t;
-      d = r;
-      thr *= 1.5;
+    float foot = px * length(p - ro);
+    vec3 n = normalAt(p, max(.0012, foot * 1.1));
+    // How much the skin bends within a few pixels. A bent mirror spreads what it reflects; without
+    // this, thin spikes sparkle with single white pixels.
+    float bend = length(normalAt(p, max(.004, foot * 3.6)) - n);
+    n = normalize(mix(current(n, p, .13), n, clamp(bend * 2., 0., .6)));
+    float nv = clamp(dot(n, -rd), 0., 1.);
+    float occ = 0., w = 1.;
+    for (int i = 1; i <= 4; i++) { float s = .035 * float(i * i); occ += w * max(0., s - map(p + n * s)) / s; w *= .72; }
+    float ao = clamp(1. - .42 * occ, .12, 1.);
+    vec3 r = reflect(rd, n);
+    float F = mix(.24, .30, uDark) + .74 * pow(1. - nv, 4.2);
+    // Interference shows where the skin is thin: grazing angles and tight curvature.
+    float thin = pow(1. - nv, 2.2);
+    vec3 tint = mix(vec3(1.), .55 + 1.35 * film(nv * 1.7 + p.y * .55 + p.x * .35 + .05 * uT), .55 * thin);
+    vec3 thr = F * tint * mix(.35, 1., ao);
+    vec3 e = studio(r, .014 + .30 * bend);
+    if (ground && r.y < 0.) { // the floor, seen in the body
+      float tf = (FLOOR_Y - p.y) / r.y;
+      e = mix(e, mix(vec3(.42, .45, .48) * smoothstep(0., 1.2, tf), vec3(.012, .013, .015), uDark), exp(-tf * .55) * .7);
     }
+    // Bodies see each other, but only where the skin is calm enough to hold a picture.
+    float calm = smoothstep(.16, .04, bend) * uCost.y;
+    if (calm > .02) {
+      Hit g = march(p + n * .03, r, .02, 2.2, 30, .004);
+      if (g.t > 0.) {
+        vec3 q = p + n * .03 + r * g.t, m = normalAt(q, .006);
+        float k = .26 + .74 * pow(1. - clamp(dot(m, -r), 0., 1.), 4.);
+        e = mix(e, k * studio(reflect(r, m), .09), calm * smoothstep(.02, .22, g.t));
+      }
+    }
+    c = thr * (vec3(.05) * ao * mix(.18, .10, uDark) + e);
     c = pow(aces(c * .95), vec3(1. / 2.2));
   } else {
     // Edges: the closest pass of the ray decides how much of the pixel is covered.
@@ -628,7 +640,7 @@ void main() {
       float fade = smoothstep(2.3, .2, r) * uStage.w;
       if (fade > .004) {
         float occ = 0., w = .52;
-        for (int i = 0; i < 5; i++) { float s = .05 + .17 * float(i); occ += w * clamp(1. - map(p + vec3(0., s, 0.)) / (s * 1.15 + .03), 0., 1.); w *= .74; }
+        for (int i = 0; i < 5; i++) { float s = .05 + .17 * float(i); occ += w * clamp(1. - solid(p + vec3(0., s, 0.)) / (s * 1.15 + .03), 0., 1.); w *= .74; }
         float shade = clamp(occ * .60, 0., .90) * fade * smoothstep(2.2, 1.2, r);
         vec3 r3 = reflect(rd, vec3(0., 1., 0.));
         Hit g = Hit(-1., 9.);

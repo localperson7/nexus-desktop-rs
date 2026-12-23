@@ -39,8 +39,8 @@ const JITTER: [(f32, f32); 8] = [
 /// What one quality setting allows.
 #[derive(Clone, Copy)]
 struct Budget {
-    /// Resolution while moving, relative to the window.
-    scale: f32,
+    /// Most pixels of one picture of moving matter; larger windows are drawn coarser.
+    pixels: f32,
     steps: f32,
     bounces: f32,
     /// Shortest time between two pictures of moving matter.
@@ -55,7 +55,7 @@ struct Budget {
 fn budget(quality: i32) -> Budget {
     match quality {
         0 => Budget {
-            scale: 1.0,
+            pixels: 3.8e6,
             steps: 130.0,
             bounces: 2.0,
             busy: Duration::from_micros(6_000),
@@ -64,7 +64,7 @@ fn budget(quality: i32) -> Budget {
             refine: JITTER.len(),
         },
         1 => Budget {
-            scale: 0.75,
+            pixels: 1.5e6,
             steps: 100.0,
             bounces: 1.0,
             busy: Duration::from_millis(15),
@@ -73,7 +73,7 @@ fn budget(quality: i32) -> Budget {
             refine: 6,
         },
         _ => Budget {
-            scale: 0.5,
+            pixels: 0.4e6,
             steps: 72.0,
             bounces: 0.0,
             busy: Duration::from_millis(30),
@@ -173,7 +173,10 @@ fn compile(gl: &glow::Context, body: &str) -> Result<Pending, String> {
     unsafe {
         let program = gl.create_program()?;
         let mut parts = Vec::new();
-        for (kind, text) in [(glow::VERTEX_SHADER, CORNERS), (glow::FRAGMENT_SHADER, body)] {
+        for (kind, text) in [
+            (glow::VERTEX_SHADER, CORNERS),
+            (glow::FRAGMENT_SHADER, body),
+        ] {
             let part = gl.create_shader(kind)?;
             gl.shader_source(part, &format!("{head}{text}"));
             gl.compile_shader(part);
@@ -238,7 +241,13 @@ impl Saved {
     fn restore(&self, gl: &glow::Context) {
         let set = |what, on| {
             // SAFETY: switches capabilities every OpenGL version has.
-            unsafe { if on { gl.enable(what) } else { gl.disable(what) } }
+            unsafe {
+                if on {
+                    gl.enable(what)
+                } else {
+                    gl.disable(what)
+                }
+            }
         };
         // SAFETY: rebinds objects that were bound a moment ago.
         unsafe {
@@ -391,6 +400,8 @@ impl Venom {
         }
         if first || resized || woken || c.wish.is_some_and(|w| worth_waking(&w, &wish)) {
             c.event = now;
+            // Without motion nothing ever "moves", so the still picture has to be asked for here.
+            c.refined = 0;
         }
         c.aim(&wish, &stage, &app.global::<Telemetry>().get_cores(), now);
         if first {
@@ -455,7 +466,10 @@ impl Venom {
                     return Some(gap - since);
                 }
                 c.drawn = now;
-                self.draw_matter(app, 0, budget.scale, &budget, 0);
+                let scale = (budget.pixels / (window.0 * window.1) as f32)
+                    .sqrt()
+                    .min(1.0);
+                self.draw_matter(app, 0, scale, &budget, 0);
                 Some(gap.saturating_sub(now.elapsed()))
             }
             None if c.refined < budget.refine => {
@@ -513,9 +527,10 @@ impl Venom {
             ((h as f32 * scale) as i32).max(1),
         );
         let fresh = self.pictures[slot].as_ref().is_none_or(|p| p.size != size);
-        let (Ok(program), Some(texture)) =
-            (self.matter.as_ref().copied().map_err(|_| ()), self.picture(slot, size))
-        else {
+        let (Ok(program), Some(texture)) = (
+            self.matter.as_ref().copied().map_err(|_| ()),
+            self.picture(slot, size),
+        ) else {
             return;
         };
         let factor = app.window().scale_factor();

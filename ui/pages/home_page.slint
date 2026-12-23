@@ -88,7 +88,7 @@ export component HomePage inherits Page {
         word: Telemetry.state,
         x: root.m, y: root.top + root.body * 0.075,
         size: root.body * 0.44, room: root.width * 0.66,
-        cx: root.width * 0.535, cy: root.top + root.body * 0.545, half: root.body * 0.435, floor: 1, form: 0,
+        cx: root.width * 0.545, cy: root.top + root.body * 0.545, half: min(root.body * 0.435, root.width * 0.232), floor: 1, form: 0,
     };
 
     // Processor, graphics card and disk on the right, memory on the left: next to their bodies.
@@ -125,7 +125,7 @@ export component HomePage inherits Page {
         on: root.on; order: 5;
         x: root.m;
         y: root.bottom - self.height - Theme.u * 3;
-        width: Theme.u * 74;
+        width: Theme.u * 64;
         height: facts.preferred-height;
         facts := VerticalLayout {
             Note { text: Telemetry.state-note; height: Theme.u * 9; wrap: no-wrap; }

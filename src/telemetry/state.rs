@@ -64,9 +64,9 @@ impl Readings {
             ("занят процессор", self.cpu),
             ("занята видеокарта", self.gpu),
         ]
-            .into_iter()
-            .filter_map(|(name, v)| Some((name, v?)))
-            .max_by(|a, b| a.1.total_cmp(&b.1))
+        .into_iter()
+        .filter_map(|(name, v)| Some((name, v?)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
     }
 }
 
@@ -77,7 +77,13 @@ pub fn judge(before: State, now: &Readings) -> (State, String) {
     };
     // The threshold drops by `slack` for a state that is already on screen.
     let holds = |state, value: Option<f32>, limit: f32, slack: f32| {
-        value.is_some_and(|v| v >= if before >= state { limit - slack } else { limit })
+        value.is_some_and(|v| {
+            v >= if before >= state {
+                limit - slack
+            } else {
+                limit
+            }
+        })
     };
     let hot = |v, limit| holds(State::Hot, v, limit, 5.0);
     let ram = now.ram.unwrap_or(0.0);
@@ -118,7 +124,10 @@ mod tests {
         let (rest, _) = judge(State::Unknown, &cpu(10.0));
         assert_eq!(rest, State::Rest);
         let (work, note) = judge(rest, &cpu(27.0));
-        assert_eq!((work, note.as_str()), (State::Work, "Больше всего занят процессор: 27%"));
+        assert_eq!(
+            (work, note.as_str()),
+            (State::Work, "Больше всего занят процессор: 27%")
+        );
         assert_eq!(judge(work, &cpu(20.0)).0, State::Work, "держится у порога");
         assert_eq!(judge(work, &cpu(12.0)).0, State::Rest);
         let (load, _) = judge(work, &cpu(75.0));

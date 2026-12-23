@@ -29,7 +29,7 @@ export component AutomationsPage inherits Page {
     property <float> down: root.hovered >= 0 ? 1 : 0.12;
     scene: {
         word: "АВТОМАТИКА",
-        x: root.m, y: root.top + root.body * 0.075,
+        x: root.m + root.body * 0.006, y: root.top + root.body * 0.075,
         size: root.body * 0.36, room: root.width - root.m * 2,
         cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.48, cy: root.top + root.body * 0.60,
         half: min(root.body * 0.36, (root.width - root.left - root.m * 2) * (root.tab == 0 ? 0.335 : 0.36)), floor: 1, form: root.tab == 0 ? 4 : 5,

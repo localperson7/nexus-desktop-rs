@@ -4,8 +4,7 @@ use crate::telemetry::{
     self, Detail, TelemetryControls, TelemetrySnapshot, format_gib, format_opt_mib,
     format_opt_temp, format_opt_watts,
     plot::{HistoryRing, HistorySample},
-    state,
-    spawn_telemetry_loop,
+    spawn_telemetry_loop, state,
 };
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cell::RefCell;

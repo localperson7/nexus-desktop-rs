@@ -853,7 +853,7 @@ export component ScrollMark inherits Rectangle {
     in property <length> content;
     in property <length> offset;
     in property <length> view;
-    width: 2px;
+    width: 1px;
     height: max(24px, root.view * root.view / max(1px, root.content));
     y: root.content > root.view + 1px ? -root.offset * (root.view - self.height) / (root.content - root.view) : 0px;
     visible: root.content > root.view + 1px;

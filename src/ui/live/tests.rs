@@ -133,10 +133,7 @@ fn settings_survive_restart(app: &AppWindow, path: &Path, controls: &TelemetryCo
     l.invoke_set_reduced_motion(true);
     let saved = AppConfig::load_from(path);
     let o = &saved.options;
-    assert_eq!(
-        (o.mode, o.quality, o.matter, o.start),
-        (1, 2, 75, 2)
-    );
+    assert_eq!((o.mode, o.quality, o.matter, o.start), (1, 2, 75, 2));
     // Choices made in the interface of 0.2 stay in the file for it.
     assert_eq!((o.theme, o.accent, o.glow, o.radius), (2, 0, 40, 12));
     assert_eq!(o.user_name, "Алекс");
