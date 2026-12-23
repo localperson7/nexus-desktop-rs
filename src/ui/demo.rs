@@ -61,7 +61,7 @@ pub(super) fn fill(app: &AppWindow) {
     t.set_clock("Вт, 22 декабря, 19:40".into());
     t.set_self_memory("68 МБ".into());
     t.set_state("РАБОТА".into());
-    t.set_state_note("Больше всего занята видеокарта: 37%".into());
+    t.set_state_note("Видеокарта загружена на 37%".into());
     t.set_span("1 мин".into());
     let history = wire_plot(app);
     for i in 0..60 {
@@ -105,6 +105,7 @@ pub(super) fn fill(app: &AppWindow) {
     l.set_vu_right(0.66);
     l.set_vu_db_left("−17".into());
     l.set_vu_db_right("−20".into());
+    l.set_tools_missing(1);
     l.set_tools(model(
         [
             ("wl-clipboard", "буфер обмена и раскладка", true),

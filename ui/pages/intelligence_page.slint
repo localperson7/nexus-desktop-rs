@@ -8,12 +8,12 @@ export component IntelligencePage inherits Page {
     property <length> side: clamp(root.width * 0.29, 272px, 480px);
     property <length> left: root.width - root.m * 3 - root.side;
     scene: {
-        word: "ИНТЕЛЛЕКТ",
+        word: !root.talking ? "СПРОСИТЕ" : Live.busy ? "ДУМАЕТ" : "БЕСЕДА",
         x: root.m, y: root.top + root.body * 0.075,
         // Steps back once there is something to read.
         size: root.talking ? root.body * 0.15 : root.body * 0.42, room: root.left + root.m,
-        cx: root.width - root.m - root.side * (root.talking ? 0.50 : 0.62), cy: root.top + root.body * (root.talking ? 0.235 : 0.265),
-        half: root.body * (root.talking ? 0.205 : 0.27), floor: 0, form: 3,
+        cx: root.width - root.m - root.side * (root.talking ? 0.50 : 0.66), cy: root.top + root.body * (root.talking ? 0.235 : 0.285),
+        half: root.body * (root.talking ? 0.205 : 0.25), floor: 0, form: 3,
     };
     function submit() {
         if (root.can-send) {
@@ -31,7 +31,7 @@ export component IntelligencePage inherits Page {
         starts := VerticalLayout {
             spacing: Theme.u * 4;
             Text {
-                text: "Спросите о компьютере или приложите журнал";
+                text: "О компьютере или о приложенном журнале";
                 color: Theme.text-1;
                 font-size: Theme.fs-xl;
                 font-weight: 700;
@@ -103,11 +103,11 @@ export component IntelligencePage inherits Page {
         ask := VerticalLayout {
             spacing: Theme.u;
             if Live.chat-state != "" || Live.attachment-name != "": HorizontalLayout {
-                height: Theme.u * 8;
+                min-height: Theme.u * 8;
                 spacing: Theme.u * 2;
                 if Live.attachment-name != "": Label { text: "Файл: " + Live.attachment-name; font-weight: 700; }
                 if Live.attachment-name != "": IconButton { icon: "close"; label: "Убрать файл"; width: Theme.u * 8; height: self.width; clicked => { Live.clear-attachment(); } }
-                Label { text: Live.chat-state; horizontal-stretch: 1; min-width: 0px; }
+                Note { text: Live.chat-state; horizontal-stretch: 1; min-width: 0px; color: Theme.text-1; font-weight: 700; }
             }
             HorizontalLayout {
                 spacing: Theme.u * 2;

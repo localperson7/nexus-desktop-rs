@@ -229,6 +229,9 @@ export component TextAction inherits Press {
 export component ConfirmAction inherits TextAction {
     in property <string> action;
     in property <string> question: "Точно удалить";
+    // What it is about, for a screen reader.
+    in property <string> subject;
+    label: self.text + (root.subject != "" ? " " + root.subject : "");
     callback confirmed();
     property <bool> armed;
     text: root.armed ? root.question : root.action;
@@ -600,6 +603,7 @@ component Tab inherits Press {
     out property <length> ink-width: words.preferred-width;
     accessible-role: radio-button;
     accessible-label: root.text;
+    accessible-enabled: root.enabled;
     accessible-action-default => { root.clicked(); }
     horizontal-stretch: root.even ? 1 : 0;
     preferred-width: root.even ? 0px : words.preferred-width;
@@ -629,12 +633,14 @@ export component Choice inherits Rectangle {
     callback selected(int);
     // The owner keeps the value: a choice is only reported, and shown once the owner accepts it.
     in property <bool> controlled;
+    // Inside a row that already has its own line.
+    in property <bool> bare;
     property <length> cell: root.width / max(1, root.model.length);
     height: max(Theme.u * 10, root.size * 2.2);
     vertical-stretch: 0;
     accessible-role: groupbox;
     accessible-label: root.label;
-    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    if !root.bare: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     // Both ends run at their own speed, so the bar stretches like a drop.
     property <float> near: root.index;
     property <float> far: root.index;
@@ -658,6 +664,8 @@ export component Choice inherits Rectangle {
             accessible-checked: root.index == i;
             accessible-item-selected: root.index == i;
             clicked => {
+                // A field on the page that goes away takes the focus with it.
+                if (!self.focused) { Stage.unfocus += 1; }
                 if (root.index != i) {
                     if (!root.controlled) { root.index = i; }
                     root.selected(i);
@@ -746,16 +754,16 @@ export component Slider inherits Rectangle {
         }
     }
     Rectangle { // groove
-        x: root.upright ? (root.cap - self.width) / 2 : root.thick / 2;
+        x: root.upright ? (root.cap - self.width) / 2 : 0px;
         y: root.upright ? root.thick / 2 : (root.cap - self.height) / 2;
-        width: root.upright ? 2px : root.way;
+        width: root.upright ? 2px : root.width;
         height: root.upright ? root.way : 2px;
         background: Theme.line-strong;
     }
     Rectangle { // filled part
-        x: root.upright ? (root.cap - self.width) / 2 : root.thick / 2;
+        x: root.upright ? (root.cap - self.width) / 2 : 0px;
         y: root.upright ? root.thick / 2 + root.way * (1 - root.seat) : (root.cap - self.height) / 2;
-        width: root.upright ? 4px : root.way * root.seat;
+        width: root.upright ? 4px : root.thick / 2 + root.way * root.seat;
         height: root.upright ? root.way * root.seat : 4px;
         background: root.muted ? Theme.line-strong : Theme.text-1;
     }
@@ -853,29 +861,40 @@ export component ScrollMark inherits Rectangle {
     in property <length> content;
     in property <length> offset;
     in property <length> view;
-    width: 1px;
+    width: 3px;
     height: max(24px, root.view * root.view / max(1px, root.content));
     y: root.content > root.view + 1px ? -root.offset * (root.view - self.height) / (root.content - root.view) : 0px;
     visible: root.content > root.view + 1px;
-    background: Theme.line-strong;
+    background: Theme.text-2;
 }
 
 // Content that scrolls only when there is not enough room for it.
 export component Scroll inherits Rectangle {
-    out property <length> content: max(flick.height, body.preferred-height);
+    out property <length> content: max(root.height, body.preferred-height);
     vertical-stretch: 1;
     horizontal-stretch: 1;
     min-height: 0px;
+    public function to-top() { flick.content-y = 0; }
+    // Wider than the column, so the focus ring of a full-width row is not cut.
     flick := Flickable {
-        width: 100%;
-        height: 100%;
+        x: -7px;
+        y: -7px;
+        width: root.width + 14px;
+        height: root.height + 14px;
         content-width: self.width;
-        content-height: root.content;
+        content-height: root.content + 14px;
         body := VerticalLayout {
-            width: flick.width;
+            x: 7px;
+            y: 7px;
+            width: root.width;
             alignment: start;
             @children
         }
+    }
+    if root.content > root.height + 1px: Rectangle {
+        x: root.width + Theme.u * 3 + 1px;
+        width: 1px;
+        background: Theme.line;
     }
     ScrollMark {
         // In the margin, so the text keeps the full column.

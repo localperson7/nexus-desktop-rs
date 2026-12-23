@@ -2,7 +2,7 @@ import { Channel, Core, Entry, FileRow, Live, Preset, Process, Storage, Stream, 
 import { Ease, Scene, Stage, Theme } from "theme.slint";
 import { LineIcon } from "components/line_icon.slint";
 import { NexusLogo } from "components/nexus_logo.slint";
-import { Display, FocusRing, IconButton, Label, Note, Press } from "components/kit.slint";
+import { Display, FocusRing, IconButton, Label, Note, Press, TextAction } from "components/kit.slint";
 import { HomePage } from "pages/home_page.slint";
 import { AudioPage } from "pages/audio_page.slint";
 import { MonitorPage } from "pages/monitor_page.slint";
@@ -92,6 +92,8 @@ export component AppWindow inherits Window {
     property <float> wanted-scale: clamp(1 + (root.fit - 1) * 0.5, 0.9, 1.6);
     changed wanted-scale => { Theme.scale = root.wanted-scale; }
     changed active-page => { Live.page(root.active-page); }
+    property <int> unfocus: Stage.unfocus;
+    changed unfocus => { shortcuts.focus(); }
 
     property <Scene> scene: root.active-page == 0 ? home.scene : root.active-page == 1 ? audio.scene
         : root.active-page == 2 ? monitor.scene : root.active-page == 3 ? intelligence.scene
@@ -144,7 +146,7 @@ export component AppWindow inherits Window {
         changed mouse-x => { Stage.pointer-x = self.mouse-x / 1px; }
         changed mouse-y => { Stage.pointer-y = self.mouse-y / 1px; }
         changed has-hover => { Stage.pointer-in = self.has-hover; }
-        changed pressed => { if (self.pressed) { Stage.pressed = true; } }
+        changed pressed => { if (self.pressed) { Stage.pressed = true; shortcuts.focus(); } }
     }
 
     // Holds the focus until a control takes it, so shortcuts work right after start.
@@ -152,9 +154,12 @@ export component AppWindow inherits Window {
         focus-on-tab-navigation: false;
         focus-on-click: false;
         capture-key-pressed(e) => {
+            if (e.text == Key.Escape && Live.toast-open) { Live.toast-open = false; return accept; }
+            if (e.text == Key.Escape && Live.editing && root.active-page == 8) { Live.editing = false; return accept; }
             if (e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && !e.modifiers.meta) {
                 if (e.text.is-float() && e.text.to-float() >= 1 && e.text.to-float() <= 9) {
                     root.active-page = root.sections[e.text.to-float() - 1].page;
+                    self.focus();
                     return accept;
                 }
             }
@@ -186,7 +191,7 @@ export component AppWindow inherits Window {
                         for s in root.sections: NavItem {
                             title: s.title;
                             active: root.active-page == s.page;
-                            clicked => { root.active-page = s.page; }
+                            clicked => { root.active-page = s.page; if (!self.focused) { shortcuts.focus(); } }
                             placed(x, w) => { mark.near = x; mark.far = x + w; }
                         }
                     }
@@ -203,16 +208,19 @@ export component AppWindow inherits Window {
                         background: Theme.text-1;
                     }
                 }
-                if root.width > 1240px: Note { text: Telemetry.clock; wrap: no-wrap; }
+                if root.width > 1240px && !Live.paused && !Live.alert: Note { text: Telemetry.clock; wrap: no-wrap; }
                 HorizontalLayout {
                     spacing: Theme.u;
-                    if Live.alert: VerticalLayout { alignment: center; IconButton { icon: "alert"; active: true; label: "Видеокарта загружена на 95% и больше"; clicked => { root.active-page = 2; } } }
-                    if Live.paused: VerticalLayout { alignment: center; IconButton { icon: "pause"; active: true; label: "Опрос датчиков остановлен. Продолжить"; clicked => { Live.toggle-monitoring(); } } }
+                    if Live.alert && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "alert"; active: true; label: "Видеокарта загружена на 95% и больше"; clicked => { root.active-page = 2; } } }
+                    if Live.paused && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "play"; active: true; label: "Датчики на паузе. Продолжить опрос"; clicked => { Live.toggle-monitoring(); } } }
+                    if Live.alert && root.width > 1120px: TextAction { text: "Видеокарта 95%"; icon: "alert"; label: "Видеокарта загружена на 95% и больше. Открыть монитор"; clicked => { root.active-page = 2; } }
+                    if Live.paused && root.width > 1120px: TextAction { text: "Датчики на паузе"; icon: "play"; label: "Датчики на паузе. Продолжить опрос"; clicked => { Live.toggle-monitoring(); } }
+                    if (Live.paused || Live.alert) && root.width > 1120px: Rectangle { width: Theme.u * 3; }
                     VerticalLayout {
                         alignment: center;
                         IconButton {
                             icon: Theme.light ? "moon" : "sun";
-                            label: Theme.light ? "Тёмная сцена" : "Светлая сцена";
+                            label: Theme.light ? "Тёмное оформление" : "Светлое оформление";
                             enabled: Live.active-profile != "Ночной";
                             clicked => { Theme.mode = Theme.light ? 0 : 1; Live.save(); }
                         }
@@ -236,8 +244,9 @@ export component AppWindow inherits Window {
     message := Rectangle {
         property <float> shown: Live.toast-open ? 1 : 0;
         animate shown { duration: Theme.normal; easing: Ease.out; }
-        x: Theme.margin;
-        y: root.height - Theme.nav - self.height - Theme.u * 3 + Theme.u * 4 * (1 - self.shown);
+        // Under the sections, over the title: hides no controls.
+        x: (root.width - self.width) / 2;
+        y: Theme.nav + Theme.u * 3 - Theme.u * 4 * (1 - self.shown);
         width: min(root.width - 2 * Theme.margin, min(Theme.u * 170, words.preferred-width + Theme.u * 21));
         height: words.preferred-height + Theme.u * 8;
         visible: self.shown > 0.01;
@@ -246,6 +255,9 @@ export component AppWindow inherits Window {
         border-radius: Theme.r;
         accessible-role: text;
         accessible-label: Live.toast;
+        // A gap in the colour of the room cuts it out of the huge word behind.
+        Rectangle { x: -Theme.u * 1.5; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.x; background: Theme.popup; }
+        Rectangle { background: Theme.solid; }
         accessible-live-region: Live.toast-error ? assertive : polite;
         LineIcon { x: Theme.u * 5; symbol: Live.toast-error ? "alert" : "check"; ink: Theme.on-solid; size: Theme.icon * 1.1; }
         words := Text {

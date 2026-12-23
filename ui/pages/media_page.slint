@@ -10,10 +10,10 @@ export component MediaPage inherits Page {
     property <length> left: max(root.width * 0.52, 500px);
     property <length> right: root.width - root.left - root.m * 3;
     scene: {
-        word: "ВИДЕО",
+        word: root.mine ? round(Live.fraction * 100) + "%" : Live.media-probing ? "СМОТРЮ" : Live.media-preview-title != "" ? "НАШЛОСЬ" : "ССЫЛКА",
         x: root.m, y: root.top + root.body * 0.075,
         size: root.body * 0.42, room: root.width * 0.6,
-        cx: root.width * 0.74, cy: root.top + root.body * 0.35, half: root.body * 0.30, floor: 0, form: 6,
+        cx: root.width * 0.74, cy: root.top + root.body * 0.36, half: root.body * 0.285, floor: 0, form: 6,
         a: root.mine ? Live.fraction : 0.12, b: root.mine ? 1 : 0,
     };
 
@@ -28,10 +28,10 @@ export component MediaPage inherits Page {
                 spacing: Theme.u * 4;
                 url := Field {
                     label: "Ссылка на видео";
-                    placeholder: "Ссылка на видео";
+                    placeholder: "https://…";
                     size: Theme.fs-xl;
                     accepted => { if (self.text != "") { Live.probe-media(self.text); } }
-                    edited => { Live.media-preview-title = ""; Live.media-preview-meta = ""; }
+                    edited => { Live.media-preview-title = ""; Live.media-preview-meta = ""; Live.media-probed = ""; }
                 }
                 VerticalLayout {
                     alignment: end;
@@ -47,7 +47,7 @@ export component MediaPage inherits Page {
             VerticalLayout {
                 height: Theme.u * 13;
                 alignment: center;
-                Label { text: Live.media-preview-title != "" ? Live.media-preview-title : "Сначала можно проверить, что по ссылке"; font-weight: Live.media-preview-title != "" ? 700 : 400; color: Live.media-preview-title != "" ? Theme.text-1 : Theme.text-2; min-width: 0px; }
+                Label { text: Live.media-preview-title != "" ? Live.media-preview-title : "Проверка покажет название и длительность"; font-weight: Live.media-preview-title != "" ? 700 : 400; color: Live.media-preview-title != "" ? Theme.text-1 : Theme.text-2; min-width: 0px; }
                 if Live.media-preview-meta != "": Note { text: Live.media-preview-meta; wrap: no-wrap; overflow: elide; }
             }
             Choice { label: "Что сохранить"; model: ["Видео", "Звук", "Обложка"]; size: Theme.fs-l; index <=> root.kind; selected => { root.quality = 0; } }
@@ -59,7 +59,7 @@ export component MediaPage inherits Page {
                     alignment: center;
                     horizontal-stretch: 1;
                     Select {
-                        label: "Качество";
+                        label: root.kind == 2 ? "Формат" : "Качество";
                         upwards: true;
                         model: root.kind == 0 ? ["Лучшее", "До 1080p", "До 720p", "До 480p"] : root.kind == 1 ? ["MP3, лучшее", "MP3, 320 кбит/с"] : ["JPG", "PNG"];
                         index <=> root.quality;

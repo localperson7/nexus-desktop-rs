@@ -57,7 +57,11 @@ fn window_scenarios() {
     let app = AppWindow::new().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("nexus-rs/settings.json");
-    let config = Arc::new(Mutex::new(AppConfig::default()));
+    let mut old = AppConfig::default();
+    // Choices made in the interface of 0.2; none of them is a default.
+    let o = &mut old.options;
+    (o.theme, o.accent, o.glow, o.radius, o.opacity) = (1, 4, 15, 4, 70);
+    let config = Arc::new(Mutex::new(old));
     let store = path.clone();
     let save = move |c: &AppConfig| c.save_to(&store);
     let controls = TelemetryControls::new(1000);
@@ -69,6 +73,7 @@ fn window_scenarios() {
     app.show().unwrap();
     app.window().set_size(slint::PhysicalSize::new(1280, 780));
 
+    shortcuts_work_everywhere(&app);
     profile_rules(&app, &path);
     settings_survive_restart(&app, &path, &controls);
     chat::tests::context_follows_the_switches(&app);
@@ -76,6 +81,49 @@ fn window_scenarios() {
     audio_controls_send_commands(&app);
     pages_render(&app);
     app.hide().unwrap();
+}
+
+fn shortcuts_work_everywhere(app: &AppWindow) {
+    use slint::platform::{Key, WindowEvent};
+    let hold = |held: &[Key], text: &str| {
+        let text = slint::SharedString::from(text);
+        for k in held {
+            let text = (*k).into();
+            app.window()
+                .dispatch_event(WindowEvent::KeyPressed { text });
+        }
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        app.window()
+            .dispatch_event(WindowEvent::KeyReleased { text });
+        for k in held {
+            let text = (*k).into();
+            app.window()
+                .dispatch_event(WindowEvent::KeyReleased { text });
+        }
+    };
+    let ran = Rc::new(RefCell::new(Vec::new()));
+    let l = app.global::<Live>();
+    let log = ran.clone();
+    l.on_run_ocr(move || log.borrow_mut().push("ocr"));
+    let log = ran.clone();
+    l.on_run_color_picker(move || log.borrow_mut().push("picker"));
+
+    // In the order of the names at the top of the window.
+    for (key, page) in [0, 2, 1, 3, 4, 8, 5, 6, 7].into_iter().enumerate() {
+        hold(&[Key::Control], &(key + 1).to_string());
+        settle();
+        assert_eq!(app.get_active_page(), page, "Ctrl+{}", key + 1);
+    }
+    hold(&[Key::Control, Key::Shift], "O");
+    hold(&[Key::Control, Key::Shift], "З");
+    assert_eq!(*ran.borrow(), ["ocr", "picker"]);
+
+    // Escape puts a message away and leaves the page alone.
+    l.set_toast_open(true);
+    hold(&[], &slint::SharedString::from(Key::Escape));
+    assert!(!l.get_toast_open());
+    app.set_active_page(0);
 }
 
 fn profile_rules(app: &AppWindow, path: &Path) {
@@ -123,7 +171,7 @@ fn settings_survive_restart(app: &AppWindow, path: &Path, controls: &TelemetryCo
     let theme = app.global::<Theme>();
     app.set_active_page(7);
     settle();
-    press(app, "Светлая");
+    press(app, "Светлое");
     press(app, "Экономия");
     element(app, "Сила материи").invoke_accessible_decrement_action();
     l.set_user_name("Алекс".into());
@@ -134,8 +182,11 @@ fn settings_survive_restart(app: &AppWindow, path: &Path, controls: &TelemetryCo
     let saved = AppConfig::load_from(path);
     let o = &saved.options;
     assert_eq!((o.mode, o.quality, o.matter, o.start), (1, 2, 75, 2));
-    // Choices made in the interface of 0.2 stay in the file for it.
-    assert_eq!((o.theme, o.accent, o.glow, o.radius), (2, 0, 40, 12));
+    // What 0.2 needs stays in the file for it.
+    assert_eq!(
+        (o.theme, o.accent, o.glow, o.radius, o.opacity),
+        (1, 4, 15, 4, 70)
+    );
     assert_eq!(o.user_name, "Алекс");
     assert_eq!(saved.refresh_interval_ms, 2000);
     assert_eq!(controls.interval_ms.load(Ordering::Relaxed), 2000);

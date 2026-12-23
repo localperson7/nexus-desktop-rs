@@ -1,10 +1,10 @@
 import { Ease, Stage, Theme } from "../theme.slint";
 import { Live, Telemetry } from "../live.slint";
 import { LineIcon } from "../components/line_icon.slint";
-import { Arrive, Display, Fact, Foot, Label, Note, Page, Ruler, Stem, TextAction } from "../components/kit.slint";
+import { Arrive, Display, Fact, Foot, Label, Note, FocusRing, Page, Press, Ruler, Stem, TextAction } from "../components/kit.slint";
 
 // One reading, tied by a thin line to the body that shows it.
-component Reading inherits Rectangle {
+component Reading inherits Press {
     in property <bool> on;
     in property <int> order;
     in property <string> name;
@@ -25,14 +25,16 @@ component Reading inherits Rectangle {
     accessible-label: root.name + ", " + (root.value < 0 ? "нет данных" : round(root.value) + "%");
     accessible-description: root.note;
     accessible-action-default => { root.open(); }
+    clicked => { root.open(); }
+    FocusRing { shown: root.focused; }
     // Leader: along the shelf over the text, then down to the matter.
     property <length> knee: root.leftward ? root.width + Theme.u * 5 : -Theme.u * 5;
     Rectangle {
         x: root.leftward ? 0px : root.width - self.width;
         y: 0;
         width: (root.width + Theme.u * 5) * root.drawn;
-        height: 1px;
-        background: Theme.line-strong;
+        height: root.hovered ? 3px : 1px;
+        background: root.hovered ? Theme.text-1 : Theme.line-strong;
     }
     Path {
         width: 100%; height: 100%;
@@ -57,7 +59,6 @@ component Reading inherits Rectangle {
         opacity: root.drawn;
         visible: Stage.live;
     }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
     VerticalLayout {
         opacity: root.drawn;
         padding-top: Theme.u * 2.5;
@@ -88,7 +89,7 @@ export component HomePage inherits Page {
         word: Telemetry.state,
         x: root.m, y: root.top + root.body * 0.075,
         size: root.body * 0.44, room: root.width * 0.66,
-        cx: root.width * 0.545, cy: root.top + root.body * 0.545, half: min(root.body * 0.435, root.width * 0.232), floor: 1, form: 0,
+        cx: root.width * 0.535, cy: root.top + root.body * 0.55, half: min(root.body * 0.435, root.width * 0.222), floor: 1, form: 0,
     };
 
     // Processor, graphics card and disk on the right, memory on the left: next to their bodies.
@@ -108,7 +109,7 @@ export component HomePage inherits Page {
     }
     Reading {
         on: root.on; order: 2;
-        x: root.right; y: root.top + root.body * 0.80;
+        x: root.right; y: root.top + root.body * 0.82;
         name: "Диск"; value: Telemetry.disk; note: Telemetry.disk-text;
         px: Stage.at-x(0.29); py: Stage.at-y(-0.66);
         open => { root.open(2); }
@@ -128,7 +129,7 @@ export component HomePage inherits Page {
         width: Theme.u * 64;
         height: facts.preferred-height;
         facts := VerticalLayout {
-            Note { text: Telemetry.state-note; height: Theme.u * 9; wrap: no-wrap; }
+            Note { text: Live.paused ? "Датчики не опрашиваются" : Telemetry.state-note; height: Theme.u * 9; wrap: no-wrap; }
             Rectangle { height: 1px; background: Theme.line-strong; }
             Fact { name: "Система"; value: Telemetry.os; }
             Fact { name: "Работает"; value: Telemetry.uptime; }

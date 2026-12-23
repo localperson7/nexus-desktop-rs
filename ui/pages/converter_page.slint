@@ -21,7 +21,7 @@ component Format inherits Press {
         width: 100%;
         size: root.size;
         text: root.text;
-        ink: root.chosen ? Theme.text-1 : root.hovered ? Theme.text-2 : Theme.text-3.with-alpha(0.55);
+        ink: root.chosen ? Theme.text-1 : root.hovered ? Theme.text-2 : Theme.text-3.with-alpha(0.75);
     }
     Rectangle {
         x: 0;
@@ -75,7 +75,7 @@ export component ConverterPage inherits Page {
         // The bridge of matter between the two words is the arrow.
         word: Live.source != "" && Live.source-kind != "" ? Live.source-kind : "ФАЙЛ", end: root.names[root.format].to-uppercase(),
         x: root.m, y: root.top + root.body * 0.095,
-        size: root.body * 0.40, room: root.width * 0.40,
+        size: min(root.body * 0.40, root.width * 0.205), room: root.width * 0.40,
         cx: root.width * 0.545, cy: root.top + root.body * 0.27,
         half: min(root.body * 0.30, root.width * 0.138), floor: 0, form: 5,
         a: root.mine ? 1 : Live.source != "" ? 0.55 : 0,
@@ -145,7 +145,7 @@ export component ConverterPage inherits Page {
         HorizontalLayout {
             spacing: Theme.u * 6;
             horizontal-stretch: 1;
-            TextAction { text: Live.source == "" ? "Выбрать файл" : "Другой файл"; icon: "file"; enabled: !root.mine; clicked => { Live.pick(); } }
+            if Live.source != "": TextAction { text: "Другой файл"; icon: "file"; enabled: !root.mine; clicked => { Live.pick(); } }
             Note {
                 horizontal-stretch: 1;
                 min-width: 0px;
@@ -153,17 +153,19 @@ export component ConverterPage inherits Page {
                 overflow: elide;
                 text: !Live.has-ffmpeg ? "Нужен ffmpeg: sudo pacman -S ffmpeg"
                     : Live.working && Live.working-download ? "Идёт загрузка видео, преобразование станет доступно после неё"
-                    : Live.source == "" ? "" : Live.source-name + " станет " + Live.destination-name + " в папке " + Live.destination-folder;
+                    : Live.source == "" ? "Подойдёт видео, звук или картинка" : Live.source-name + " станет " + Live.destination-name + " в папке " + Live.destination-folder;
             }
         }
         VerticalLayout {
             alignment: center;
             Button {
-                text: "Преобразовать";
+                text: Live.source == "" ? "Выбрать файл" : "Преобразовать";
                 primary: true;
                 height: Theme.u * 10;
-                enabled: Live.source != "" && !Live.working && Live.has-ffmpeg;
-                clicked => { Live.start(false, Live.source, root.format, root.quality); }
+                enabled: !Live.working && Live.has-ffmpeg;
+                clicked => {
+                    if (Live.source == "") { Live.pick(); } else { Live.start(false, Live.source, root.format, root.quality); }
+                }
             }
         }
     }

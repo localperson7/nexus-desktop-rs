@@ -114,6 +114,15 @@ export component AudioPage inherits Page {
             height: 100%;
             content-width: max(self.width, desk.preferred-width);
             content-height: self.height;
+            // The usual wheel moves the strips sideways.
+            wheel := TouchArea {
+                width: parent.content-width;
+                scroll-event(e) => {
+                    if (parent.content-width <= parent.width || e.delta-y == 0) { return reject; }
+                    parent.content-x = clamp(parent.content-x + e.delta-y, parent.width - parent.content-width, 0px);
+                    return accept;
+                }
+            }
             desk := HorizontalLayout {
                 height: 100%;
                 alignment: start;
@@ -163,7 +172,7 @@ export component AudioPage inherits Page {
             horizontal-stretch: 1;
             wrap: no-wrap;
             text: Live.audio-state != "" ? Live.audio-state
-                : Live.vu-active ? "Средний уровень (RMS) в дБ. Металл повторяет его слева и справа."
+                : Live.vu-active ? "Средний уровень (RMS) в дБ, черта на шкале — это −12"
                 : "Нет сигнала. Если звук играет, проверьте, установлен ли parec из libpulse.";
         }
     }

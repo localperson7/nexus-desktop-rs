@@ -5,13 +5,14 @@ import { Arrive, Button, ConfirmAction, Display, Field, FocusRing, Fold, Foot, L
 component Name inherits Press {
     in property <Preset> preset;
     in property <bool> active;
+    property <string> level: root.preset.volume < 0 ? "Громкость прежняя" : "Громкость " + root.preset.volume + "%";
     accessible-role: radio-button;
     accessible-label: root.preset.name;
-    accessible-description: root.preset.description;
+    accessible-description: root.preset.description + ". " + root.level + (root.preset.quiet ? ", без предупреждений" : "") + (root.preset.reduced ? ", без анимаций" : "");
     accessible-checkable: true;
     accessible-checked: root.active;
     accessible-action-default => { root.clicked(); }
-    height: Theme.u * 13;
+    height: Theme.u * 11.5;
     vertical-stretch: 0;
     property <float> warm: root.active ? 1 : root.hovered ? 0.5 : 0;
     animate warm { duration: Theme.normal; easing: Ease.out; }
@@ -23,13 +24,21 @@ component Name inherits Press {
         padding-left: root.warm * Theme.u * 3;
         Label { text: root.preset.name; font-size: Theme.fs-l; font-weight: 700; color: root.active || root.hovered ? Theme.text-1 : Theme.text-2; horizontal-stretch: 0; }
         Note { text: root.preset.description; horizontal-stretch: 1; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
-        if root.preset.custom: VerticalLayout { alignment: center; ConfirmAction { action: "Удалить"; label: "Удалить профиль " + root.preset.name; confirmed => { Live.remove(root.preset.name); } } }
+        Note { text: root.level; width: Theme.u * 33; wrap: no-wrap; horizontal-alignment: right; color: Theme.text-1; }
+        if root.preset.custom: VerticalLayout { alignment: center; ConfirmAction { action: "Удалить"; subject: "профиль " + root.preset.name; confirmed => { Live.remove(root.preset.name); } } }
     }
 }
 
 export component ProfilesPage inherits Page {
     property <int> at: Live.active-index;
-    property <Preset> now: Live.profiles[max(0, root.at)];
+    // The profile under the pointer or the focus, or the active one.
+    property <int> peek: -1;
+    property <Preset> now: Live.profiles[root.peek >= 0 && root.peek < Live.profiles.length ? root.peek : max(0, root.at)];
+    // The form opens at the top of a list that may be scrolled away.
+    property <bool> opening;
+    changed editing => { if (root.editing) { list.to-top(); root.opening = true; } }
+    property <bool> editing: Live.editing;
+    Timer { interval: 60ms; running: root.opening; triggered => { root.opening = false; name.take-focus(); } }
     property <length> left: max(root.width * 0.48, 470px);
     scene: {
         word: Live.active-profile.to-uppercase(),
@@ -45,7 +54,7 @@ export component ProfilesPage inherits Page {
         on: root.on; order: 1;
         x: root.m; y: root.top + root.body * 0.40;
         width: root.left; height: root.bottom - self.y - Theme.u * 2;
-        Scroll {
+        list := Scroll {
             width: 100%;
             height: 100%;
             Fold {
@@ -65,6 +74,7 @@ export component ProfilesPage inherits Page {
                         spacing: Theme.gap;
                         VerticalLayout { alignment: center; quiet := Switch { label: "Без предупреждений NEXUS"; } }
                         Label { text: "Без предупреждений"; }
+                        Rectangle { width: Theme.u * 6; }
                         VerticalLayout { alignment: center; still := Switch { label: "Без анимаций"; } }
                         Label { text: "Без анимаций"; horizontal-stretch: 1; }
                     }
@@ -83,13 +93,15 @@ export component ProfilesPage inherits Page {
                     }
                 }
             }
-            for p in Live.profiles: Name {
+            for p[i] in Live.profiles: Name {
                 preset: p;
                 active: Live.active-profile == p.name;
                 clicked => { Live.select-profile(p.name); }
+                changed hovered => { if (self.hovered) { root.peek = i; } else if (root.peek == i) { root.peek = -1; } }
+                changed focused => { if (self.focused) { root.peek = i; } else if (root.peek == i) { root.peek = -1; } }
             }
-            Rectangle { height: Theme.u * 8; }
-            Label { text: "Переключать без вас"; font-weight: 700; height: Theme.u * 9; }
+            Rectangle { height: Theme.u * 5; }
+            Label { text: "Переключать автоматически"; font-weight: 700; height: Theme.u * 9; }
             Rectangle { height: 1px; background: Theme.line-strong; }
             SwitchRow { title: "«Игровой», когда открыта игра из Steam"; note: "Прежний профиль после игры выберите сами"; checked <=> Live.game; toggled => { Live.automate(); } }
             SwitchRow { title: "«Ночной» после 23:00"; note: "Утром прежний профиль выберите сами"; checked <=> Live.night; toggled => { Live.automate(); } }
@@ -109,9 +121,9 @@ export component ProfilesPage inherits Page {
         Rectangle { horizontal-stretch: 1; }
         Note {
             wrap: no-wrap;
-            text: (root.now.volume < 0 ? "Громкость не меняется" : "Громкость " + root.now.volume + "%")
+            text: root.now.name + ": " + (root.now.volume < 0 ? "громкость не меняется" : "громкость " + root.now.volume + "%")
                 + (root.now.quiet ? ", без предупреждений" : "") + (root.now.reduced ? ", без анимаций" : "")
-                + (Live.active-profile == "Ночной" ? ", тёмная сцена" : "");
+                + (root.now.name == "Ночной" ? ", тёмная сцена" : "");
         }
     }
 }

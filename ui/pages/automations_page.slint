@@ -6,19 +6,25 @@ component Hotkey inherits Row {
     in property <string> keys;
     in property <int> id;
     in-out property <bool> on;
-    IconButton { icon: "copy"; label: "Скопировать строку для конфигурации Hyprland: " + root.title; clicked => { Live.copy-bind(root.id); } }
+    in property <string> does;
+    note: root.keys + ". " + root.does;
+    // Under the pointer or the keyboard focus.
+    out property <bool> seen: root.hovered || copy.focused || turn.focused;
+    copy := IconButton { icon: "copy"; label: "Скопировать строку для файла настроек Hyprland, не для терминала: " + root.title; clicked => { Live.copy-bind(root.id); } }
     VerticalLayout {
         alignment: center;
-        Switch { label: root.title + ", " + root.keys; checked <=> root.on; toggled => { Live.automate(); } }
+        turn := Switch { label: root.title + ", " + root.keys; checked <=> root.on; toggled => { Live.automate(); } }
     }
 }
 
 export component AutomationsPage inherits Page {
     property <int> tab;
     property <bool> mail-form;
+    property <string> code: Live.otp-code;
+    changed code => { if (root.code != "") { root.tab = 2; } }
     // The combination under the pointer, or the first one.
     property <int> seen;
-    property <int> hovered: k0.hovered ? 0 : k1.hovered ? 1 : k2.hovered ? 2 : k3.hovered ? 3 : -1;
+    property <int> hovered: k0.seen ? 0 : k1.seen ? 1 : k2.seen ? 2 : k3.seen ? 3 : -1;
     changed hovered => { if (self.hovered >= 0) { self.seen = self.hovered; } }
     property <bool> working: root.tab == 0 ? [Live.hotkey-layout, Live.hotkey-word, Live.hotkey-ocr, Live.hotkey-picker][root.seen]
         : root.tab == 1 ? Live.clean
@@ -28,11 +34,17 @@ export component AutomationsPage inherits Page {
     property <length> left: max(root.width * 0.50, 460px);
     property <float> down: root.hovered >= 0 ? 1 : 0.12;
     scene: {
-        word: "АВТОМАТИКА",
-        x: root.m + root.body * 0.006, y: root.top + root.body * 0.075,
-        size: root.body * 0.36, room: root.width - root.m * 2,
-        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.48, cy: root.top + root.body * 0.60,
-        half: min(root.body * 0.36, (root.width - root.left - root.m * 2) * (root.tab == 0 ? 0.335 : 0.36)), floor: 1, form: root.tab == 0 ? 4 : 5,
+        // The combination the keys below stand for; on the other tabs, what the rules do now.
+        word: root.tab == 0 ? ["SUPER SHIFT R", "SUPER SHIFT W", "SUPER SHIFT O", "SUPER ALT P"][root.seen]
+            : root.tab == 1 ? (Live.clean ? "ЧИСТО" : "КАК ЕСТЬ")
+            : root.tab == 2 ? (Live.otp-code != "" ? "КОД ЕСТЬ" : root.working ? "ЖДЁТ КОД" : "БЕЗ КОДОВ")
+            : root.tab == 3 ? (Live.caffeine ? "НЕ СПИТ" : root.working ? "ПО ПРАВИЛУ" : "КАК ВСЕГДА")
+            : Live.action-busy ? "СЕЙЧАС" : "РАЗОВО",
+        x: root.m, y: root.top + root.body * 0.075,
+        // Room for the feet of «Д» above the tabs.
+        size: root.body * (root.tab == 0 ? 0.36 : 0.315), room: root.width - root.m * 2,
+        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.45, cy: root.top + root.body * 0.63,
+        half: min(root.body * 0.36, (root.width - root.left - root.m * 2) * (root.tab == 0 ? 0.32 : 0.30)), floor: 1, form: root.tab == 0 ? 4 : 5,
         a: root.tab == 0 ? root.down : root.working ? 1 : 0,
         b: root.tab == 0 ? root.down : 0,
         c: root.tab == 0 ? root.down : 1,
@@ -55,10 +67,10 @@ export component AutomationsPage inherits Page {
             VerticalLayout {
                 visible: root.tab == 0;
                 height: root.tab == 0 ? self.preferred-height : 0px;
-                k0 := Hotkey { id: 0; title: "Исправить раскладку"; note: "ghbdtn станет «привет»"; keys: "Super+Shift+R"; on <=> Live.hotkey-layout; }
-                k1 := Hotkey { id: 1; title: "Исправить последнее слово"; note: "Выделять ничего не нужно"; keys: "Super+Shift+W"; on <=> Live.hotkey-word; }
-                k2 := Hotkey { id: 2; title: "Текст с экрана"; note: "Из выделенной области в буфер"; keys: "Super+Shift+O"; on <=> Live.hotkey-ocr; }
-                k3 := Hotkey { id: 3; title: "Цвет с экрана"; note: "Код #HEX в буфер"; keys: "Super+Alt+P"; last: true; on <=> Live.hotkey-picker; }
+                k0 := Hotkey { id: 0; title: "Исправить раскладку"; does: "ghbdtn станет «привет»"; keys: "Super+Shift+R"; on <=> Live.hotkey-layout; }
+                k1 := Hotkey { id: 1; title: "Исправить последнее слово"; does: "Выделять ничего не нужно"; keys: "Super+Shift+W"; on <=> Live.hotkey-word; }
+                k2 := Hotkey { id: 2; title: "Текст с экрана"; does: "Из выделенной области в буфер"; keys: "Super+Shift+O"; on <=> Live.hotkey-ocr; }
+                k3 := Hotkey { id: 3; title: "Цвет с экрана"; does: "Код #HEX в буфер"; keys: "Super+Alt+P"; last: true; on <=> Live.hotkey-picker; }
             }
             if root.tab == 1: VerticalLayout {
                 SwitchRow { title: "Очищать ссылки"; note: "Рекламные метки исчезают сразу после копирования"; checked <=> Live.clean; toggled => { Live.automate(); } }
@@ -74,7 +86,10 @@ export component AutomationsPage inherits Page {
                     TextAction { text: "Очистить"; label: "Очистить оформление в буфере"; clicked => { Live.strip-formatting(); } }
                 }
             }
-            if root.tab == 2: VerticalLayout {
+            // Kept alive, so typed text survives a look at another tab.
+            VerticalLayout {
+                visible: root.tab == 2;
+                height: root.tab == 2 ? self.preferred-height : 0px;
                 if Live.otp-code != "": Rectangle {
                     height: Theme.u * 28;
                     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
@@ -128,7 +143,9 @@ export component AutomationsPage inherits Page {
                     }
                 }
             }
-            if root.tab == 3: VerticalLayout {
+            VerticalLayout {
+                visible: root.tab == 3;
+                height: root.tab == 3 ? self.preferred-height : 0px;
                 SwitchRow { title: "Своя раскладка для программ"; note: "Переключается при переходе в окно"; last: true; checked <=> Live.layout; toggled => { Live.automate(); } }
                 HorizontalLayout {
                     spacing: Theme.u * 4;
@@ -162,19 +179,6 @@ export component AutomationsPage inherits Page {
                 Row { title: "Папка загрузок"; last: true; TextAction { text: "Открыть"; label: "Открыть загрузки"; clicked => { Live.action(3); } } }
             }
         }
-    }
-
-    // The combination in full, right under the keys it is about.
-    if root.tab == 0: Display {
-        x: root.m * 2 + root.left;
-        y: root.bottom - self.height - Theme.u * 9;
-        width: root.width - self.x - root.m;
-        room: self.width;
-        on: root.on;
-        align: center;
-        size: Theme.u * 15;
-        text: ["SUPER  SHIFT  R", "SUPER  SHIFT  W", "SUPER  SHIFT  O", "SUPER  ALT  P"][root.seen];
-        ink: root.working ? Theme.text-1 : Theme.text-3;
     }
 
     Foot {

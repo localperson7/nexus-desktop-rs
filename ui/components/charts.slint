@@ -26,11 +26,8 @@ component Series inherits Rectangle {
 }
 
 component EndLabel inherits Text {
-    in property <float> value;
     in property <bool> leads;
-    in property <length> tall;
-    y: clamp(root.tall * (1 - root.value / 100) - self.height / 2, 0px, root.tall - self.height);
-    visible: root.value >= 0;
+    vertical-alignment: center;
     color: root.leads ? Theme.text-1 : Theme.text-3;
     font-size: Theme.fs-s;
     font-weight: root.leads ? 700 : 400;
@@ -58,6 +55,7 @@ export component HistoryChart inherits Rectangle {
         Series { index: 2; leads: root.lead == 2; }
         if Telemetry.has-gpu: Series { index: 1; leads: root.lead == 1; }
         Series { index: 0; leads: root.lead == 0; }
+        Text { x: 0; y: Theme.u; text: "100%"; color: Theme.text-3; font-size: Theme.fs-s; }
         // The present moment.
         if Telemetry.ready: Rectangle {
             property <float> v: root.lead == 0 ? Telemetry.cpu : root.lead == 1 ? Telemetry.gpu : root.lead == 2 ? Telemetry.ram : -1;
@@ -75,9 +73,23 @@ export component HistoryChart inherits Rectangle {
         y: field.y;
         width: root.names - Theme.u * 3;
         height: field.height;
-        EndLabel { x: 0; text: "Процессор"; value: Telemetry.cpu; leads: root.lead == 0; tall: parent.height; visible: root.lead == 0 || abs(Telemetry.cpu - (root.lead == 1 ? Telemetry.gpu : Telemetry.ram)) > 14; }
-        EndLabel { x: 0; text: "Видеокарта"; value: Telemetry.gpu; leads: root.lead == 1; tall: parent.height; visible: Telemetry.gpu >= 0 && (root.lead == 1 || (abs(Telemetry.gpu - Telemetry.cpu) > 14 && abs(Telemetry.gpu - Telemetry.ram) > 14)); }
-        EndLabel { x: 0; text: "Память"; value: Telemetry.ram; leads: root.lead == 2; tall: parent.height; visible: root.lead != 0 || abs(Telemetry.cpu - Telemetry.ram) > 14; }
+        // Names keep to the ends of their lines, but make room for each other.
+        property <length> step: Theme.fs-s * 1.35;
+        pure function rest(v: float) -> length { return clamp(self.height * (1 - v / 100) - self.step / 2, 0px, self.height - self.step); }
+        pure function apart(y: length, fixed: length) -> length {
+            return abs(y - fixed) >= self.step ? y
+                : (y <= fixed && fixed - self.step >= 0px) || fixed + 2 * self.step > self.height ? fixed - self.step : fixed + self.step;
+        }
+        pure function third(y: length, a: length, b: length) -> length {
+            return abs(y - a) >= self.step && abs(y - b) >= self.step ? y
+                : (y <= max(a, b) && min(a, b) - self.step >= 0px) || max(a, b) + 2 * self.step > self.height ? min(a, b) - self.step : max(a, b) + self.step;
+        }
+        property <length> first: self.rest(root.lead == 0 ? Telemetry.cpu : root.lead == 1 ? Telemetry.gpu : Telemetry.ram);
+        property <length> second: self.apart(self.rest(root.lead == 2 ? Telemetry.cpu : Telemetry.ram), self.first);
+        property <length> last: root.lead == 1 ? self.third(self.rest(Telemetry.cpu), self.first, self.second) : self.third(self.rest(Telemetry.gpu), self.first, self.second);
+        EndLabel { x: 0; y: root.lead == 0 ? parent.first : root.lead == 1 ? parent.last : parent.second; height: parent.step; text: "Процессор"; leads: root.lead == 0; visible: Telemetry.cpu >= 0; }
+        EndLabel { x: 0; y: root.lead == 1 ? parent.first : parent.last; height: parent.step; text: "Видеокарта"; leads: root.lead == 1; visible: Telemetry.gpu >= 0; }
+        EndLabel { x: 0; y: root.lead == 2 ? parent.first : parent.second; height: parent.step; text: "Память"; leads: root.lead == 2; visible: Telemetry.ram >= 0; }
     }
     Text { x: 0; y: parent.height - self.height; text: Telemetry.span + " назад"; color: Theme.text-3; font-size: Theme.fs-s; }
     Text { x: field.width - self.width; y: parent.height - self.height; text: "сейчас"; color: Theme.text-3; font-size: Theme.fs-s; }

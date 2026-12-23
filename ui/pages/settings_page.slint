@@ -10,7 +10,10 @@ export component SettingsPage inherits Page {
     property <length> left: max(root.width * 0.50, 480px);
     property <length> control: root.left * 0.52;
     scene: {
-        word: "НАСТРОЙКИ",
+        // How things are now, not the name of the tab.
+        word: root.tab == 1 ? (Live.keep-in-tray ? "В ТРЕЕ" : "В ОКНЕ")
+            : root.tab == 2 ? (Live.tools-missing > 0 ? "НЕ ВСЁ" : "ВСЁ ЕСТЬ")
+            : Theme.light ? "СВЕТ" : "ТЕНЬ",
         x: root.m, y: root.top + root.body * 0.095,
         size: root.body * 0.40, room: root.width * 0.74,
         cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.40, cy: root.top + root.body * 0.53,
@@ -32,13 +35,13 @@ export component SettingsPage inherits Page {
             height: 100%;
             if root.tab == 0: VerticalLayout {
                 Row {
-                    title: "Сцена";
-                    note: root.night ? "«Ночной» держит тёмную, пока включён" : "";
-                    Choice { width: root.control; label: "Сцена"; model: ["Тёмная", "Светлая", "Системная"]; enabled: !root.night; controlled: true; index: Theme.mode; selected(i) => { Theme.mode = i; Live.save(); } }
+                    title: "Оформление";
+                    note: root.night ? "«Ночной» держит тёмное, пока включён" : "";
+                    Choice { width: root.control; bare: true; label: "Оформление"; model: ["Тёмное", "Светлое", "Системное"]; enabled: !root.night; controlled: true; index: Theme.mode; selected(i) => { Theme.mode = i; Live.save(); } }
                 }
                 Row {
                     title: "Сила материи";
-                    note: Theme.matter < 1 ? "Гладкие формы" : "";
+                    note: Theme.matter < 1 ? "Гладкие формы" : round(Theme.matter) + "%";
                     VerticalLayout {
                         alignment: center;
                         width: root.control;
@@ -46,9 +49,9 @@ export component SettingsPage inherits Page {
                     }
                 }
                 Row {
-                    title: "Качество";
+                    title: "Качество графики";
                     note: ["Полное разрешение", "Засыпает в покое", "Движется только в ответ"][Theme.quality];
-                    Choice { width: root.control; label: "Качество"; model: ["Высшее", "Обычное", "Экономия"]; index <=> Theme.quality; selected => { Live.save(); } }
+                    Choice { width: root.control; bare: true; label: "Качество графики"; model: ["Высшее", "Обычное", "Экономия"]; index <=> Theme.quality; selected => { Live.save(); } }
                 }
                 Row {
                     title: "Анимации";
@@ -57,7 +60,10 @@ export component SettingsPage inherits Page {
                     Switch { label: "Анимации"; controlled: true; checked: !Theme.reduced-motion; toggled(on) => { Live.set-reduced-motion(!on); } }
                 }
             }
-            if root.tab == 1: VerticalLayout {
+            // Kept alive, so an unsaved name survives a look at another tab.
+            VerticalLayout {
+                visible: root.tab == 1;
+                height: root.tab == 1 ? self.preferred-height : 0px;
                 Row {
                     title: "Начальный раздел";
                     Select {
@@ -99,13 +105,18 @@ export component SettingsPage inherits Page {
             }
             if root.tab == 2: VerticalLayout {
                 for t[i] in Live.tools: Rectangle {
-                    height: Theme.u * 11;
+                    height: Theme.u * (t.found ? 11 : 15);
                     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
                     HorizontalLayout {
                         spacing: Theme.u * 4;
                         VerticalLayout { alignment: center; LineIcon { symbol: t.found ? "check" : "alert"; ink: t.found ? Theme.text-2 : Theme.text-1; } }
                         Label { text: t.name; font-weight: 700; horizontal-stretch: 0; }
-                        Note { text: t.found ? t.purpose : "Нет. sudo pacman -S " + t.name; color: t.found ? Theme.text-2 : Theme.text-1; font-weight: t.found ? 400 : 700; horizontal-stretch: 1; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Note { text: t.found ? t.purpose : "Не найдено: " + t.purpose; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
+                            if !t.found: Note { text: "sudo pacman -S " + t.name; color: Theme.text-1; font-weight: 700; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
+                        }
                     }
                 }
             }
