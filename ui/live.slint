@@ -16,6 +16,10 @@ export struct Preset {
 export struct Entry { user: bool, body: string, state: int, draft: string, near: string, far: string }
 export struct Channel { ids: [int], devices: [string], index: int, volume: int, muted: bool }
 export struct FileRow { name: string, path: string, size: string }
+// A file of the downloads folder; `archive` can be looked into.
+export struct Fetched { name: string, path: string, note: string, archive: bool }
+// A file inside an archive. `outside` would leave the folder it is unpacked into.
+export struct Packed { name: string, size: string, outside: bool }
 export struct Core { label: string, usage: float }
 export struct Storage { mount: string, fs: string, usage: float, capacity: string }
 export struct Process { name: string, pid: string, cpu: string, memory: string }
@@ -88,7 +92,13 @@ export global Live {
     in-out property <bool> hotkey-clipboard;
     in-out property <string> picked-hex;
     in-out property <color> picked-color;
-    in-out property <bool> alert;
+    // The part that has been at its limit for long: 0 none, 1 processor, 2 graphics card, 3 memory.
+    in-out property <int> strain;
+    // Whether a word about it is wanted now.
+    out property <bool> alert: root.gpu && root.strain > 0 && !root.quiet && !root.paused;
+    // The metric the monitor looks at; memory also orders the processes.
+    in-out property <int> lead;
+    callback rank(bool);
     callback automate();
     callback copy-bind(int);
     callback clip(bool, bool);
@@ -112,6 +122,55 @@ export global Live {
     callback undo-clip();
     in-out property <bool> can-undo;
     callback strip-formatting();
+
+    // Newest downloads and the archive that is being looked into.
+    in-out property <bool> recent-open;
+    in-out property <bool> recent-busy;
+    in-out property <[Fetched]> recent;
+    callback list-recent();
+    callback copy-path(string);
+    public function open-recent() {
+        recent-open = true;
+        recent-busy = true;
+        list-recent();
+    }
+    public function close-recent() {
+        close-archive();
+        recent-open = false;
+        recent-busy = false;
+        recent = [];
+    }
+    in-out property <string> archive-path;
+    in-out property <string> archive-name;
+    in-out property <bool> archive-picked;
+    in-out property <bool> archive-busy;
+    in-out property <string> archive-note;
+    in-out property <string> archive-warning;
+    in-out property <string> archive-more;
+    in-out property <[Packed]> archive-rows;
+    callback pick-archive();
+    callback read-archive(string);
+    callback drop-archive();
+    // `picked` from the disk, otherwise one of the list above.
+    public function look-inside(path: string, name: string, picked: bool) {
+        close-archive();
+        archive-path = path;
+        archive-name = name;
+        archive-picked = picked;
+        archive-busy = true;
+        read-archive(path);
+    }
+    public function close-archive() {
+        drop-archive();
+        archive-path = "";
+        archive-name = "";
+        archive-picked = false;
+        archive-busy = false;
+        archive-note = "";
+        archive-warning = "";
+        archive-more = "";
+        archive-rows = [];
+    }
     callback run-ocr();
     callback run-color-picker();
     callback copy-otp();

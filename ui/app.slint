@@ -1,4 +1,4 @@
-import { Channel, Core, Entry, FileRow, Live, Preset, Process, Storage, Telemetry, Tool, Voice } from "live.slint";
+import { Channel, Core, Entry, Fetched, FileRow, Live, Packed, Preset, Process, Storage, Telemetry, Tool, Voice } from "live.slint";
 import { Ease, Scene, Stage, Theme } from "theme.slint";
 import { LineIcon } from "components/line_icon.slint";
 import { NexusLogo } from "components/nexus_logo.slint";
@@ -13,7 +13,7 @@ import { MediaPage } from "pages/media_page.slint";
 import { SettingsPage } from "pages/settings_page.slint";
 import { ProfilesPage } from "pages/profiles_page.slint";
 
-export { Channel, Core, Entry, FileRow, Live, Preset, Process, Stage, Storage, Telemetry, Theme, Tool, Voice }
+export { Channel, Core, Entry, Fetched, FileRow, Live, Packed, Preset, Process, Stage, Storage, Telemetry, Theme, Tool, Voice }
 
 struct Section { page: int, title: string }
 
@@ -87,6 +87,12 @@ export component AppWindow inherits Window {
     forward-focus: shortcuts;
 
     in-out property <int> active-page;
+    // A load that lasts: what is said about it, and the way to the chart and the processes.
+    property <string> strained: [@tr("Процессор занят больше минуты. Открыть монитор"), @tr("Видеокарта занята больше минуты. Открыть монитор"), @tr("Память занята больше минуты. Открыть монитор")][max(0, Live.strain - 1)];
+    public function open-load() {
+        if (Live.strain > 0) { Live.lead = Live.strain - 1; }
+        root.active-page = 2;
+    }
     // Page numbers are stored in the settings file; only the order here is free to change.
     // Where the open page stands in the row of sections.
     property <int> place: root.active-page == 2 ? 1 : root.active-page == 1 ? 2 : root.active-page == 3 ? 3 : root.active-page == 4 ? 4 : root.active-page == 8 ? 5 : root.active-page == 5 ? 6 : root.active-page == 6 ? 7 : root.active-page == 7 ? 8 : 0;
@@ -186,6 +192,7 @@ export component AppWindow inherits Window {
         focus-on-click: false;
         capture-key-pressed(e) => {
             if (e.text == Key.Escape && (Live.clip-result != "" || Live.text-mode)) { Live.clear-preview(); return accept; }
+            if (e.text == Key.Escape && Live.archive-path != "") { Live.close-archive(); return accept; }
             if (e.text == Key.Escape && Live.toast-open) { Live.toast-open = false; return accept; }
             if (e.text == Key.Escape && Live.editing && root.active-page == 8) { Live.editing = false; return accept; }
             if (e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && !e.modifiers.meta) {
@@ -261,9 +268,9 @@ export component AppWindow inherits Window {
                 if root.width > 1240px && !Live.paused && !Live.alert: Note { text: Telemetry.clock; wrap: no-wrap; }
                 HorizontalLayout {
                     spacing: Theme.u;
-                    if Live.alert && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "alert"; active: true; label: @tr("Видеокарта загружена на 95% и больше"); clicked => { root.active-page = 2; } } }
+                    if Live.alert && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "alert"; active: true; label: root.strained; clicked => { root.open-load(); } } }
                     if Live.paused && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "play"; active: true; label: @tr("Датчики на паузе. Продолжить опрос"); clicked => { Live.toggle-monitoring(); } } }
-                    if Live.alert && root.width > 1120px: TextAction { text: @tr("Видеокарта 95%"); icon: "alert"; label: @tr("Видеокарта загружена на 95% и больше. Открыть монитор"); clicked => { root.active-page = 2; } }
+                    if Live.alert && root.width > 1120px: TextAction { text: [@tr("Процессор занят"), @tr("Видеокарта занята"), @tr("Память занята")][Live.strain - 1]; icon: "alert"; label: root.strained; clicked => { root.open-load(); } }
                     if Live.paused && root.width > 1120px: TextAction { text: @tr("Датчики на паузе"); icon: "play"; label: @tr("Датчики на паузе. Продолжить опрос"); clicked => { Live.toggle-monitoring(); } }
                     if (Live.paused || Live.alert) && root.width > 1120px: Rectangle { width: Theme.u * 3; }
                     VerticalLayout {

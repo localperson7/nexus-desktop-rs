@@ -106,13 +106,8 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
             ))
         }
         3 => {
-            let path = r
-                .run("xdg-user-dir", &["DOWNLOAD"])
+            let path = crate::automations::downloads::folder(r)
                 .await
-                .ok()
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
                 .ok_or(crate::lang::t("Не найден каталог загрузок"))?;
             if !path.is_dir() {
                 return Err(crate::tr!("Папки нет: {}", path.display()));

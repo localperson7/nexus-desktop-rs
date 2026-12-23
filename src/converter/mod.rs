@@ -109,13 +109,8 @@ pub async fn dir_picker() -> Result<Option<String>> {
 }
 
 pub async fn default_media_dir() -> String {
-    Linux
-        .run("xdg-user-dir", &["DOWNLOAD"])
+    crate::automations::downloads::folder(&Linux)
         .await
-        .ok()
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
         .map(|p| p.join("NEXUS Media").display().to_string())
         .unwrap_or_else(|| "~/Downloads/NEXUS Media".to_string())
 }

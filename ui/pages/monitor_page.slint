@@ -41,7 +41,8 @@ component Metric inherits Press {
 }
 
 export component MonitorPage inherits Page {
-    property <int> lead;
+    property <bool> by-memory: Live.lead == 2;
+    changed by-memory => { Live.rank(root.by-memory); }
     // 960 px wide windows keep the table, wide ones let it breathe.
     property <length> table: clamp(root.width * 0.30, 268px, 520px);
     property <length> left: root.width - 3 * root.m - root.table;
@@ -58,10 +59,10 @@ export component MonitorPage inherits Page {
         x: root.m; y: root.top + root.body * 0.065;
         width: root.left; height: numbers.preferred-height;
         numbers := HorizontalLayout {
-            Metric { on: root.on; size: root.size; name: @tr("Процессор"); value: Telemetry.cpu; side: Telemetry.cpu-temp + ", " + Telemetry.cpu-freq; chosen: root.lead == 0; clicked => { root.lead = 0; } }
-            Metric { on: root.on; size: root.size; name: @tr("Видеокарта"); value: Telemetry.gpu; side: Telemetry.has-gpu ? Telemetry.gpu-temp + ", " + Telemetry.gpu-power : @tr("Нет датчика NVIDIA"); enabled: Telemetry.has-gpu; chosen: root.lead == 1; clicked => { root.lead = 1; } }
-            Metric { on: root.on; size: root.size; name: @tr("Память"); value: Telemetry.ram; side: Telemetry.ram-text; chosen: root.lead == 2; clicked => { root.lead = 2; } }
-            Metric { on: root.on; size: root.size; name: @tr("Видеопамять"); value: Telemetry.vram; side: Telemetry.vram-text; enabled: Telemetry.has-gpu; chosen: false; hint: @tr("Откроет график видеокарты"); clicked => { root.lead = 1; } }
+            Metric { on: root.on; size: root.size; name: @tr("Процессор"); value: Telemetry.cpu; side: Telemetry.cpu-temp + ", " + Telemetry.cpu-freq; chosen: Live.lead == 0; clicked => { Live.lead = 0; } }
+            Metric { on: root.on; size: root.size; name: @tr("Видеокарта"); value: Telemetry.gpu; side: Telemetry.has-gpu ? Telemetry.gpu-temp + ", " + Telemetry.gpu-power : @tr("Нет датчика NVIDIA"); enabled: Telemetry.has-gpu; chosen: Live.lead == 1; clicked => { Live.lead = 1; } }
+            Metric { on: root.on; size: root.size; name: @tr("Память"); value: Telemetry.ram; side: Telemetry.ram-text; chosen: Live.lead == 2; clicked => { Live.lead = 2; } }
+            Metric { on: root.on; size: root.size; name: @tr("Видеопамять"); value: Telemetry.vram; side: Telemetry.vram-text; enabled: Telemetry.has-gpu; chosen: false; hint: @tr("Откроет график видеокарты"); clicked => { Live.lead = 1; } }
         }
     }
 
@@ -85,14 +86,14 @@ export component MonitorPage inherits Page {
         width: root.left; height: Theme.u * 7;
         HorizontalLayout {
             Note { text: Telemetry.cpu-cores-text; wrap: no-wrap; overflow: elide; horizontal-stretch: 1; }
-            Note { text: root.lead == 1 ? Telemetry.gpu-name : Telemetry.cpu-model; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
+            Note { text: Live.lead == 1 ? Telemetry.gpu-name : Telemetry.cpu-model; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
         }
     }
     Arrive {
         on: root.on; order: 3;
         x: root.m; y: root.ground + root.crest * 0.17 + Theme.u * 12;
         width: root.left; height: root.bottom - self.y - Theme.u * 3;
-        HistoryChart { lead: root.lead; }
+        HistoryChart { lead: Live.lead; }
     }
 
     Arrive {
@@ -115,8 +116,8 @@ export component MonitorPage inherits Page {
                     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
                     HorizontalLayout {
                         Label { text: p.name; horizontal-stretch: 1; min-width: 0px; }
-                        Label { text: p.cpu; width: Theme.u * 13; horizontal-alignment: right; font-weight: 700; }
-                        Label { text: p.memory; width: Theme.u * 19; horizontal-alignment: right; color: Theme.text-2; }
+                        Label { text: p.cpu; width: Theme.u * 13; horizontal-alignment: right; font-weight: root.by-memory ? 400 : 700; color: root.by-memory ? Theme.text-2 : Theme.text-1; }
+                        Label { text: p.memory; width: Theme.u * 19; horizontal-alignment: right; font-weight: root.by-memory ? 700 : 400; color: root.by-memory ? Theme.text-1 : Theme.text-2; }
                     }
                 }
             }

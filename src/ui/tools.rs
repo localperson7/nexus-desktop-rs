@@ -78,6 +78,7 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
     let jobs = converter_tools(app, rt, config.clone());
     let code = CopiedCode::default();
     one_click_tools(app, rt);
+    files::wire(app, rt);
 
     let l = app.global::<Live>();
     let initial = config.lock().unwrap().options.automation.clone();
@@ -1021,7 +1022,7 @@ async fn watch_mail(
     }
 }
 
-/// Night profile and the GPU load warning.
+/// Night profile.
 async fn watch_schedule(app: slint::Weak<AppWindow>, mut rx: watch::Receiver<(Rules, String)>) {
     let mut was_night = false;
     let mut enabled = false;
@@ -1035,25 +1036,17 @@ async fn watch_schedule(app: slint::Weak<AppWindow>, mut rx: watch::Receiver<(Ru
         let night = rules.night && !(7..23).contains(&hour);
         let switch = night && !was_night;
         was_night = night;
-        let gpu = rules.gpu;
         let alive = app.upgrade_in_event_loop(move |a| {
             if switch {
                 switch_profile(&a, "Ночной");
             }
-            let l = a.global::<Live>();
-            l.set_alert(
-                gpu && !l.get_quiet()
-                    && !l.get_paused()
-                    && a.global::<Telemetry>().get_gpu() >= 95.,
-            );
         });
         if alive.is_err() {
             break;
         }
-        let idle = !(rules.night || rules.gpu);
         tokio::select! {
             changed = rx.changed() => if changed.is_err() { break },
-            _ = tokio::time::sleep(Duration::from_secs(10)), if !idle => {}
+            _ = tokio::time::sleep(Duration::from_secs(10)), if rules.night => {}
         }
     }
 }

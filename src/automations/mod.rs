@@ -1,3 +1,5 @@
+pub mod archive;
+pub mod downloads;
 pub mod mail;
 pub mod otp;
 pub mod watchers;
@@ -20,6 +22,7 @@ pub struct Rules {
     pub rules: String,
     pub game: bool,
     pub night: bool,
+    /// Word about a load that lasts, of any part: the name in the file is older than the rule.
     pub gpu: bool,
     pub otp_dbus: bool,
     pub gmail_enabled: bool,
@@ -123,6 +126,23 @@ pub async fn notify(text: impl AsRef<str>) {
             ],
         )
         .await;
+}
+
+/// Desktop notification with one button. `true` when the button was pressed; a notification that
+/// is ignored or put away does nothing.
+pub async fn offer(text: &str, button: &str) -> bool {
+    let shown = Command::new("notify-send")
+        .args(["--app-name=NEXUS", "--expire-time=15000", "--urgency=low"])
+        .arg(format!("--action=open={button}"))
+        .args(["--", "NEXUS", text])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    // Some notification centres never report that a message is gone.
+    tokio::time::timeout(std::time::Duration::from_secs(120), shown)
+        .await
+        .is_ok_and(|out| out.is_ok_and(|o| o.stdout.trim_ascii() == b"open"))
 }
 
 /// Puts text into the clipboard. `sensitive` asks history managers not to store it.

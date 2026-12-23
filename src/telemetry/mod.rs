@@ -5,6 +5,7 @@ pub mod plot;
 pub mod processes;
 pub mod state;
 pub mod storage;
+pub mod strain;
 
 use cpu::CpuSnapshot;
 use gpu::{GpuProbe, GpuSnapshot};
@@ -176,6 +177,8 @@ pub struct TelemetryControls {
     pub active: AtomicBool,
     pub interval_ms: AtomicU64,
     pub detail: AtomicU8,
+    /// Processes are ordered by memory instead of processor time.
+    pub by_memory: AtomicBool,
     pub force_refresh: Notify,
 }
 
@@ -185,6 +188,7 @@ impl TelemetryControls {
             active: AtomicBool::new(true),
             interval_ms: AtomicU64::new(interval_ms.clamp(500, 5000)),
             detail: AtomicU8::new(Detail::Sensors as u8),
+            by_memory: AtomicBool::new(false),
             force_refresh: Notify::new(),
         })
     }
@@ -231,7 +235,7 @@ impl TelemetryCollector {
         }
     }
 
-    pub fn sample(&mut self, detail: Detail) -> TelemetrySnapshot {
+    pub fn sample(&mut self, detail: Detail, by_memory: bool) -> TelemetrySnapshot {
         self.system.refresh_cpu_all();
         self.system.refresh_memory();
         if detail >= Detail::Sensors {
@@ -261,7 +265,7 @@ impl TelemetryCollector {
         let gpu = self.gpu_probe.collect();
         let storage = storage::collect_storage(&self.disks);
         let processes = if detail == Detail::Processes {
-            processes::collect_top_processes(&self.system, 14, processes_ready)
+            processes::collect_top_processes(&self.system, 14, processes_ready, by_memory)
         } else {
             Vec::new()
         };
@@ -293,12 +297,15 @@ impl Default for TelemetryCollector {
 }
 
 /// Spawns the non-blocking background telemetry polling task on the Tokio runtime.
-pub fn spawn_telemetry_loop<F>(
+/// `on_strain` hears when a load that lasts begins and ends, whether or not the window is seen.
+pub fn spawn_telemetry_loop<F, S>(
     handle: &tokio::runtime::Handle,
     controls: Arc<TelemetryControls>,
     on_snapshot: F,
+    on_strain: S,
 ) where
     F: Fn(TelemetrySnapshot) + Send + Sync + 'static,
+    S: Fn(Option<strain::Part>) + Send + 'static,
 {
     let callback = Arc::new(on_snapshot);
     handle.spawn(async move {
@@ -311,6 +318,8 @@ pub fn spawn_telemetry_loop<F>(
         tokio::time::sleep(Duration::from_millis(240)).await;
 
         let mut interval = controls.interval_ms.load(Ordering::Relaxed);
+        let mut strain = strain::Strain::default();
+        let mut strained = None;
         loop {
             if !controls.active.load(Ordering::Relaxed) {
                 controls.force_refresh.notified().await;
@@ -327,13 +336,24 @@ pub fn spawn_telemetry_loop<F>(
                 collector.history = HistoryRing::new(60);
             }
             let detail = controls.detail();
+            let by_memory = controls.by_memory.load(Ordering::Relaxed);
             let (c, snap) = tokio::task::spawn_blocking(move || {
-                let s = collector.sample(detail);
+                let s = collector.sample(detail, by_memory);
                 (collector, s)
             })
             .await
             .expect("telemetry blocking task");
             collector = c;
+            let values = [
+                snap.cpu.total_usage_percent,
+                snap.gpu.utilization_percent,
+                snap.memory.usage_percent,
+            ];
+            let now = strain.read(values, std::time::Instant::now());
+            if now != strained {
+                strained = now;
+                on_strain(now);
+            }
             if detail > Detail::History {
                 callback(snap);
             }
@@ -383,22 +403,24 @@ mod tests {
     #[test]
     fn collector_produces_valid_linux_snapshot() {
         let mut collector = TelemetryCollector::new();
-        let first = collector.sample(Detail::Processes);
+        let first = collector.sample(Detail::Processes, false);
         // Before baseline settles, CPU usage must be None (never faked as 0%)
         assert!(first.cpu.total_usage_percent.is_none());
         assert!(first.memory.total_bytes > 0);
         assert!(first.memory.self_rss_mib.is_some());
 
         std::thread::sleep(Duration::from_millis(120));
-        let second = collector.sample(Detail::Processes);
+        let second = collector.sample(Detail::Processes, false);
         assert!(second.cpu.total_usage_percent.is_some());
         assert_eq!(second.history.samples().len(), 1);
         assert!(second.processes.iter().any(|p| p.cpu_percent.is_some()));
         // Hidden window: history continues, the process list is not read.
-        let hidden = collector.sample(Detail::History);
+        let hidden = collector.sample(Detail::History, false);
         assert!(hidden.processes.is_empty());
         assert_eq!(hidden.history.samples().len(), 2);
-        let back = collector.sample(Detail::Processes);
+        let back = collector.sample(Detail::Processes, false);
         assert!(back.processes.iter().all(|p| p.cpu_percent.is_none()));
+        let heavy = collector.sample(Detail::Processes, true).processes;
+        assert!(heavy.is_sorted_by(|a, b| a.rss_mib >= b.rss_mib));
     }
 }

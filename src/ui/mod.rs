@@ -20,6 +20,7 @@ mod chat;
 #[cfg(any(test, feature = "demo"))]
 mod demo;
 mod desk;
+mod files;
 mod live;
 mod preferences;
 mod reveal;
@@ -193,6 +194,40 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     t.set_state(now.word().into());
     t.set_state_note(note.into());
     t.set_ready(true);
+}
+
+/// A load that lasts is marked beside the sections. With the window out of sight the word goes to
+/// the notifications instead, at most once in ten minutes.
+fn show_strain(app: &AppWindow, rt: &Handle, part: Option<telemetry::strain::Part>) {
+    use telemetry::strain::Part;
+    if cfg!(feature = "demo") {
+        return;
+    }
+    let l = app.global::<Live>();
+    l.set_strain(part.map_or(0, |p| p as i32));
+    let seen = UI.with(|ui| ui.borrow().as_ref().is_none_or(|ui| ui.1.borrow().visible));
+    let recently = NOTIFIED
+        .get()
+        .is_some_and(|at| at.elapsed() < Duration::from_secs(600));
+    let Some(part) = part.filter(|_| l.get_alert() && !seen && !recently) else {
+        return;
+    };
+    NOTIFIED.set(Some(std::time::Instant::now()));
+    let text = crate::lang::t(match part {
+        Part::Cpu => "Процессор занят больше минуты",
+        Part::Gpu => "Видеокарта занята больше минуты",
+        Part::Ram => "Память почти заполнена больше минуты",
+    });
+    let (weak, rt) = (app.as_weak(), rt.clone());
+    rt.clone().spawn(async move {
+        if crate::automations::offer(text, crate::lang::t("Открыть монитор")).await {
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                app.global::<Live>().set_lead(part as i32 - 1);
+                app.set_active_page(2);
+                tray::open(&app, &rt);
+            });
+        }
+    });
 }
 
 fn series(index: i32) -> fn(&HistorySample) -> Option<f32> {
@@ -373,6 +408,11 @@ pub fn run_app(
         page_view.send_modify(|v| v.page = page);
         set_detail(&page_controls, *page_view.borrow());
     });
+    let page_controls = controls.clone();
+    l.on_rank(move |by_memory| {
+        page_controls.by_memory.store(by_memory, Ordering::Relaxed);
+        page_controls.force_refresh.notify_one();
+    });
     let mic_view = view.clone();
     let weak = app.as_weak();
     l.on_set_mic_mode(move |mic| {
@@ -435,7 +475,12 @@ pub fn run_app(
             RefCell::new(u64::MAX),
         ));
         UI.with(|ui| *ui.borrow_mut() = Some(shared));
-        spawn_telemetry_loop(&runtime, controls, move |snap| {
+        let (strained, rt) = (app.as_weak(), runtime.clone());
+        let on_strain = move |part: Option<telemetry::strain::Part>| {
+            let rt = rt.clone();
+            let _ = strained.upgrade_in_event_loop(move |app| show_strain(&app, &rt, part));
+        };
+        let on_snapshot = move |snap: TelemetrySnapshot| {
             let drawn = frames.load(Ordering::Relaxed);
             let _ = weak.upgrade_in_event_loop(move |app| {
                 let Some(shared) = UI.with(|ui| ui.borrow().clone()) else {
@@ -456,7 +501,8 @@ pub fn run_app(
                 t.set_tick(t.get_tick().wrapping_add(1));
                 app.window().request_redraw();
             });
-        });
+        };
+        spawn_telemetry_loop(&runtime, controls, on_snapshot, on_strain);
     }
 
     #[cfg(feature = "demo")]
@@ -569,6 +615,8 @@ thread_local! {
     static UI: RefCell<Option<Rc<Shared>>> = const { RefCell::new(None) };
     /// The last readings on screen, to say them again in another language.
     static LAST: RefCell<Option<telemetry::TelemetrySnapshot>> = const { RefCell::new(None) };
+    /// When a load was last put into the notifications.
+    static NOTIFIED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
     /// The word on screen: leaving a state takes more than entering it.
     static STATE: std::cell::Cell<state::State> = const { std::cell::Cell::new(state::State::Unknown) };
 }

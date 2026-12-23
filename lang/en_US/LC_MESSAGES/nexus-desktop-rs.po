@@ -37,17 +37,8 @@ msgstr "Settings"
 msgid "Разделы"
 msgstr "Sections"
 
-msgid "Видеокарта загружена на 95% и больше"
-msgstr "The graphics card is at 95% load or more"
-
 msgid "Датчики на паузе. Продолжить опрос"
 msgstr "Sensors are paused. Resume"
-
-msgid "Видеокарта 95%"
-msgstr "Graphics card 95%"
-
-msgid "Видеокарта загружена на 95% и больше. Открыть монитор"
-msgstr "The graphics card is at 95% load or more. Open the monitor"
 
 msgid "Датчики на паузе"
 msgstr "Sensors are paused"
@@ -307,12 +298,6 @@ msgstr "Delete the address and password"
 msgid "Не гасить экран"
 msgstr "Keep the screen on"
 
-msgid "Предупреждать о нагрузке видеокарты"
-msgstr "Warn about graphics card load"
-
-msgid "Когда загрузка 95% и выше"
-msgstr "At 95% load and above"
-
 msgid "Своя раскладка для программ"
 msgstr "Keyboard layout per app"
 
@@ -363,9 +348,6 @@ msgstr "Open"
 
 msgid "Открыть терминал"
 msgstr "Open a terminal"
-
-msgid "Папка загрузок"
-msgstr "Downloads folder"
 
 msgid "Открыть загрузки"
 msgstr "Open downloads"
@@ -2017,3 +1999,123 @@ msgstr "Local model response"
 
 msgid "Результат в буфере"
 msgstr "Result copied"
+
+msgid "Процессор занят"
+msgstr "Processor busy"
+
+msgid "Видеокарта занята"
+msgstr "Graphics card busy"
+
+msgid "Память занята"
+msgstr "Memory full"
+
+msgid "Процессор занят больше минуты. Открыть монитор"
+msgstr "The processor has been busy for over a minute. Open the monitor"
+
+msgid "Видеокарта занята больше минуты. Открыть монитор"
+msgstr "The graphics card has been busy for over a minute. Open the monitor"
+
+msgid "Память занята больше минуты. Открыть монитор"
+msgstr "Memory has been nearly full for over a minute. Open the monitor"
+
+msgid "Процессор занят больше минуты"
+msgstr "The processor has been busy for over a minute"
+
+msgid "Видеокарта занята больше минуты"
+msgstr "The graphics card has been busy for over a minute"
+
+msgid "Память почти заполнена больше минуты"
+msgstr "Memory has been nearly full for over a minute"
+
+msgid "Открыть монитор"
+msgstr "Open the monitor"
+
+msgid "Подсказывать о долгой нагрузке"
+msgstr "Point out a long load"
+
+msgid "Процессор, видеокарта или память у предела больше минуты"
+msgstr "Processor, graphics card or memory at the limit for over a minute"
+
+msgid "Последние загрузки"
+msgstr "Latest downloads"
+
+msgid "Показать"
+msgstr "Show"
+
+msgid "Свернуть загрузки"
+msgstr "Hide downloads"
+
+msgid "Показать загрузки"
+msgstr "Show downloads"
+
+msgid "Готовых файлов в папке нет"
+msgstr "No finished files in the folder"
+
+msgid "Содержимое архива"
+msgstr "Archive contents"
+
+msgid "Список файлов zip и tar без распаковки"
+msgstr "File list of zip and tar, nothing is unpacked"
+
+msgid "Выбрать архив"
+msgstr "Choose an archive"
+
+msgid "Читаю список файлов…"
+msgstr "Reading the file list…"
+
+msgid "Закрыть архив"
+msgstr "Close the archive"
+
+msgid "Свернуть архив: {}"
+msgstr "Hide the archive: {}"
+
+msgid "Что внутри: {}"
+msgstr "Look inside: {}"
+
+msgid "Скопировать путь: {}"
+msgstr "Copy the path: {}"
+
+msgid "Путь скопирован"
+msgstr "Path copied"
+
+msgid "NEXUS только показывает файлы и нагрузку: ничего не запускает и не удаляет сам"
+msgstr "NEXUS only shows files and load: it never opens or deletes anything by itself"
+
+msgid "только что"
+msgstr "just now"
+
+msgid "{} мин назад"
+msgstr "{} min ago"
+
+msgid "{} ч назад"
+msgstr "{} h ago"
+
+msgid "{} дн. назад"
+msgstr "{} d ago"
+
+msgid "Архив не читается: {}"
+msgstr "The archive cannot be read: {}"
+
+msgid "Это не zip и не tar, или файл повреждён"
+msgstr "This is not a zip or a tar, or the file is damaged"
+
+msgid "Просмотр остановлен"
+msgstr "Stopped looking"
+
+msgid "Путей за пределы папки: {}. Такой архив лучше не распаковывать"
+msgstr "Paths that lead outside the folder: {}. Better not to unpack this archive"
+
+msgid "После распаковки станет больше в {} раз. Проверьте свободное место"
+msgstr "Unpacked, it grows {} times. Check the free space"
+
+msgid "Прочитано только начало: файлов {}, {}"
+msgstr "Only the beginning was read: {} files, {}"
+
+msgid "Файлов: {}, после распаковки {}"
+msgstr "Files: {}, unpacked {}"
+
+msgid "Показаны первые {}"
+msgstr "The first {} are shown"
+
+msgid "Папка загрузок"
+msgstr "Downloads folder"

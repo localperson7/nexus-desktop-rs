@@ -86,6 +86,7 @@ fn window_scenarios() {
     pages_render(&app);
     living_matter_matrix(&app, &path);
     crowded_audio(&app);
+    system_and_files(&app);
     app.hide().unwrap();
 }
 
@@ -512,7 +513,7 @@ fn living_matter_matrix(app: &AppWindow, path: &Path) {
     l.set_working(false);
     l.set_working_download(false);
     l.set_paused(false);
-    l.set_alert(false);
+    l.set_strain(0);
     for language in [0, 1] {
         l.invoke_set_language(language);
         assert_eq!(AppConfig::load_from(path).options.english(), language == 1);
@@ -605,4 +606,166 @@ fn crowded_audio(app: &AppWindow) {
             && last.absolute_position().x + last.size().width <= 960.0
     );
     shot(app, "crowded-audio-end");
+}
+
+/// Downloads, an archive and a load that lasts: in both languages, both scenes, the smallest
+/// window and without motion. No folder is read and no program is started.
+fn system_and_files(app: &AppWindow) {
+    use crate::automations::archive;
+    use crate::lang::t;
+    use slint::platform::{Key, WindowEvent};
+    let l = app.global::<Live>();
+    let theme = app.global::<Theme>();
+    app.window().set_size(slint::PhysicalSize::new(960, 640));
+    let asked = Rc::new(RefCell::new(Vec::<String>::new()));
+    let log = asked.clone();
+    l.on_list_recent(move || log.borrow_mut().push("список".into()));
+    let log = asked.clone();
+    l.on_copy_path(move |p| log.borrow_mut().push(format!("путь {p}")));
+    let log = asked.clone();
+    l.on_read_archive(move |p| log.borrow_mut().push(format!("архив {p}")));
+    let log = asked.clone();
+    l.on_action(move |id| log.borrow_mut().push(format!("действие {id}")));
+    let absent = |label: &str| {
+        ElementHandle::find_by_accessible_label(app, label)
+            .next()
+            .is_none()
+    };
+    let long =
+        "Очень длинное имя файла, которое не помещается в строку целиком ни при каком окне.tar.zst";
+    let file = |name: &str, archive| Fetched {
+        name: name.into(),
+        path: format!("/tmp/Загрузки/{name}").into(),
+        note: "1,2 МБ, 5 мин назад".into(),
+        archive,
+    };
+    for language in [0, 1] {
+        l.invoke_set_language(language);
+        // A change of language applies the saved settings anew.
+        theme.set_reduced_motion(true);
+        fill(app);
+        for mode in [0, 1] {
+            theme.set_mode(mode);
+            app.set_active_page(4);
+            settle();
+            press(app, t("Система"));
+            settle();
+            asked.borrow_mut().clear();
+            press(app, t("Показать загрузки"));
+            assert!(l.get_recent_open() && l.get_recent_busy());
+            l.set_recent_busy(false);
+            l.set_recent(model([file(long, true), file("отчёт.pdf", false)]));
+            settle();
+            press(app, &crate::tr!("Скопировать путь: {}", "отчёт.pdf"));
+            assert!(absent(&crate::tr!("Что внутри: {}", "отчёт.pdf")));
+            let look = element(app, &crate::tr!("Что внутри: {}", long));
+            let copy = element(app, &crate::tr!("Скопировать путь: {}", long));
+            assert!(look.absolute_position().x + look.size().width <= copy.absolute_position().x);
+            shot(app, &format!("files-list-{language}-{mode}"));
+            let edge = copy.absolute_position().x + copy.size().width;
+            let switch = element(app, t("Подсказывать о долгой нагрузке"));
+            let rest = switch.absolute_position().x + switch.size().width;
+            assert!(
+                (edge - rest).abs() < 8.0,
+                "длинное имя раздвигает строку: {edge}, {rest}"
+            );
+            press(app, &crate::tr!("Что внутри: {}", long));
+            press(app, t("Открыть загрузки"));
+            assert_eq!(
+                *asked.borrow(),
+                [
+                    "список".to_string(),
+                    "путь /tmp/Загрузки/отчёт.pdf".into(),
+                    format!("архив /tmp/Загрузки/{long}"),
+                    "действие 3".into()
+                ]
+            );
+            let item = |name: &str, size, outside| archive::Item {
+                name: name.into(),
+                size,
+                outside,
+            };
+            files::show_listing(
+                app,
+                &archive::Listing {
+                    items: vec![
+                        item("../../.bashrc", 512, true),
+                        item("проект/README.md", 4096, false),
+                        item("проект/данные.bin", 6 << 30, false),
+                    ],
+                    files: 240,
+                    total: 6 << 30,
+                    outside: 1,
+                    partial: false,
+                },
+                1 << 20,
+            );
+            settle();
+            assert!(!l.get_archive_busy());
+            assert!(l.get_archive_warning().contains("6144"));
+            assert_eq!(
+                l.get_archive_more(),
+                crate::tr!("Показаны первые {}", 3).as_str()
+            );
+            shot(app, &format!("files-{language}-{mode}"));
+            // Escape puts the archive away and leaves the list.
+            for event in [
+                WindowEvent::KeyPressed {
+                    text: Key::Escape.into(),
+                },
+                WindowEvent::KeyReleased {
+                    text: Key::Escape.into(),
+                },
+            ] {
+                app.window().dispatch_event(event);
+            }
+            settle();
+            assert!(l.get_archive_path().is_empty() && l.get_archive_rows().row_count() == 0);
+            assert_eq!(l.get_recent().row_count(), 2);
+
+            // An archive chosen from the disk is shown in its own place.
+            l.invoke_look_inside("/tmp/x.zip".into(), "x.zip".into(), true);
+            settle();
+            shot(app, &format!("files-picked-{language}-{mode}"));
+            press(app, t("Закрыть архив"));
+            settle();
+
+            // Nothing of it outlives the section.
+            press(app, t("Экран"));
+            settle();
+            assert!(!l.get_recent_open() && l.get_recent().row_count() == 0);
+
+            // The word about a load: only when it is wanted, and it leads to the processes.
+            let words = t("Память занята больше минуты. Открыть монитор");
+            l.set_strain(3);
+            l.set_gpu(false);
+            settle();
+            assert!(!l.get_alert() && absent(words));
+            l.set_gpu(true);
+            l.set_quiet(true);
+            assert!(!l.get_alert(), "тихий профиль");
+            l.set_quiet(false);
+            l.set_paused(true);
+            assert!(!l.get_alert(), "датчики на паузе");
+            l.set_paused(false);
+            settle();
+            shot(app, &format!("strain-{language}-{mode}"));
+            let ranked = Rc::new(std::cell::Cell::new(false));
+            let seen = ranked.clone();
+            l.on_rank(move |by_memory| seen.set(by_memory));
+            press(app, words);
+            settle();
+            assert_eq!((app.get_active_page(), l.get_lead()), (2, 2));
+            assert!(ranked.get(), "процессы по памяти");
+            shot(app, &format!("strain-monitor-{language}-{mode}"));
+            l.set_strain(0);
+            l.set_gpu(false);
+            l.set_lead(0);
+            settle();
+            assert!(absent(words) && !ranked.get());
+        }
+    }
+    l.invoke_set_language(0);
+    theme.set_mode(0);
+    theme.set_reduced_motion(false);
 }
