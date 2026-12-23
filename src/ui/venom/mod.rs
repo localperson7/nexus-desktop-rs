@@ -39,7 +39,8 @@ const JITTER: [(f32, f32); 8] = [
 /// What one quality setting allows.
 #[derive(Clone, Copy)]
 struct Budget {
-    /// Most pixels of one picture of moving matter; larger windows are drawn coarser.
+    /// Most pixels of one picture of moving matter. A small window gets several for each of its
+    /// own, which smooths the edges; a large one is drawn coarser.
     pixels: f32,
     /// The same for one pass of the still picture.
     rest: f32,
@@ -59,7 +60,7 @@ struct Budget {
 fn budget(quality: i32) -> Budget {
     match quality {
         0 => Budget {
-            pixels: 3.8e6,
+            pixels: 7.0e6,
             rest: f32::INFINITY,
             steps: 130.0,
             bounces: 2.0,
@@ -70,7 +71,7 @@ fn budget(quality: i32) -> Budget {
             refine: JITTER.len(),
         },
         1 => Budget {
-            pixels: 1.5e6,
+            pixels: 2.4e6,
             rest: 4.0e6,
             steps: 100.0,
             bounces: 1.0,
@@ -91,6 +92,34 @@ fn budget(quality: i32) -> Budget {
             follow: Duration::from_secs(10),
             refine: 4,
         },
+    }
+}
+
+/// Makes moving pictures smaller while the graphics card cannot keep the pace.
+struct Relief {
+    /// Part of the usual width and height that is drawn.
+    share: f32,
+    late: u8,
+}
+
+impl Default for Relief {
+    fn default() -> Self {
+        Self {
+            share: 1.0,
+            late: 0,
+        }
+    }
+}
+
+impl Relief {
+    /// A single late picture means nothing: something else was busy. Ten in a row do.
+    fn note(&mut self, travelling: bool, since: Duration, wanted: Duration) {
+        let late = travelling && since > wanted * 2 && since < Duration::from_millis(250);
+        self.late = if late { self.late + 1 } else { 0 };
+        if self.late >= 10 && self.share > 0.4 {
+            self.share *= 0.8;
+            self.late = 0;
+        }
     }
 }
 
@@ -122,6 +151,9 @@ pub struct Venom {
     /// Pictures of moving and of resting matter; they differ in resolution.
     pictures: [Option<Picture>; 2],
     shown: Option<usize>,
+    relief: Relief,
+    /// Which shift of the samples the last moving picture used.
+    frame: usize,
     clock: Clock,
     timer: slint::Timer,
     log: Option<Log>,
@@ -340,6 +372,8 @@ impl Venom {
                 target,
                 pictures: [None, None],
                 shown: None,
+                relief: Relief::default(),
+                frame: 0,
                 clock: Clock {
                     last: now,
                     drawn: now - Duration::from_secs(1),
@@ -502,10 +536,11 @@ impl Venom {
         }
         let c = &mut self.clock;
         let moving = c.moving();
+        let travelling = c.travelling();
         let breathing = c.pace.at > 0.0;
         let gap = if moving {
             // A spike that follows its sensor needs fewer pictures than a passage between pages.
-            Some(if c.travelling() {
+            Some(if travelling {
                 budget.busy
             } else {
                 budget.busy.max(Duration::from_millis(33))
@@ -523,17 +558,29 @@ impl Venom {
                     return Some(gap - since);
                 }
                 c.drawn = now;
+                self.relief.note(travelling, since, gap);
                 let scale = (budget.pixels / (window.0 * window.1) as f32)
                     .sqrt()
-                    .min(1.0);
-                self.draw_matter(app, 0, scale, &budget, 0);
+                    .min(1.5)
+                    * self.relief.share;
+                // Every picture is laid over the previous ones with its samples shifted: thin
+                // highlights stop flickering, and a fast passage gets a soft trail.
+                let weight = if resized || self.shown != Some(0) {
+                    1.0
+                } else if travelling || since > Duration::from_millis(60) {
+                    0.62
+                } else {
+                    0.34
+                };
+                self.frame = self.frame % (JITTER.len() - 1) + 1;
+                self.draw_matter(app, 0, scale, &budget, self.frame, weight);
                 Some(gap.saturating_sub(now.elapsed()))
             }
             None if c.refined < budget.refine => {
                 let pass = c.refined;
                 c.refined += 1;
                 let scale = (budget.rest / (window.0 * window.1) as f32).sqrt().min(1.0);
-                self.draw_matter(app, 1, scale, &budget, pass);
+                self.draw_matter(app, 1, scale, &budget, pass, 1.0 / (pass + 1) as f32);
                 Some(Duration::from_millis(12))
             }
             None => None,
@@ -570,7 +617,8 @@ impl Venom {
         }
     }
 
-    /// `pass` above zero blends another jittered sample into the picture.
+    /// Draws with the samples shifted by step `pass` and lays the result over the picture that is
+    /// there with this `weight`.
     fn draw_matter(
         &mut self,
         app: &AppWindow,
@@ -578,6 +626,7 @@ impl Venom {
         scale: f32,
         budget: &Budget,
         pass: usize,
+        weight: f32,
     ) {
         let (w, h) = self.clock.window;
         let size = (
@@ -608,11 +657,11 @@ impl Venom {
             for off in [glow::SCISSOR_TEST, glow::STENCIL_TEST, glow::CULL_FACE] {
                 gl.disable(off);
             }
-            if pass == 0 {
+            if fresh || weight >= 1.0 {
                 gl.disable(glow::BLEND);
             } else {
                 gl.enable(glow::BLEND);
-                gl.blend_color(0.0, 0.0, 0.0, 1.0 / (pass + 1) as f32);
+                gl.blend_color(0.0, 0.0, 0.0, weight);
                 gl.blend_func(glow::CONSTANT_ALPHA, glow::ONE_MINUS_CONSTANT_ALPHA);
             }
             gl.use_program(Some(program));
@@ -964,5 +1013,29 @@ fn wish(app: &AppWindow) -> Wish {
         life: theme.get_matter() / 100.0,
         still: theme.get_reduced_motion(),
         quality: theme.get_quality(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_lasting_delay_makes_pictures_smaller() {
+        let ms = Duration::from_millis;
+        let mut relief = Relief::default();
+        for i in 0..100 {
+            relief.note(true, ms(if i % 9 == 0 { 60 } else { 16 }), ms(15));
+        }
+        assert_eq!(relief.share, 1.0, "редкие задержки ничего не меняют");
+        for _ in 0..100 {
+            relief.note(true, ms(900), ms(15));
+            relief.note(false, ms(60), ms(15));
+        }
+        assert_eq!(relief.share, 1.0, "покой и пауза не считаются задержкой");
+        for _ in 0..200 {
+            relief.note(true, ms(50), ms(15));
+        }
+        assert!((0.3..0.42).contains(&relief.share));
     }
 }

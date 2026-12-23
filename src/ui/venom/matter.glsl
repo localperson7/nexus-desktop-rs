@@ -486,6 +486,11 @@ float shape(int id, vec3 p, vec4 a, vec4 b) {
 }
 
 float solid(vec3 p) {
+  // The matter swells towards the pointer. The space is bent, not the skin: thin crests stay sharp.
+  if (uMouse.z > .01) {
+    vec2 m = p.xy - uMouse.xy;
+    p.xy -= m * .15 * uMouse.z * exp(-dot(m, m) * 5.);
+  }
   float to = shape(int(uForm.y), p, uA[1], uB[1]);
   float d = to;
   if (uForm.z < 1.) {
@@ -501,10 +506,6 @@ float solid(vec3 p) {
   if (uPulse.w > 0.) {
     float hd = length(p.xy - uPulse.xy) - uPulse.w * 2.6;
     d -= .035 * exp(-hd * hd * 40.) * exp(-uPulse.w * 3.2);
-  }
-  if (uMouse.z > .01) {
-    vec2 m = p.xy - uMouse.xy;
-    d -= .040 * uMouse.z * exp(-dot(m, m) * 9.);
   }
   return d;
 }
