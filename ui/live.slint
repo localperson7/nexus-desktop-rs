@@ -93,11 +93,18 @@ export global Live {
     callback copy-bind(int);
     callback clip(bool, bool);
     callback preview-clip();
+    callback text-action(int);
+    callback cancel-text();
+    in-out property <bool> text-mode;
+    in-out property <bool> text-busy;
     in-out property <string> clip-original;
     in-out property <string> clip-result;
     in-out property <bool> clip-url;
     in-out property <int> clip-generation;
     public function clear-preview() {
+        cancel-text();
+        text-mode = false;
+        text-busy = false;
         clip-generation += 1;
         clip-original = "";
         clip-result = "";

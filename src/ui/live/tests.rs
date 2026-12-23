@@ -426,6 +426,16 @@ fn pages_render(app: &AppWindow) {
     settle();
     press(app, "Буфер");
     settle();
+    l.set_text_mode(true);
+    l.set_clip_original("File not found".into());
+    settle();
+    element(app, "На русский");
+    element(app, "На английский");
+    element(app, "Объяснить");
+    shot(app, "local-text");
+    press(app, "Отмена");
+    settle();
+    assert!(!l.get_text_mode() && l.get_clip_original().is_empty());
     l.set_clip_original("ghbdtn".into());
     l.set_clip_result("привет".into());
     settle();

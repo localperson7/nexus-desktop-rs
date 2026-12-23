@@ -411,7 +411,72 @@ fn profile_effects(
     (stop, worker)
 }
 
+fn wire_text_actions(app: &AppWindow, rt: &Handle) {
+    let live = app.global::<Live>();
+    let job = Rc::new(RefCell::new(None::<JoinHandle<()>>));
+    let cancel = job.clone();
+    live.on_cancel_text(move || {
+        if let Some(task) = cancel.borrow_mut().take() {
+            task.abort();
+        }
+    });
+    let weak = app.as_weak();
+    let handle = rt.clone();
+    live.on_text_action(move |action| {
+        let Some(app) = weak.upgrade() else { return };
+        let l = app.global::<Live>();
+        let source = l.get_clip_original().to_string();
+        if action != 0 && (l.get_text_busy() || !l.get_text_mode() || source.is_empty()) {
+            return;
+        }
+        l.invoke_clear_preview();
+        l.set_text_mode(true);
+        l.set_text_busy(true);
+        if action != 0 {
+            l.set_clip_original(source.clone().into());
+        }
+        let id = l.get_clip_generation();
+        let model = l.get_model_name().to_string();
+        let english = crate::lang::english();
+        let target = weak.clone();
+        let task = handle.spawn(async move {
+            let result = if action == 0 {
+                automations::text_source().await
+            } else {
+                crate::intelligence::text::process(model, action, english, source).await
+            };
+            let _ = target.upgrade_in_event_loop(move |a| {
+                let l = a.global::<Live>();
+                if id != l.get_clip_generation() {
+                    return;
+                }
+                l.set_text_busy(false);
+                match result {
+                    Ok(text) if action == 0 => l.set_clip_original(text.into()),
+                    Ok(text) => l.set_clip_result(text.into()),
+                    Err(e) => {
+                        l.invoke_clear_preview();
+                        toast(&a, Err(e));
+                        return;
+                    }
+                }
+                let w = a.as_weak();
+                slint::Timer::single_shot(Duration::from_secs(120), move || {
+                    if let Some(a) = w.upgrade() {
+                        let l = a.global::<Live>();
+                        if l.get_clip_generation() == id {
+                            l.invoke_clear_preview();
+                        }
+                    }
+                });
+            });
+        });
+        *job.borrow_mut() = Some(task);
+    });
+}
+
 fn one_click_tools(app: &AppWindow, rt: &Handle) {
+    wire_text_actions(app, rt);
     let l = app.global::<Live>();
     let (weak, handle) = (app.as_weak(), rt.clone());
     l.on_preview_clip(move || {
@@ -453,12 +518,17 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
         if preview && l.get_clip_result().is_empty() {
             return;
         }
+        let replacement = (preview && l.get_text_mode()).then(|| l.get_clip_result().to_string());
         let expected = preview.then(|| l.get_clip_original().to_string());
         l.invoke_clear_preview();
         let app = weak.clone();
         let rt = handle.clone();
         handle.spawn(async move {
-            let result = automations::clipboard(url, expected).await;
+            let generated = replacement.is_some();
+            let result = match (expected, replacement) {
+                (Some(old), Some(new)) => automations::replace_text(old, new).await,
+                (original, _) => automations::clipboard(url, original).await,
+            };
             let _ = app.upgrade_in_event_loop(move |a| {
                 let change = match result {
                     Ok(change) => change,
@@ -466,7 +536,9 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
                 };
                 toast(
                     &a,
-                    Ok(crate::lang::t(if url {
+                    Ok(crate::lang::t(if generated {
+                        "Результат в буфере"
+                    } else if url {
                         "Ссылка очищена от меток"
                     } else {
                         "Раскладка в буфере исправлена, вставьте текст"

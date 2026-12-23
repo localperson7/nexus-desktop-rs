@@ -395,6 +395,65 @@ async fn protected_clipboard() -> bool {
         })
 }
 
+fn suitable(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    !text.trim().is_empty()
+        && text.chars().count() <= 2048
+        && text.chars().any(char::is_alphabetic)
+        && otp::extract_otp(text).is_none()
+        && ![
+            "bearer ",
+            "password=",
+            "password:",
+            "пароль:",
+            "access_token",
+            "api_key",
+            "api-key",
+            "private key",
+            "sk-",
+            "ghp_",
+            "github_pat_",
+            "authorization:",
+            "cookie:",
+        ]
+        .iter()
+        .any(|s| lower.contains(s))
+        && !text.split_whitespace().any(|word| {
+            reqwest::Url::parse(word)
+                .is_ok_and(|url| !url.username().is_empty() || url.password().is_some())
+        })
+}
+
+pub(crate) async fn text_source() -> Result<String, String> {
+    let blocked =
+        || crate::lang::t("Нужен обычный текст до 2048 знаков без кодов и секретов").to_owned();
+    if protected_clipboard().await {
+        return Err(blocked());
+    }
+    let text = read_clipboard().await?;
+    if !suitable(&text) || protected_clipboard().await || read_clipboard().await? != text {
+        return Err(blocked());
+    }
+    Ok(text)
+}
+
+pub(crate) async fn replace_text(
+    before: String,
+    after: String,
+) -> Result<Option<ClipChange>, String> {
+    if after.trim().is_empty()
+        || before == after
+        || protected_clipboard().await
+        || read_clipboard().await? != before
+    {
+        return Err(
+            crate::lang::t("Буфер изменился или результат совпадает с исходным текстом").into(),
+        );
+    }
+    copy_text(&after, false).await?;
+    Ok(Some(ClipChange { before, after }))
+}
+
 fn suggestion(text: &str) -> Option<(String, bool)> {
     if text.is_empty()
         || text.chars().count() > 512
@@ -483,6 +542,21 @@ mod tests {
         ] {
             assert_eq!(suggestion(input), None);
         }
+    }
+
+    #[test]
+    fn text_input_guard() {
+        for s in [
+            "",
+            "otp code: 123456",
+            "API_KEY=abc",
+            "Authorization: Bearer abc",
+            "https://user:pass@example.org",
+            &"a".repeat(2049),
+        ] {
+            assert!(!suitable(s), "{s}");
+        }
+        assert!(suitable("File not found\nОшибка чтения"));
     }
 
     #[test]

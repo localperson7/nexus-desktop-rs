@@ -185,7 +185,7 @@ export component AppWindow inherits Window {
         focus-on-tab-navigation: false;
         focus-on-click: false;
         capture-key-pressed(e) => {
-            if (e.text == Key.Escape && Live.clip-result != "") { Live.clear-preview(); return accept; }
+            if (e.text == Key.Escape && (Live.clip-result != "" || Live.text-mode)) { Live.clear-preview(); return accept; }
             if (e.text == Key.Escape && Live.toast-open) { Live.toast-open = false; return accept; }
             if (e.text == Key.Escape && Live.editing && root.active-page == 8) { Live.editing = false; return accept; }
             if (e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && !e.modifiers.meta) {

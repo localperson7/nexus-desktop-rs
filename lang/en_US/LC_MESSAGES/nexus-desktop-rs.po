@@ -373,8 +373,8 @@ msgstr "Open downloads"
 msgid "Работают, пока NEXUS запущен. Строка для Hyprland действует и без него."
 msgstr "They work while NEXUS is running. The Hyprland line works without it."
 
-msgid "Содержимое буфера не сохраняется и никуда не отправляется"
-msgstr "The clipboard is not stored or sent anywhere"
+msgid "Ollama получает текст только после выбора перевода или разбора"
+msgstr "Ollama receives text only when you choose translation or explanation"
 
 msgid "NEXUS ищет в сообщениях только код и не хранит текст"
 msgstr "NEXUS looks only for the code and does not keep the text"
@@ -1975,3 +1975,45 @@ msgstr "Restore original text"
 
 msgid "Нет доступного текста"
 msgstr "No available text"
+
+msgid "Для этого действия выберите установленную локальную модель Ollama"
+msgstr "Select an installed local Ollama model for this action"
+
+msgid "Не удалось получить полный ответ от Ollama"
+msgstr "Could not get a complete response from Ollama"
+
+msgid "Нужен обычный текст до 2048 знаков без кодов и секретов"
+msgstr "Use plain text up to 2048 characters without codes or secrets"
+
+msgid "Буфер изменился или результат совпадает с исходным текстом"
+msgstr "Clipboard changed or result matches original"
+
+msgid "Перевод и разбор ошибок"
+msgstr "Translation and error help"
+
+msgid "Только локально через Ollama"
+msgstr "Local only via Ollama"
+
+msgid "Показать текст"
+msgstr "Show text"
+
+msgid "Обработка…"
+msgstr "Working…"
+
+msgid "Проверьте текст перед отправкой модели"
+msgstr "Review the text before sending it to the model"
+
+msgid "На русский"
+msgstr "To Russian"
+
+msgid "На английский"
+msgstr "To English"
+
+msgid "Объяснить"
+msgstr "Explain"
+
+msgid "Ответ локальной модели"
+msgstr "Local model response"
+
+msgid "Результат в буфере"
+msgstr "Result copied"

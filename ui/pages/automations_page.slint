@@ -108,22 +108,42 @@ export component AutomationsPage inherits Page {
                     title: @tr("Текст или ссылка в буфере");
                     TextAction { text: @tr("Предпросмотр"); clicked => { Live.preview-clip(); } }
                 }
+                Row {
+                    title: @tr("Перевод и разбор ошибок");
+                    note: @tr("Только локально через Ollama");
+                    TextAction { text: @tr("Показать текст"); clicked => { Live.text-action(0); } }
+                }
+                Fold {
+                    open: Live.text-mode;
+                    VerticalLayout {
+                        spacing: Theme.u * 2;
+                        HorizontalLayout {
+                            Note { text: Live.text-busy ? @tr("Обработка…") : @tr("Проверьте текст перед отправкой модели"); horizontal-stretch: 1; }
+                            TextAction { text: @tr("Отмена"); clicked => { Live.clear-preview(); } }
+                        }
+                        Text { text: Live.clip-original; color: Theme.text-1; font-size: Theme.fs-m; wrap: word-wrap; }
+                        if !Live.text-busy && Live.clip-original != "": HorizontalLayout {
+                            spacing: Theme.u * 3;
+                            TextAction { text: @tr("На русский"); icon: ""; clicked => { Live.text-action(1); } }
+                            TextAction { text: @tr("На английский"); icon: ""; clicked => { Live.text-action(2); } }
+                            TextAction { text: @tr("Объяснить"); icon: ""; clicked => { Live.text-action(3); } }
+                        }
+                    }
+                }
                 Fold {
                     open: Live.clip-result != "";
                     VerticalLayout {
                         spacing: Theme.u * 2;
-                        Note { text: Live.clip-url ? @tr("Ссылка без меток") : @tr("Исправленная раскладка"); }
+                        Note { text: Live.text-mode ? @tr("Ответ локальной модели") : Live.clip-url ? @tr("Ссылка без меток") : @tr("Исправленная раскладка"); }
                         Text {
                             text: Live.clip-result;
                             color: Theme.text-1;
                             font-size: Theme.fs-m;
                             wrap: word-wrap;
-                            max-lines: 4;
-                            overflow: elide;
                         }
                         HorizontalLayout {
                             spacing: Theme.u * 4;
-                            TextAction { text: @tr("Отмена"); clicked => { Live.clear-preview(); } }
+                            if !Live.text-mode: TextAction { text: @tr("Отмена"); clicked => { Live.clear-preview(); } }
                             Rectangle { horizontal-stretch: 1; }
                             Button { text: @tr("Заменить в буфере"); clicked => { Live.clip(Live.clip-url, true); } }
                         }
@@ -242,7 +262,7 @@ export component AutomationsPage inherits Page {
             wrap: no-wrap;
             overflow: elide;
             text: root.tab == 0 ? @tr("Работают, пока NEXUS запущен. Строка для Hyprland действует и без него.")
-                : root.tab == 1 ? @tr("Содержимое буфера не сохраняется и никуда не отправляется")
+                : root.tab == 1 ? @tr("Ollama получает текст только после выбора перевода или разбора")
                 : root.tab == 2 ? @tr("NEXUS ищет в сообщениях только код и не хранит текст")
                 : root.tab == 3 ? @tr("Действуют, пока NEXUS запущен или свёрнут в трей")
                 : "";
