@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[[ -z $(git status --porcelain) ]] || { echo "Перед упаковкой сохраните изменения в Git" >&2; exit 1; }
 src=$(realpath "${1:?Укажите архив NEXUS Install 0.2.0}")
 echo "ed025b5332f55dbccdf50b1186c243173f54861f6b7ff35e844d2b6c1676b8d0  $src" | sha256sum -c -
 cargo build --release --locked --offline
@@ -19,4 +20,5 @@ cd "$base"
 sha256sum Desktop/* Install/* setup README.md REVISION > SHA256SUMS
 cd ..
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - "$name" | gzip -n > "$out"
-sha256sum "$out"
+cd "$(dirname "$out")"
+sha256sum "$name.tar.gz" | tee "$name.tar.gz.sha256"

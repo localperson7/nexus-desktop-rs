@@ -18,6 +18,16 @@ XDG_DATA_HOME="$tmp/a" bash setup desktop
 test ! -e "$tmp/a/nexus-install"
 XDG_DATA_HOME="$tmp/b" bash setup install
 test ! -e "$tmp/b/nexus-desktop-portable"
+mkdir "$tmp/link"
+ln -s "$tmp/b/nexus-install" "$tmp/link/nexus-install"
+if XDG_DATA_HOME="$tmp/link" bash setup; then exit 1; fi
+test ! -e "$tmp/link/nexus-desktop-portable"
+# Simulate a failure in the second program after both dependency checks.
+cp setup rollback-test
+sed -i 's@^  ./Install/nexus-install --setup@  false@' rollback-test
+if XDG_DATA_HOME="$tmp/rollback" bash rollback-test; then exit 1; fi
+test ! -e "$tmp/rollback/nexus-desktop-portable"
+test ! -e "$tmp/rollback/applications/nexus-desktop.desktop"
 echo 'corrupt' >> Desktop/nexus-desktop-rs
 if XDG_DATA_HOME="$tmp/c" bash setup; then exit 1; fi
 test ! -e "$tmp/c"
