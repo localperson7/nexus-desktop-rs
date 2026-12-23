@@ -14,8 +14,8 @@ pub fn output(path: &Path, format: usize) -> Result<PathBuf> {
         "mp4", "webm", "gif", "mp3", "wav", "flac", "png", "jpg", "webp",
     ]
     .get(format)
-    .ok_or("Формат")?;
-    let stem = path.file_stem().ok_or("Имя файла")?;
+    .ok_or(crate::lang::t("Формат"))?;
+    let stem = path.file_stem().ok_or(crate::lang::t("Имя файла"))?;
     let named = |suffix: String| {
         let mut name = stem.to_owned();
         name.push(format!("-nexus{suffix}.{ext}"));
@@ -25,7 +25,7 @@ pub fn output(path: &Path, format: usize) -> Result<PathBuf> {
     Ok(std::iter::once(named(String::new()))
         .chain((2..1000).map(|n| named(format!("-{n}"))))
         .find(|p| !p.exists())
-        .ok_or("Слишком много копий рядом с файлом")?)
+        .ok_or(crate::lang::t("Слишком много копий рядом с файлом"))?)
 }
 fn args(src: &str, dst: &str, f: usize, q: usize) -> Vec<String> {
     let mut v = vec![
@@ -90,7 +90,7 @@ async fn dialog(zenity: &[&str], kdialog: &[&str]) -> Result<Option<String>> {
             }
         }
     }
-    Err("Не удалось открыть выбор файла: проверьте zenity или kdialog".into())
+    Err(crate::lang::t("Не удалось открыть выбор файла: проверьте zenity или kdialog").into())
 }
 
 /// `Ok(None)` means the user closed the dialog.
@@ -175,11 +175,14 @@ pub struct Job {
 fn target_folder(raw: &str) -> Result<PathBuf> {
     let raw = raw.trim();
     let path = match raw.strip_prefix("~/") {
-        Some(rest) => PathBuf::from(std::env::var_os("HOME").ok_or("Не задан HOME")?).join(rest),
+        Some(rest) => {
+            PathBuf::from(std::env::var_os("HOME").ok_or(crate::lang::t("Не задан HOME"))?)
+                .join(rest)
+        }
         None => PathBuf::from(raw),
     };
     if !path.is_absolute() {
-        return Err("Укажите полный путь к папке".into());
+        return Err(crate::lang::t("Укажите полный путь к папке").into());
     }
     Ok(path)
 }
@@ -192,7 +195,7 @@ pub(crate) fn reason(stderr: &str) -> String {
         .map(str::trim)
         .find(|l| !l.is_empty() && !l.starts_with("Conversion failed"))
         .map(|l| l.trim_start_matches("ERROR: ").chars().take(160).collect())
-        .unwrap_or_else(|| "неизвестная ошибка".into())
+        .unwrap_or_else(|| crate::lang::t("неизвестная ошибка").into())
 }
 
 pub async fn run(
@@ -210,17 +213,21 @@ pub async fn run(
             job.input.trim(),
             job.format,
             job.quality,
-            dir.to_str().ok_or("Путь к папке не в UTF-8")?,
+            dir.to_str()
+                .ok_or(crate::lang::t("Путь к папке не в UTF-8"))?,
         )?;
-        std::fs::create_dir_all(&dir).map_err(|e| format!("Папка недоступна: {e}"))?;
+        std::fs::create_dir_all(&dir).map_err(|e| crate::tr!("Папка недоступна: {}", e))?;
         ("yt-dlp", args)
     } else {
         let src = Path::new(&job.input);
         if !src.is_absolute() || !src.is_file() {
-            return Err("Файл не найден".into());
+            return Err(crate::lang::t("Файл не найден").into());
         }
         let dst = output(src, job.format)?;
-        path = dst.to_str().ok_or("Имя файла не в UTF-8")?.to_owned();
+        path = dst
+            .to_str()
+            .ok_or(crate::lang::t("Имя файла не в UTF-8"))?
+            .to_owned();
         // Unfinished work never carries the final name.
         let name = dst.file_name().unwrap_or_default().to_string_lossy();
         let part = dst.with_file_name(format!(".{}-{name}", std::process::id()));
@@ -263,13 +270,14 @@ pub async fn run(
         // yt-dlp starts ffmpeg itself; stopping has to reach both.
         .process_group(0)
         .spawn()
-        .map_err(|_| format!("Установите {bin}"))?;
+        .map_err(|_| crate::tr!("Установите {}", bin))?;
     let mut leftovers = Leftovers {
         group: child.id(),
         file: partial,
     };
-    let mut lines = BufReader::new(child.stdout.take().ok_or("Нет вывода")?).lines();
-    let mut errors = child.stderr.take().ok_or("Нет вывода")?;
+    let mut lines =
+        BufReader::new(child.stdout.take().ok_or(crate::lang::t("Нет вывода"))?).lines();
+    let mut errors = child.stderr.take().ok_or(crate::lang::t("Нет вывода"))?;
     // Drained concurrently: a full stderr pipe would stall the tool.
     let errors = tokio::spawn(async move {
         let mut text = Vec::new();
@@ -308,7 +316,7 @@ pub async fn run(
     if finished.is_none() {
         drop(leftovers);
         let _ = child.wait().await;
-        return Err("Остановлено".into());
+        return Err(crate::lang::t("Остановлено").into());
     }
     leftovers.group = None;
     if finished.is_some_and(|s| s.success()) {
@@ -319,7 +327,7 @@ pub async fn run(
                     std::io::ErrorKind::AlreadyExists => Err(e),
                     _ => std::fs::rename(part, &path),
                 })
-                .map_err(|e| format!("Не удалось сохранить файл: {e}"))?;
+                .map_err(|e| crate::tr!("Не удалось сохранить файл: {}", e))?;
         }
         if Path::new(&path).is_file() {
             return Ok(path);

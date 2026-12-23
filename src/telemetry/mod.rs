@@ -50,29 +50,36 @@ pub fn format_opt_temp(value: Option<f32>) -> String {
 
 pub fn format_opt_watts(draw: Option<f32>, limit: Option<f32>) -> String {
     match (draw, limit) {
-        (Some(d), Some(l)) if d.is_finite() && l.is_finite() => format!("{d:.0} / {l:.0} Вт"),
-        (Some(d), None) if d.is_finite() => format!("{d:.0} Вт"),
+        (Some(d), Some(l)) if d.is_finite() && l.is_finite() => {
+            crate::tr!("{} / {} Вт", format_args!("{d:.0}"), format_args!("{l:.0}"))
+        }
+        (Some(d), None) if d.is_finite() => crate::tr!("{} Вт", format_args!("{d:.0}")),
         _ => "—".to_string(),
     }
 }
 
-/// One decimal with a Russian comma; whole numbers from 100 up.
+/// One decimal, with a comma in Russian; whole numbers from 100 up.
 pub fn format_number(value: f64) -> String {
     if value >= 99.95 {
         format!("{value:.0}")
     } else {
-        format!("{value:.1}").replace('.', ",")
+        let text = format!("{value:.1}");
+        if crate::lang::english() {
+            text
+        } else {
+            text.replace('.', ",")
+        }
     }
 }
 
 pub fn format_gib(bytes: u64) -> String {
     let gib = bytes as f64 / (1024.0 * 1024.0 * 1024.0);
-    format!("{} ГБ", format_number(gib))
+    crate::tr!("{} ГБ", format_number(gib))
 }
 
 pub fn format_opt_mib(value: Option<f64>) -> String {
     match value {
-        Some(v) if v.is_finite() => format!("{v:.0} МБ"),
+        Some(v) if v.is_finite() => crate::tr!("{} МБ", format_args!("{v:.0}")),
         _ => "—".to_string(),
     }
 }
@@ -107,35 +114,35 @@ pub fn uptime_label() -> String {
     let h = total / 3600;
     let m = (total % 3600) / 60;
     if h >= 24 {
-        format!("{} д {} ч", h / 24, h % 24)
+        crate::tr!("{} д {} ч", h / 24, h % 24)
     } else {
-        format!("{h} ч {m:02} мин")
+        crate::tr!("{} ч {} мин", h, format_args!("{m:02}"))
     }
 }
 
 pub fn local_datetime_label() -> String {
     use chrono::{Datelike, Timelike};
     const DAYS: [&str; 7] = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-    const MONTHS: [&str; 12] = [
-        "января",
-        "февраля",
-        "марта",
-        "апреля",
-        "мая",
-        "июня",
-        "июля",
-        "августа",
-        "сентября",
-        "октября",
-        "ноября",
-        "декабря",
+    let months: [&str; 12] = [
+        crate::lang::t("января"),
+        crate::lang::t("февраля"),
+        crate::lang::t("марта"),
+        crate::lang::t("апреля"),
+        crate::lang::t("мая"),
+        crate::lang::t("июня"),
+        crate::lang::t("июля"),
+        crate::lang::t("августа"),
+        crate::lang::t("сентября"),
+        crate::lang::t("октября"),
+        crate::lang::t("ноября"),
+        crate::lang::t("декабря"),
     ];
     let now = chrono::Local::now();
     format!(
         "{}, {} {}, {:02}:{:02}",
-        DAYS[now.weekday().num_days_from_monday() as usize],
+        crate::lang::t(DAYS[now.weekday().num_days_from_monday() as usize]),
         now.day(),
-        MONTHS[now.month0() as usize],
+        months[now.month0() as usize],
         now.hour(),
         now.minute()
     )
@@ -150,9 +157,9 @@ pub fn format_size(bytes: u64) -> String {
     if mib >= 1024.0 {
         format_gib(bytes)
     } else if mib >= 1.0 {
-        format!("{} МБ", format_number(mib))
+        crate::tr!("{} МБ", format_number(mib))
     } else {
-        format!("{} КБ", bytes.div_ceil(1024))
+        crate::tr!("{} КБ", bytes.div_ceil(1024))
     }
 }
 

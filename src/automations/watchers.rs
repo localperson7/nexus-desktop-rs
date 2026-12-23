@@ -105,7 +105,7 @@ pub async fn watch_hyprland_socket2(
                                     .await;
                                 match reply.as_deref().map(str::trim) {
                                     Ok("ok") => {}
-                                    Ok(_) => on_status(format!("Раскладки №{idx} нет в настройках Hyprland")),
+                                    Ok(_) => on_status(crate::tr!("Раскладки №{} нет в настройках Hyprland", idx)),
                                     Err(e) => on_status(e.to_string()),
                                 }
                             }
@@ -176,7 +176,7 @@ pub async fn watch_clipboard_clean_urls(
                     match tick {
                         Ok(Some(state)) => {
                             if state != "sensitive" && super::clipboard(true).await.is_ok() {
-                                on_cleaned("Из ссылки удалены рекламные метки".into());
+                                on_cleaned(crate::lang::t("Из ссылки удалены рекламные метки").into());
                             }
                         }
                         Ok(None) | Err(_) => {
@@ -210,7 +210,7 @@ pub async fn watch_caffeine(
                 .args([
                     "--what=idle:sleep",
                     "--who=NEXUS Desktop",
-                    "--why=Не гасить экран",
+                    crate::lang::t("--why=Не гасить экран"),
                     "tail",
                     "-f",
                     "/dev/null",
@@ -227,16 +227,16 @@ pub async fn watch_caffeine(
             caelestia = caelestia_inhibitor("isEnabled").await.as_deref() == Ok("false")
                 && caelestia_inhibitor("enable").await.is_ok();
             on_status(if lock.is_some() || caelestia {
-                Ok("Экран не погаснет, пока запущен NEXUS".into())
+                Ok(crate::lang::t("Экран не погаснет, пока запущен NEXUS").into())
             } else {
-                Err("Не удалось запретить гашение экрана".into())
+                Err(crate::lang::t("Не удалось запретить гашение экрана").into())
             });
         } else if !enabled && let Some(mut running) = lock.take() {
             let _ = running.kill().await;
             if std::mem::take(&mut caelestia) {
                 let _ = caelestia_inhibitor("disable").await;
             }
-            on_status(Ok("Экран снова гаснет по расписанию".into()));
+            on_status(Ok(crate::lang::t("Экран снова гаснет по расписанию").into()));
         }
         tokio::select! {
             _ = &mut stop => break,
@@ -280,7 +280,7 @@ pub async fn watch_hotkeys(
             let mut result = crate::hypr::set_hotkey(&Linux, key, &exe, want).await;
             // Hyprland may be busy right after login or a reload; a taken shortcut stays taken.
             for _ in 0..2 {
-                if !matches!(&result, Err(e) if !e.contains("занято")) {
+                if !matches!(&result, Err(e) if !e.contains(crate::lang::t("занято"))) {
                     break;
                 }
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
@@ -296,7 +296,10 @@ pub async fn watch_hotkeys(
                     applied[i] = false;
                     // Only a combination taken by someone else is switched off for good; while
                     // Hyprland does not answer, the choice of the user stays.
-                    on_problem((want && e.contains("занято")).then_some(key), e);
+                    on_problem(
+                        (want && e.contains(crate::lang::t("занято"))).then_some(key),
+                        e,
+                    );
                 }
             }
         }

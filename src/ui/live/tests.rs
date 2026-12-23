@@ -172,6 +172,8 @@ fn settings_survive_restart(app: &AppWindow, path: &Path, controls: &TelemetryCo
     app.set_active_page(7);
     settle();
     press(app, "Светлое");
+    press(app, "Материя");
+    settle();
     press(app, "Экономия");
     element(app, "Сила материи").invoke_accessible_decrement_action();
     l.set_user_name("Алекс".into());
@@ -198,6 +200,18 @@ fn settings_survive_restart(app: &AppWindow, path: &Path, controls: &TelemetryCo
     preferences::apply(app, &saved);
     assert_eq!((theme.get_mode(), theme.get_matter()), (1, 75.0));
 
+    // The language changes at once, everywhere, and stays.
+    press(app, "Вид");
+    settle();
+    press(app, "English");
+    settle();
+    assert!(AppConfig::load_from(path).options.english());
+    assert_eq!(crate::lang::t("Код скопирован"), "Code copied");
+    element(app, "Language");
+    press(app, "Русский");
+    settle();
+    element(app, "Язык");
+
     l.invoke_set_reduced_motion(false);
     theme.set_mode(0);
     theme.set_quality(1);
@@ -215,6 +229,9 @@ fn assistant_is_honest(app: &AppWindow, path: &Path) {
     let l = app.global::<Live>();
     app.set_active_page(3);
     settle();
+    // Answers are written at the pace of the wall clock, which stands still here.
+    let theme = app.global::<Theme>();
+    theme.set_reduced_motion(true);
     l.invoke_diagnose(0);
     let answer = l.get_messages().row_data(1).unwrap();
     assert!(!answer.user && answer.body.contains("firefox"));
@@ -278,6 +295,7 @@ fn assistant_is_honest(app: &AppWindow, path: &Path) {
     assert_eq!(AppConfig::load_from(path).options.local_model, "gemma3:4b");
     l.invoke_choose_model(0);
     assert_eq!(l.get_model_index(), 0);
+    theme.set_reduced_motion(false);
     l.set_models(names);
 }
 
@@ -299,22 +317,37 @@ fn audio_controls_send_commands(app: &AppWindow) {
     );
 
     // Regression: after the first use a row kept its own number, even for another program.
+    let mixed = Rc::new(RefCell::new(Vec::new()));
+    let log = mixed.clone();
+    l.on_mix(move |voice, v| log.borrow_mut().push((voice.id, voice.name.to_string(), v)));
+    let sound = |volume| crate::audio::Sound {
+        id: 32,
+        program: "Плеер".into(),
+        title: String::new(),
+        volume,
+        muted: false,
+    };
+    desk::show(app, vec![sound(45)]);
     let row = "Громкость: Плеер";
     element(app, row).invoke_accessible_increment_action();
-    let mut rows: Vec<Stream> = l.get_streams().iter().collect();
-    let before = rows[0].clone();
-    rows[0].volume = 20;
-    update_rows(l.get_streams(), rows.clone(), |_| unreachable!());
+    settle();
+    assert_eq!(
+        mixed.borrow().last(),
+        Some(&(32, "Плеер".to_string(), 50)),
+        "{mixed:?}"
+    );
+    desk::show(app, vec![sound(20)]);
     settle();
     assert_eq!(element(app, row).accessible_value().unwrap(), "20");
-    rows[0] = before;
-    update_rows(l.get_streams(), rows, |_| unreachable!());
-    settle();
+    press(app, "Выключить: Плеер");
+    assert_eq!(mixed.borrow().last().unwrap().2, -1);
 }
 
 fn pages_render(app: &AppWindow) {
     let l = app.global::<Live>();
     let theme = app.global::<Theme>();
+    fill(app);
+    settle();
     l.set_downloads(model([FileRow {
         name: "Обзор ядра Linux 7.3.mp4".into(),
         path: "/tmp/a.mp4".into(),
@@ -419,7 +452,7 @@ fn pages_render(app: &AppWindow) {
     t.set_gpu(-1.0);
     t.set_processes(ModelRc::default());
     l.set_paused(true);
-    l.set_streams(ModelRc::default());
+    desk::show(app, Vec::new());
     app.set_active_page(2);
     settle();
     shot(app, "state-nogpu");

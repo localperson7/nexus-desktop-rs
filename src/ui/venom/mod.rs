@@ -4,18 +4,24 @@
 //! interface shows that texture as one of its layers. Nothing is read back from the GPU. Without
 //! OpenGL the pages stand on their type alone and this module never starts.
 //!
-//! The matter costs nothing at rest: it moves while something changes or the pointer is over it,
-//! then its time slows down, a finer still picture is built over a few frames, and drawing stops.
+//! A picture takes three passes. A coarse one finds where the body begins for every tile of eight
+//! pixels, the second draws the body from there, and the third lays the result over the previous
+//! pictures, so edges and needles are smoother than one picture could make them.
+//!
+//! While something moves there is one picture for every refresh of the display. At rest the matter
+//! costs nothing: its time slows down, the still picture is refined, and drawing stops.
+mod canvas;
 mod motion;
 
 use super::{AppWindow, Core, Live, Stage, Telemetry, Theme};
+use canvas::Canvas;
 use glow::HasContext;
-use motion::{Morph, Spring};
+use motion::{Drops, Jelly, Morph, Spring};
 use slint::{ComponentHandle, Model, ModelRc};
-use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
 
 const MATTER: &str = include_str!("matter.glsl");
+const SETTLE: &str = include_str!("settle.glsl");
 const ROOM: &str = include_str!("room.glsl");
 const CORNERS: &str = "out vec2 vUv;
 void main() {
@@ -24,29 +30,32 @@ void main() {
   gl_Position = vec4(p, 0., 1.);
 }";
 
-/// Sub-pixel offsets that a resting picture is averaged over.
-const JITTER: [(f32, f32); 8] = [
-    (0.0, 0.0),
-    (-0.375, -0.125),
-    (0.125, -0.375),
-    (0.375, 0.125),
-    (-0.125, 0.375),
-    (-0.25, 0.25),
-    (0.25, -0.25),
-    (0.44, 0.44),
-];
+/// How many shifted pictures a resting one is averaged over.
+const REFINE: usize = 24;
+
+/// Sub-pixel offset of picture `i`: the Halton sequence covers a pixel evenly from the first few on.
+fn jitter(i: usize) -> [f32; 2] {
+    let part = |base: usize| {
+        let (mut i, mut f, mut r) = (i % 16 + 1, 1.0, 0.0);
+        while i > 0 {
+            f /= base as f32;
+            r += f * (i % base) as f32;
+            i /= base;
+        }
+        r - 0.5
+    };
+    [part(2), part(3)]
+}
 
 /// What one quality setting allows.
 #[derive(Clone, Copy)]
 struct Budget {
-    /// Most pixels of one picture of moving matter. A small window gets several for each of its
-    /// own, which smooths the edges; a large one is drawn coarser.
+    /// Most pixels of one picture. A larger window is drawn coarser and put together from several.
     pixels: f32,
-    /// The same for one pass of the still picture.
-    rest: f32,
     steps: f32,
     bounces: f32,
-    /// Shortest time between two pictures of moving matter.
+    glow: f32,
+    /// Shortest time between two pictures, zero for every refresh of the display.
     busy: Duration,
     /// The same while it only breathes; `None` never breathes.
     idle: Option<Duration>,
@@ -54,52 +63,106 @@ struct Budget {
     awake: Duration,
     /// How often resting matter may follow new measurements.
     follow: Duration,
-    refine: usize,
 }
 
 fn budget(quality: i32) -> Budget {
     match quality {
         0 => Budget {
-            pixels: 7.0e6,
-            rest: f32::INFINITY,
-            steps: 130.0,
+            pixels: 8.3e6,
+            steps: 96.0,
             bounces: 2.0,
-            busy: Duration::from_micros(6_000),
-            idle: Some(Duration::from_millis(16)),
-            awake: Duration::from_secs(45),
-            follow: Duration::from_secs(1),
-            refine: JITTER.len(),
+            glow: 0.10,
+            busy: Duration::ZERO,
+            idle: Some(Duration::ZERO),
+            awake: Duration::MAX,
+            follow: Duration::ZERO,
         },
         1 => Budget {
             pixels: 2.4e6,
-            rest: 4.0e6,
-            steps: 100.0,
+            steps: 72.0,
             bounces: 1.0,
-            busy: Duration::from_millis(15),
-            idle: Some(Duration::from_millis(33)),
-            awake: Duration::from_secs(8),
+            glow: 0.08,
+            busy: Duration::ZERO,
+            idle: Some(Duration::from_micros(16_600)),
+            awake: Duration::from_secs(20),
             follow: Duration::from_secs(3),
-            refine: 6,
         },
         _ => Budget {
-            pixels: 0.4e6,
-            rest: 1.5e6,
-            steps: 72.0,
+            pixels: 0.6e6,
+            steps: 56.0,
             bounces: 0.0,
-            busy: Duration::from_millis(30),
+            glow: 0.0,
+            busy: Duration::from_micros(16_600),
             idle: None,
             awake: Duration::ZERO,
             follow: Duration::from_secs(10),
-            refine: 4,
         },
     }
 }
 
-/// Makes moving pictures smaller while the graphics card cannot keep the pace.
+/// Knows how often the display takes a picture, and keeps the drawing in step with it.
+struct Pace {
+    /// Time between two refreshes, in seconds.
+    period: f32,
+    sum: f32,
+    count: u8,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self {
+            period: 1.0 / 60.0,
+            sum: 0.0,
+            count: 0,
+        }
+    }
+}
+
+impl Pace {
+    /// Learns from pictures that were asked for one after another.
+    fn learn(&mut self, since: f32) {
+        if since > 0.05 {
+            (self.sum, self.count) = (0.0, 0);
+            return;
+        }
+        self.sum += since;
+        self.count += 1;
+        if self.count == 8 {
+            let mean = (self.sum / 8.0).clamp(1.0 / 360.0, 1.0 / 30.0);
+            // Faster is the truth at once; slower may only be a busy moment.
+            self.period = if mean < self.period {
+                mean
+            } else {
+                self.period + (mean - self.period) * 0.03
+            };
+            (self.sum, self.count) = (0.0, 0);
+        }
+    }
+
+    /// Whole refreshes between two pictures that are at least `gap` apart. Whole ones, because an
+    /// uneven rhythm looks worse than a slower one.
+    fn stride(&self, gap: Duration) -> f32 {
+        (gap.as_secs_f32() / self.period + 0.15).floor().max(1.0)
+    }
+
+    /// The time step belonging to a picture: the display shows them evenly, even when this code
+    /// was called a little early or late.
+    fn steady(&self, since: f32) -> f32 {
+        let whole = (since / self.period).round().max(1.0) * self.period;
+        if (whole - since).abs() < self.period * 0.45 {
+            whole
+        } else {
+            since
+        }
+    }
+}
+
+/// Draws coarser while the graphics card cannot keep the pace, and finer again when it can.
 struct Relief {
     /// Part of the usual width and height that is drawn.
     share: f32,
-    late: u8,
+    late: u16,
+    spare: u16,
 }
 
 impl Default for Relief {
@@ -107,18 +170,23 @@ impl Default for Relief {
         Self {
             share: 1.0,
             late: 0,
+            spare: 0,
         }
     }
 }
 
 impl Relief {
-    /// A single late picture means nothing: something else was busy. Ten in a row do.
-    fn note(&mut self, travelling: bool, since: Duration, wanted: Duration) {
-        let late = travelling && since > wanted * 2 && since < Duration::from_millis(250);
-        self.late = if late { self.late + 1 } else { 0 };
-        if self.late >= 10 && self.share > 0.4 {
-            self.share *= 0.8;
+    /// `took` is the share of a refresh the picture kept the graphics card busy. One slow picture
+    /// means nothing: something else was running. Ten in a row do.
+    fn note(&mut self, took: f32) {
+        self.late = if took > 0.62 { self.late + 1 } else { 0 };
+        self.spare = if took < 0.30 { self.spare + 1 } else { 0 };
+        if self.late >= 10 {
+            self.share = (self.share * (0.5 / took).sqrt().clamp(0.7, 0.95)).max(0.35);
             self.late = 0;
+        } else if self.spare >= 120 {
+            self.share = (self.share * 1.12).min(1.0);
+            self.spare = 0;
         }
     }
 }
@@ -135,11 +203,18 @@ struct Wish {
     life: f32,
     still: bool,
     quality: i32,
+    /// Most pictures per second, 0 for as many as the display shows.
+    rate: i32,
+    /// How lively everything moves, 1 is the usual.
+    energy: f32,
 }
 
-struct Picture {
-    texture: glow::NativeTexture,
-    size: (i32, i32),
+/// When the next picture is wanted.
+#[derive(Clone, Copy, PartialEq)]
+enum Next {
+    Refresh,
+    After(Duration),
+    Never,
 }
 
 pub struct Venom {
@@ -147,16 +222,15 @@ pub struct Venom {
     room: glow::Program,
     matter: Matter,
     corners: glow::VertexArray,
-    target: glow::Framebuffer,
-    /// Pictures of moving and of resting matter; they differ in resolution.
-    pictures: [Option<Picture>; 2],
-    shown: Option<usize>,
+    settle: glow::Program,
+    canvas: Canvas,
+    pace: Pace,
     relief: Relief,
-    /// Which shift of the samples the last moving picture used.
+    /// Which shift of the samples the last picture used.
     frame: usize,
     clock: Clock,
     timer: slint::Timer,
-    log: Option<Log>,
+    meter: Option<Meter>,
 }
 
 enum Matter {
@@ -174,6 +248,10 @@ struct Pending {
 
 /// All waves of the shader repeat after this time, so its clock can start over unseen and keep
 /// its precision for weeks.
+/// The form that rewrites a heading, and the one that thinks about an answer.
+const TIDE: i32 = 14;
+const THOUGHT: i32 = 15;
+
 const CLOCK: f64 = 2000.0 * std::f64::consts::PI;
 
 struct Clock {
@@ -192,9 +270,26 @@ struct Clock {
     floor: Spring,
     dark: Spring,
     life: Spring,
-    mouse: [Spring; 3],
+    /// The magnet: place, pull, and how hard it is pressed.
+    mouse: [Spring; 4],
+    /// How fast the magnet moves; the skin is swept along.
+    flow: [Spring; 2],
     tilt: [Spring; 2],
-    pulse: Option<([f32; 2], Instant)>,
+    /// Where the skin was taken, and whether it is still held.
+    anchor: [f32; 2],
+    held: bool,
+    pull: [Jelly; 2],
+    /// When the last drop was torn off.
+    torn: Instant,
+    /// Waves on the skin: place, start, strength. A new one replaces the oldest.
+    rings: [([f32; 2], Instant, f32); 4],
+    drops: Drops,
+    joy: Jelly,
+    dismay: Jelly,
+    lamp: Spring,
+    /// Counters of the interface that were already answered.
+    heard: [i32; 3],
+    energy: f32,
     /// Turns made while something is being worked on.
     turn: f32,
     /// How busy the task behind the form is, 0 to 1.
@@ -206,10 +301,11 @@ struct Clock {
     followed: Instant,
 }
 
-/// Frame times for performance checks, printed when `NEXUS_FRAME_LOG` is set.
-struct Log {
+/// Asks the graphics card how long a picture took, and prints it when `NEXUS_FRAME_LOG` is set.
+struct Meter {
     query: glow::Query,
     waiting: bool,
+    log: bool,
     gpu: Vec<f32>,
     frames: Vec<f32>,
     since: Instant,
@@ -275,6 +371,8 @@ struct Saved {
     scissor: bool,
     stencil: bool,
     cull: bool,
+    unit: u32,
+    textures: [Option<glow::NativeTexture>; 2],
 }
 
 impl Saved {
@@ -283,6 +381,12 @@ impl Saved {
         // SAFETY: only reads the state of the current context.
         unsafe {
             gl.get_parameter_i32_slice(glow::VIEWPORT, &mut view);
+            let unit = gl.get_parameter_i32(glow::ACTIVE_TEXTURE) as u32;
+            let textures = [0, 1].map(|i| {
+                gl.active_texture(glow::TEXTURE0 + i);
+                gl.get_parameter_texture(glow::TEXTURE_BINDING_2D)
+            });
+            gl.active_texture(unit);
             Self {
                 target: gl.get_parameter_framebuffer(glow::DRAW_FRAMEBUFFER_BINDING),
                 corners: gl.get_parameter_vertex_array(glow::VERTEX_ARRAY_BINDING),
@@ -291,6 +395,8 @@ impl Saved {
                 scissor: gl.is_enabled(glow::SCISSOR_TEST),
                 stencil: gl.is_enabled(glow::STENCIL_TEST),
                 cull: gl.is_enabled(glow::CULL_FACE),
+                unit,
+                textures,
             }
         }
     }
@@ -314,6 +420,11 @@ impl Saved {
             let [x, y, w, h] = self.view;
             gl.viewport(x, y, w, h);
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+            for (unit, texture) in (glow::TEXTURE0..).zip(self.textures) {
+                gl.active_texture(unit);
+                gl.bind_texture(glow::TEXTURE_2D, texture);
+            }
+            gl.active_texture(self.unit);
         }
         set(glow::BLEND, self.blend);
         set(glow::SCISSOR_TEST, self.scissor);
@@ -342,36 +453,47 @@ impl Venom {
             // SAFETY: the extension is there; asks the driver to compile on its own threads.
             unsafe { gl.max_shader_compiler_threads(u32::MAX) };
         }
-        let started = compile(&gl, MATTER);
-        let (room, pending) = match (ready, started) {
-            (Ok(room), Ok(pending)) => (room, pending),
-            (Err(e), _) | (_, Err(e)) => {
+        let settle = compile(&gl, SETTLE).and_then(|p| finish(&gl, &p));
+        #[cfg(feature = "demo")]
+        let own = std::env::var("NEXUS_MATTER").ok();
+        #[cfg(feature = "demo")]
+        let own = own.and_then(|path| std::fs::read_to_string(path).ok());
+        #[cfg(not(feature = "demo"))]
+        let own: Option<String> = None;
+        let started = compile(&gl, own.as_deref().unwrap_or(MATTER));
+        let (room, settle, pending) = match (ready, settle, started) {
+            (Ok(room), Ok(settle), Ok(pending)) => (room, settle, pending),
+            (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
                 eprintln!("Живая материя отключена: {e}");
                 return None;
             }
         };
+        let timed = !v.is_embedded
+            || gl
+                .supported_extensions()
+                .contains("GL_EXT_disjoint_timer_query");
         let now = Instant::now();
         // SAFETY: creates objects in the current context; `Drop` deletes them.
         unsafe {
             let corners = gl.create_vertex_array().ok()?;
-            let target = gl.create_framebuffer().ok()?;
-            let log = std::env::var_os("NEXUS_FRAME_LOG").and_then(|_| {
-                Some(Log {
-                    query: gl.create_query().ok()?,
-                    waiting: false,
-                    gpu: Vec::new(),
-                    frames: Vec::new(),
-                    since: now,
-                })
+            let canvas = Canvas::new(&gl)?;
+            let query = timed.then(|| gl.create_query().ok()).flatten();
+            let meter = query.map(|query| Meter {
+                query,
+                waiting: false,
+                log: std::env::var_os("NEXUS_FRAME_LOG").is_some(),
+                gpu: Vec::new(),
+                frames: Vec::new(),
+                since: now,
             });
             Some(Self {
                 gl,
                 room,
                 matter: Matter::Building(pending),
                 corners,
-                target,
-                pictures: [None, None],
-                shown: None,
+                settle,
+                canvas,
+                pace: Pace::default(),
                 relief: Relief::default(),
                 frame: 0,
                 clock: Clock {
@@ -389,8 +511,19 @@ impl Venom {
                     dark: Spring::new(1.0),
                     life: Spring::new(0.0),
                     mouse: Default::default(),
+                    flow: Default::default(),
                     tilt: Default::default(),
-                    pulse: None,
+                    anchor: [0.0; 2],
+                    held: false,
+                    pull: Default::default(),
+                    torn: now,
+                    rings: [([0.0; 2], now, 0.0); 4],
+                    drops: Drops::default(),
+                    joy: Jelly::default(),
+                    dismay: Jelly::default(),
+                    lamp: Spring::default(),
+                    heard: [0; 3],
+                    energy: 1.0,
                     turn: 0.0,
                     work: 0.0,
                     wish: None,
@@ -399,7 +532,7 @@ impl Venom {
                     followed: now,
                 },
                 timer: slint::Timer::default(),
-                log,
+                meter,
             })
         }
     }
@@ -415,16 +548,20 @@ impl Venom {
         saved.restore(&self.gl);
         self.draw_room(&saved, (size.width, size.height));
         saved.restore(&self.gl);
-        if let Some(wait) = next {
-            let weak = app.as_weak();
-            self.timer
-                .start(slint::TimerMode::SingleShot, wait, move || {
-                    if let Some(app) = weak.upgrade() {
-                        app.window().request_redraw();
-                    }
-                });
-        } else {
-            self.timer.stop();
+        self.timer.stop();
+        match next {
+            // The compositor calls back when it is ready for the next picture.
+            Next::Refresh => app.window().request_redraw(),
+            Next::After(wait) => {
+                let weak = app.as_weak();
+                self.timer
+                    .start(slint::TimerMode::SingleShot, wait, move || {
+                        if let Some(app) = weak.upgrade() {
+                            app.window().request_redraw();
+                        }
+                    });
+            }
+            Next::Never => {}
         }
     }
 
@@ -451,14 +588,16 @@ impl Venom {
     }
 
     /// Moves time forward and returns when the next picture is wanted.
-    fn advance(&mut self, app: &AppWindow, window: (u32, u32)) -> Option<Duration> {
+    fn advance(&mut self, app: &AppWindow, window: (u32, u32)) -> Next {
         let now = Instant::now();
         let stage = app.global::<Stage>();
         let wish = wish(app);
         let budget = budget(wish.quality);
         let c = &mut self.clock;
-        let dt = (now - c.last).as_secs_f32().min(0.05);
+        let since = (now - c.last).as_secs_f32();
         c.last = now;
+        self.pace.learn(since);
+        let dt = self.pace.steady(since).min(0.05);
 
         let first = c.wish.is_none();
         let resized = std::mem::replace(&mut c.window, window) != window;
@@ -489,15 +628,21 @@ impl Venom {
         }
         if wish.still {
             c.arrive();
-            c.pulse = None;
         }
         c.step(dt, now, &budget, wish.still);
+        if (stage.get_body_x() - c.stage[0].at).abs() > 0.3 {
+            stage.set_body_x(c.stage[0].at);
+        }
+        let refresh = (1.0 / self.pace.period).round() as i32;
+        if (stage.get_refresh() - refresh).abs() > 1 {
+            stage.set_refresh(refresh);
+        }
         c.wish = Some(wish);
 
         match &self.matter {
             Matter::Ready(_) => {}
             // Nothing to wait for: keep the room, the pages show their plain readings.
-            Matter::Failed => return None,
+            Matter::Failed => return Next::Never,
             Matter::Building(pending) => {
                 // SAFETY: asks about a program of the current context.
                 let ready = !self
@@ -506,7 +651,7 @@ impl Venom {
                     .contains("GL_KHR_parallel_shader_compile")
                     || unsafe { self.gl.get_program_completion_status(pending.program) };
                 if !ready {
-                    return Some(Duration::from_millis(16));
+                    return Next::After(Duration::from_millis(16));
                 }
                 match finish(&self.gl, pending) {
                     Ok(program) => {
@@ -529,150 +674,107 @@ impl Venom {
                     Err(e) => {
                         eprintln!("Живая материя отключена: {e}");
                         self.matter = Matter::Failed;
-                        return None;
+                        return Next::Never;
                     }
                 }
             }
         }
         let c = &mut self.clock;
-        let moving = c.moving();
-        let travelling = c.travelling();
-        let breathing = c.pace.at > 0.0;
-        let gap = if moving {
-            // A spike that follows its sensor needs fewer pictures than a passage between pages.
-            Some(if travelling {
-                budget.busy
-            } else {
-                budget.busy.max(Duration::from_millis(33))
-            })
-        } else if breathing || (c.work > 0.05 && !wish.still) {
+        let gap = if c.moving() {
+            Some(budget.busy)
+        } else if c.pace.at > 0.0 || (c.work > 0.05 && !wish.still) {
             Some(budget.idle.unwrap_or(Duration::from_millis(100)))
         } else {
             None
         };
-        match gap {
-            Some(gap) => {
-                c.refined = 0;
-                let since = now - c.drawn;
-                if !resized && since + Duration::from_millis(2) < gap {
-                    return Some(gap - since);
-                }
-                c.drawn = now;
-                self.relief.note(travelling, since, gap);
-                let scale = (budget.pixels / (window.0 * window.1) as f32)
-                    .sqrt()
-                    .min(1.5)
-                    * self.relief.share;
-                // Every picture is laid over the previous ones with its samples shifted: thin
-                // highlights stop flickering, and a fast passage gets a soft trail.
-                let weight = if resized || self.shown != Some(0) {
-                    1.0
-                } else if travelling || since > Duration::from_millis(60) {
-                    0.62
-                } else {
-                    0.34
-                };
-                self.frame = self.frame % (JITTER.len() - 1) + 1;
-                self.draw_matter(app, 0, scale, &budget, self.frame, weight);
-                Some(gap.saturating_sub(now.elapsed()))
-            }
-            None if c.refined < budget.refine => {
-                let pass = c.refined;
+        let least = match wish.rate {
+            0 => Duration::ZERO,
+            n => Duration::from_secs(1) / n.unsigned_abs(),
+        };
+        let Some(gap) = gap.map(|gap| gap.max(least)) else {
+            if c.refined < REFINE {
                 c.refined += 1;
-                let scale = (budget.rest / (window.0 * window.1) as f32).sqrt().min(1.0);
-                self.draw_matter(app, 1, scale, &budget, pass, 1.0 / (pass + 1) as f32);
-                Some(Duration::from_millis(12))
+                // Without motion the new scene stands there at once; otherwise the last moving
+                // picture turns into the first of the resting ones.
+                let (before, clean) = if wish.still {
+                    (0, true)
+                } else {
+                    (2, c.refined > 1)
+                };
+                let weight = 1.0 / (c.refined + before) as f32;
+                self.picture(app, &budget, weight, clean);
+                return Next::Refresh;
             }
-            None => None,
+            if !self.canvas.rests() {
+                // Woken often, it keeps its tools; asleep for a while, it gives the memory back.
+                if now - c.drawn > Duration::from_secs(8) {
+                    self.canvas.rest(&self.gl);
+                } else {
+                    return Next::After(Duration::from_secs(9));
+                }
+            }
+            return Next::Never;
+        };
+        c.refined = 0;
+        let since = (now - c.drawn).as_secs_f32();
+        let stride = self.pace.stride(gap);
+        let period = self.pace.period;
+        let wait = |passed: f32| {
+            let left = (stride - 0.6) * period - passed;
+            if stride > 1.0 && left > 0.0 {
+                Next::After(Duration::from_secs_f32(left))
+            } else {
+                Next::Refresh
+            }
+        };
+        if !resized && since < (stride - 0.5) * period {
+            return wait(since);
         }
+        c.drawn = now;
+        // The same softness in time whatever the rate is.
+        let weight = (1.0 - (-since * 24.0).exp()).clamp(0.10, 0.7);
+        self.picture(app, &budget, weight, false);
+        wait(now.elapsed().as_secs_f32())
     }
 
-    fn picture(&mut self, slot: usize, size: (i32, i32)) -> Option<glow::NativeTexture> {
-        if let Some(p) = &self.pictures[slot]
-            && p.size == size
-        {
-            return Some(p.texture);
-        }
-        let gl = &self.gl;
-        // SAFETY: replaces a texture owned by `self`; the interface gets the new one below.
-        unsafe {
-            if let Some(old) = self.pictures[slot].take() {
-                gl.delete_texture(old.texture);
-            }
-            let texture = gl.create_texture().ok()?;
-            let bound = gl.get_parameter_texture(glow::TEXTURE_BINDING_2D);
-            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-            gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA8, size.0, size.1);
-            for (key, value) in [
-                (glow::TEXTURE_MIN_FILTER, glow::LINEAR),
-                (glow::TEXTURE_MAG_FILTER, glow::LINEAR),
-                (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
-                (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
-            ] {
-                gl.tex_parameter_i32(glow::TEXTURE_2D, key, value as i32);
-            }
-            gl.bind_texture(glow::TEXTURE_2D, bound);
-            self.pictures[slot] = Some(Picture { texture, size });
-            Some(texture)
-        }
-    }
-
-    /// Draws with the samples shifted by step `pass` and lays the result over the picture that is
-    /// there with this `weight`.
-    fn draw_matter(
-        &mut self,
-        app: &AppWindow,
-        slot: usize,
-        scale: f32,
-        budget: &Budget,
-        pass: usize,
-        weight: f32,
-    ) {
-        let (w, h) = self.clock.window;
-        let size = (
-            ((w as f32 * scale) as i32).max(1),
-            ((h as f32 * scale) as i32).max(1),
-        );
-        let fresh = self.pictures[slot].as_ref().is_none_or(|p| p.size != size);
+    /// Draws one picture and lays it over the previous ones with this `weight`.
+    fn picture(&mut self, app: &AppWindow, budget: &Budget, weight: f32, rest: bool) {
         let Matter::Ready(program) = self.matter else {
             return;
         };
-        let Some(texture) = self.picture(slot, size) else {
+        let (w, h) = self.clock.window;
+        let share = (budget.pixels / (w * h) as f32).sqrt().min(1.0) * self.relief.share;
+        let sized = |v: u32| ((v as f32 * share) as i32).max(16);
+        let (size, raw) = ((w as i32, h as i32), (sized(w), sized(h)));
+        let Some(fresh) = self.canvas.fit(&self.gl, size, raw) else {
             return;
         };
+        self.frame = self.frame.wrapping_add(1);
+        let shift = jitter(self.frame);
         let factor = app.window().scale_factor();
         let gl = &self.gl;
         let c = &self.clock;
-        // SAFETY: draws into a texture owned by `self` with a program that has been linked.
+        let measured = self.meter.as_mut().is_some_and(|m| m.start(gl));
+        // SAFETY: draws into textures owned by `self` with programs that have been linked.
         unsafe {
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.target));
-            gl.framebuffer_texture_2d(
-                glow::FRAMEBUFFER,
-                glow::COLOR_ATTACHMENT0,
-                glow::TEXTURE_2D,
-                Some(texture),
-                0,
-            );
-            gl.viewport(0, 0, size.0, size.1);
-            for off in [glow::SCISSOR_TEST, glow::STENCIL_TEST, glow::CULL_FACE] {
+            for off in [
+                glow::BLEND,
+                glow::SCISSOR_TEST,
+                glow::STENCIL_TEST,
+                glow::CULL_FACE,
+            ] {
                 gl.disable(off);
             }
-            if fresh || weight >= 1.0 {
-                gl.disable(glow::BLEND);
-            } else {
-                gl.enable(glow::BLEND);
-                gl.blend_color(0.0, 0.0, 0.0, weight);
-                gl.blend_func(glow::CONSTANT_ALPHA, glow::ONE_MINUS_CONSTANT_ALPHA);
-            }
+            gl.bind_vertex_array(Some(self.corners));
             gl.use_program(Some(program));
             let at = |name: &str| gl.get_uniform_location(program, name);
             let four = |s: &[Spring; 4]| s.map(|v| v.at);
-            let k = scale * factor;
-            gl.uniform_2_f32(at("uRes").as_ref(), size.0 as f32, size.1 as f32);
+            let k = factor * raw.0 as f32 / w as f32;
+            gl.uniform_2_f32(at("uRes").as_ref(), raw.0 as f32, raw.1 as f32);
             gl.uniform_4_f32(
                 at("uStage").as_ref(),
                 c.stage[0].at * k,
-                size.1 as f32 - c.stage[1].at * k,
+                raw.1 as f32 - c.stage[1].at * k,
                 (c.stage[2].at * k).max(8.0),
                 c.floor.at,
             );
@@ -688,6 +790,9 @@ impl Venom {
                 match form {
                     3 => v[2] = c.turn,
                     6 => v[1] = c.turn,
+                    TIDE => {
+                        v[0] = (c.stage[0].speed / c.stage[2].at.max(1.0) * 0.16).clamp(-1.0, 1.0);
+                    }
                     _ => {}
                 }
             }
@@ -697,88 +802,126 @@ impl Venom {
             gl.uniform_1_f32(at("uT").as_ref(), (c.time % CLOCK) as f32);
             gl.uniform_1_f32(at("uDark").as_ref(), c.dark.at);
             gl.uniform_1_f32(at("uLife").as_ref(), c.life.at);
-            let [mx, my, pull] = c.mouse.map(|m| m.at);
-            gl.uniform_4_f32(at("uMouse").as_ref(), mx, my, pull, 0.0);
-            let (hit, age) = c.pulse.map_or(([0.0; 2], 0.0), |(hit, start)| {
-                (hit, start.elapsed().as_secs_f32().max(0.001))
-            });
-            gl.uniform_4_f32(at("uPulse").as_ref(), hit[0], hit[1], age, 0.0);
+            gl.uniform_4_f32_slice(at("uMouse").as_ref(), &four(&c.mouse));
+            gl.uniform_2_f32(at("uFlow").as_ref(), c.flow[0].at, c.flow[1].at);
+            let [x, y] = c.anchor;
+            gl.uniform_4_f32(at("uGrab").as_ref(), x, y, c.pull[0].at, c.pull[1].at);
+            let rings = c
+                .rings
+                .map(|([x, y], start, power)| [x, y, start.elapsed().as_secs_f32(), power]);
+            gl.uniform_4_f32_slice(at("uRings").as_ref(), rings.as_flattened());
+            gl.uniform_4_f32_slice(at("uDrops").as_ref(), c.drops.places().as_flattened());
+            gl.uniform_1_i32(at("uDropCount").as_ref(), c.drops.flying() as i32);
+            gl.uniform_4_f32(
+                at("uMood").as_ref(),
+                c.joy.at.max(-0.9),
+                c.dismay.at,
+                0.0,
+                c.lamp.at,
+            );
             gl.uniform_2_f32(at("uTilt").as_ref(), c.tilt[0].at, c.tilt[1].at);
-            let (jx, jy) = JITTER[pass % JITTER.len()];
-            gl.uniform_2_f32(at("uJit").as_ref(), jx, jy);
+            gl.uniform_2_f32(at("uJit").as_ref(), shift[0], shift[1]);
             gl.uniform_2_f32(at("uCost").as_ref(), budget.steps, budget.bounces);
-            gl.bind_vertex_array(Some(self.corners));
+            gl.uniform_1_i32(at("uTiles").as_ref(), 0);
 
-            if let Some(log) = &self.log
-                && !log.waiting
-            {
-                gl.begin_query(glow::TIME_ELAPSED, log.query);
-            }
+            gl.uniform_1_i32(at("uPass").as_ref(), 0);
+            self.canvas.bind_tiles(gl);
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            gl.uniform_1_i32(at("uPass").as_ref(), 1);
+            self.canvas.bind_raw(gl);
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+
+            let glow_ = if c.life.at > 0.0 { budget.glow } else { 0.0 };
+            gl.use_program(Some(self.settle));
+            let at = |name: &str| gl.get_uniform_location(self.settle, name);
+            let tall = h as f32;
+            let place = [
+                c.stage[0].at * factor / tall,
+                1.0 - c.stage[1].at * factor / tall,
+                (c.stage[2].at * factor / tall).max(1e-3),
+                1.0,
+            ];
+            let was = self.canvas.step(gl, place, glow_ > 0.0);
+            gl.uniform_1_i32(at("uRaw").as_ref(), 0);
+            gl.uniform_1_i32(at("uPast").as_ref(), 1);
+            gl.uniform_2_f32(at("uJit").as_ref(), shift[0], shift[1]);
+            gl.uniform_4_f32_slice(at("uNow").as_ref(), &place);
+            gl.uniform_4_f32_slice(at("uWas").as_ref(), &was);
+            gl.uniform_1_f32(at("uMix").as_ref(), if fresh { 1.0 } else { weight });
+            gl.uniform_1_f32(at("uRest").as_ref(), f32::from(u8::from(rest)));
+            gl.uniform_1_f32(at("uGlow").as_ref(), glow_);
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
         }
-        if let Some(log) = &mut self.log {
-            log.after(&self.gl);
+        if let Some(meter) = &mut self.meter
+            && let Some(ms) = meter.stop(gl, measured)
+        {
+            self.relief.note(ms / 1000.0 / self.pace.period);
         }
-
-        // A finer picture replaces the moving one only when it is complete enough to look better.
-        // A recreated texture must reach the interface at once: the old one no longer exists.
-        let shown = self.shown == Some(slot);
-        if (fresh && shown) || (!shown && (slot == 0 || pass >= 1 || self.shown.is_none())) {
-            self.shown = Some(slot);
-            let id = NonZeroU32::from(texture.0);
-            // SAFETY: the texture outlives its use: it is replaced here whenever it is recreated.
-            let image = unsafe {
-                slint::BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(
-                    id,
-                    (size.0 as u32, size.1 as u32).into(),
-                )
-            }
-            .origin(slint::BorrowedOpenGLTextureOrigin::BottomLeft)
-            .build();
+        if let Some(image) = self.canvas.image() {
             app.global::<Stage>().set_matter(image);
         }
     }
 }
 
-impl Log {
-    fn after(&mut self, gl: &glow::Context) {
-        let now = Instant::now();
+impl Meter {
+    fn start(&mut self, gl: &glow::Context) -> bool {
+        if self.waiting {
+            return false;
+        }
+        // SAFETY: starts a timer query of the current context; `stop` ends it.
+        unsafe { gl.begin_query(glow::TIME_ELAPSED, self.query) };
+        true
+    }
+
+    /// Ends a measurement or reads the previous one, in milliseconds.
+    fn stop(&mut self, gl: &glow::Context, started: bool) -> Option<f32> {
+        let mut took = None;
         // SAFETY: reads a timer query of the current context.
         unsafe {
-            if !self.waiting {
+            if started {
                 gl.end_query(glow::TIME_ELAPSED);
                 self.waiting = true;
             } else if gl.get_query_parameter_u32(self.query, glow::QUERY_RESULT_AVAILABLE) != 0 {
                 let ns = gl.get_query_parameter_u32(self.query, glow::QUERY_RESULT);
-                self.gpu.push(ns as f32 / 1e6);
+                took = Some(ns as f32 / 1e6);
                 self.waiting = false;
             }
         }
+        if self.log {
+            self.write(took);
+        }
+        took
+    }
+
+    fn write(&mut self, took: Option<f32>) {
+        self.gpu.extend(took);
+        let now = Instant::now();
         let gap = (now - self.since).as_secs_f32() * 1000.0;
         self.since = now;
         // Longer pauses are rest, not slow frames.
         if gap < 200.0 {
             self.frames.push(gap);
         }
-        if self.frames.len() >= 120 {
-            let line = |v: &mut Vec<f32>| {
-                v.sort_by(f32::total_cmp);
-                let at = |q: f32| v.get(((v.len() as f32 - 1.0) * q) as usize).copied();
-                let s = format!(
-                    "{:.2} / {:.2} / {:.2}",
-                    at(0.5).unwrap_or(0.0),
-                    at(0.95).unwrap_or(0.0),
-                    at(1.0).unwrap_or(0.0)
-                );
-                v.clear();
-                s
-            };
-            eprintln!(
-                "venom: кадр {} мс, видеокарта {} мс (медиана / 95% / максимум)",
-                line(&mut self.frames),
-                line(&mut self.gpu)
-            );
+        if self.frames.len() < 240 {
+            return;
         }
+        let line = |v: &mut Vec<f32>| {
+            v.sort_by(f32::total_cmp);
+            let at = |q: f32| {
+                v.get(((v.len() as f32 - 1.0).max(0.0) * q) as usize)
+                    .copied()
+            };
+            let s = [0.5, 0.95, 0.99, 1.0]
+                .map(|q| format!("{:.2}", at(q).unwrap_or(0.0)))
+                .join(" / ");
+            v.clear();
+            s
+        };
+        eprintln!(
+            "venom: кадр {} мс, видеокарта {} мс (p50 / p95 / p99 / максимум)",
+            line(&mut self.frames),
+            line(&mut self.gpu)
+        );
     }
 }
 
@@ -788,10 +931,9 @@ impl Drop for Venom {
         let gl = &self.gl;
         // SAFETY: every object was created here and is not used again.
         unsafe {
-            for p in self.pictures.iter().flatten() {
-                gl.delete_texture(p.texture);
-            }
+            self.canvas.delete(gl);
             gl.delete_program(self.room);
+            gl.delete_program(self.settle);
             match &self.matter {
                 Matter::Ready(program) => gl.delete_program(*program),
                 Matter::Building(pending) => {
@@ -803,9 +945,8 @@ impl Drop for Venom {
                 Matter::Failed => {}
             }
             gl.delete_vertex_array(self.corners);
-            gl.delete_framebuffer(self.target);
-            if let Some(log) = &self.log {
-                gl.delete_query(log.query);
+            if let Some(meter) = &self.meter {
+                gl.delete_query(meter.query);
             }
         }
     }
@@ -820,6 +961,8 @@ fn worth_waking(old: &Wish, new: &Wish) -> bool {
         && old.life == new.life
         && old.still == new.still
         && old.quality == new.quality
+        && old.rate == new.rate
+        && old.energy == new.energy
         && old.b == new.b)
 }
 
@@ -844,6 +987,9 @@ impl Clock {
                 if !back {
                     // The new form starts with its own values instead of another's.
                     self.a[1] = wish.a.map(Spring::new);
+                    if !wish.still {
+                        self.shed(3, 1.5 * wish.energy, now);
+                    }
                 }
             }
         }
@@ -884,6 +1030,7 @@ impl Clock {
         let [cx, cy, half] = wish.stage;
         let place = |x: f32, y: f32| [(x - cx) / half.max(1.0), (cy - y) / half.max(1.0)];
         let [x, y] = place(stage.get_pointer_x(), stage.get_pointer_y());
+        self.energy = wish.energy;
         let near = !wish.still && stage.get_pointer_in() && x.abs() < 2.0 && y.abs() < 1.6;
         self.mouse[2].goal = f32::from(u8::from(near));
         if near {
@@ -894,11 +1041,91 @@ impl Clock {
             self.mouse[0].goal = x;
             self.mouse[1].goal = y;
         }
-        self.tilt[0].goal = if near { x * 0.10 } else { 0.0 };
-        self.tilt[1].goal = if near { -y * 0.07 } else { 0.0 };
-        if stage.get_pressed() {
-            stage.set_pressed(false);
-            self.pulse = Some(([x, y], now));
+        self.tilt[0].goal = if near { x * 0.12 } else { 0.0 };
+        self.tilt[1].goal = if near { -y * 0.08 } else { 0.0 };
+        self.lamp.goal = if near { x * 0.16 } else { 0.0 };
+
+        let held = near && stage.get_held();
+        self.mouse[3].goal = f32::from(u8::from(held));
+        if held && !self.held {
+            // Taken in the middle of a swing, the skin stays where it is under the hand.
+            self.anchor = [x - self.pull[0].at, y - self.pull[1].at];
+            self.ring([x, y], now, 0.8);
+        }
+        if held {
+            // The further the skin is drawn, the less it gives.
+            let way = [x - self.anchor[0], y - self.anchor[1]];
+            let far = (way[0] * way[0] + way[1] * way[1]).sqrt();
+            let give = 0.75 / (0.75 + far);
+            for (p, w) in self.pull.iter_mut().zip(way) {
+                p.goal = w * give;
+            }
+            let speed = self.pull.map(|p| p.speed);
+            let fast = (speed[0] * speed[0] + speed[1] * speed[1]).sqrt();
+            if far > 0.45 && fast > 1.2 && now - self.torn > Duration::from_millis(110) {
+                self.torn = now;
+                self.drops.throw(
+                    [
+                        self.anchor[0] + self.pull[0].at,
+                        self.anchor[1] + self.pull[1].at,
+                        0.35,
+                    ],
+                    [speed[0] * 0.55, speed[1] * 0.55, 0.2],
+                    [self.anchor[0] * 0.7, self.anchor[1] * 0.7, 0.1],
+                    0.030 + 0.020 * (fast * 7.0).sin().abs(),
+                );
+            }
+        } else {
+            if self.held {
+                let far = self.pull[0].at.hypot(self.pull[1].at);
+                if far > 0.2 {
+                    self.ring(self.anchor, now, far.min(1.0));
+                }
+            }
+            self.pull.iter_mut().for_each(|p| p.goal = 0.0);
+        }
+        self.held = held;
+
+        let heard = [stage.get_taps(), stage.get_cheers(), stage.get_winces()];
+        let was = std::mem::replace(&mut self.heard, heard);
+        if wish.still || self.wish.is_none() {
+            return;
+        }
+        if heard[0] != was[0] {
+            // A control was used: the wave comes from where it stands.
+            let [x, y] = place(stage.get_tap_x(), stage.get_tap_y());
+            let at = [x.clamp(-1.5, 1.5), y.clamp(-1.3, 1.3)];
+            self.ring(at, now, stage.get_tap_power() * wish.energy);
+        }
+        if heard[1] != was[1] {
+            self.joy.speed += 9.0 * wish.energy;
+            self.shed(4, 2.2 * wish.energy, now);
+        }
+        if heard[2] != was[2] {
+            self.dismay.speed += 11.0 * wish.energy;
+        }
+    }
+
+    fn ring(&mut self, at: [f32; 2], now: Instant, power: f32) {
+        self.event = now;
+        self.rings.rotate_right(1);
+        self.rings[0] = (at, now, power);
+    }
+
+    /// Lets some drops go in all directions.
+    fn shed(&mut self, count: usize, speed: f32, now: Instant) {
+        self.event = now;
+        let start = (self.time * 1.7) as f32;
+        for i in 0..count {
+            let way = start + i as f32 * 2.4;
+            let (s, c) = way.sin_cos();
+            let vary = 0.6 + 0.4 * (way * 5.0).sin();
+            self.drops.throw(
+                [0.35 * c, 0.30 * s, 0.2],
+                [c * speed * vary, s * speed * vary + 0.3, 0.4],
+                [0.20 * c, 0.15 * s, 0.0],
+                0.028 + 0.022 * vary,
+            );
         }
     }
 
@@ -911,20 +1138,33 @@ impl Clock {
         for s in [&mut self.floor, &mut self.dark, &mut self.life] {
             s.jump(s.goal);
         }
-        self.mouse.iter_mut().for_each(|s| s.jump(0.0));
-        self.tilt.iter_mut().for_each(|s| s.jump(0.0));
+        for s in self
+            .mouse
+            .iter_mut()
+            .chain(&mut self.tilt)
+            .chain(&mut self.flow)
+            .chain([&mut self.lamp])
+        {
+            s.jump(0.0);
+        }
+        self.pull = Default::default();
+        self.joy = Jelly::default();
+        self.dismay = Jelly::default();
+        self.rings.iter_mut().for_each(|r| r.2 = 0.0);
+        self.drops.clear();
     }
 
     fn step(&mut self, dt: f32, now: Instant, budget: &Budget, still: bool) {
         self.work = match self.morph.to {
             3 => self.a[1][0].at,
             6 => self.a[1][1].at,
+            THOUGHT => 1.0,
             _ => 0.0,
         };
         // A running task keeps the matter moving; without a task it soon falls asleep.
         let awake = !still
             && budget.idle.is_some()
-            && (self.work > 0.05 || now - self.event < budget.awake);
+            && (self.work > 0.05 || self.mouse[2].goal > 0.0 || now - self.event < budget.awake);
         self.pace.goal = f32::from(u8::from(awake));
         if still {
             self.pace.jump(0.0);
@@ -934,24 +1174,50 @@ impl Clock {
             self.pace.jump(0.0);
         }
         let push = if self.moving() { 1.0 } else { self.pace.at };
-        self.time += f64::from(dt * push.max(self.pace.at));
+        self.time += f64::from(dt * push.max(self.pace.at) * self.energy);
         self.turn = (self.turn + dt * self.work * 0.9) % (20.0 * std::f32::consts::PI);
-        self.morph.step(0.95, dt);
+        let writes = self.morph.to == TIDE;
+        let time = match (writes, self.morph.from) {
+            (true, _) => 0.24,
+            (_, TIDE | THOUGHT) => 0.60,
+            _ => 0.95,
+        };
+        self.morph.step(time, dt);
         self.a[1].iter_mut().for_each(|s| s.step(6.5, dt));
         self.bars.iter_mut().for_each(|s| s.step(9.0, dt));
-        self.stage.iter_mut().for_each(|s| s.step(6.0, dt));
+        // Letters wait for the wave, so it hurries.
+        let rates = if writes { [12.0, 30.0, 16.0] } else { [6.0; 3] };
+        for (s, rate) in self.stage.iter_mut().zip(rates) {
+            s.step(rate, dt);
+        }
         self.floor.step(6.0, dt);
         self.dark.step(9.0, dt);
         self.life.step(3.2, dt);
-        self.mouse[0].step(9.0, dt);
-        self.mouse[1].step(9.0, dt);
+        self.mouse[0].step(15.0, dt);
+        self.mouse[1].step(15.0, dt);
         self.mouse[2].step(7.0, dt);
+        self.mouse[3].step(16.0, dt);
+        for i in 0..2 {
+            let speed = if self.mouse[2].goal > 0.0 {
+                self.mouse[i].speed
+            } else {
+                0.0
+            };
+            self.flow[i].goal = (speed * 0.16 * self.energy).clamp(-1.3, 1.3);
+            self.flow[i].step(9.0, dt);
+        }
         self.tilt.iter_mut().for_each(|s| s.step(5.0, dt));
-        if self
-            .pulse
-            .is_some_and(|(_, start)| now - start > Duration::from_millis(1600))
-        {
-            self.pulse = None;
+        self.lamp.step(4.0, dt);
+        // In the hand the skin follows closely, let go it swings.
+        let (rate, damping) = if self.held { (30.0, 0.9) } else { (13.0, 0.26) };
+        self.pull.iter_mut().for_each(|p| p.step(rate, damping, dt));
+        self.joy.step(9.0, 0.32, dt);
+        self.dismay.step(24.0, 0.16, dt);
+        self.drops.step(dt);
+        for ring in &mut self.rings {
+            if now - ring.1 > Duration::from_millis(1800) {
+                ring.2 = 0.0;
+            }
         }
     }
 
@@ -962,13 +1228,20 @@ impl Clock {
     /// Something other than a measured value is on its way.
     fn travelling(&self) -> bool {
         self.morph.moving()
-            || self.pulse.is_some()
+            || self.rings.iter().any(|r| r.2 > 0.0)
+            || self.drops.flying() > 0
+            || self
+                .pull
+                .iter()
+                .chain([&self.joy, &self.dismay])
+                .any(Jelly::moving)
             || self
                 .stage
                 .iter()
                 .chain(&self.mouse)
+                .chain(&self.flow)
                 .chain(&self.tilt)
-                .chain([&self.floor, &self.dark, &self.life])
+                .chain([&self.floor, &self.dark, &self.life, &self.lamp])
                 .any(Spring::moving)
     }
 }
@@ -1013,6 +1286,8 @@ fn wish(app: &AppWindow) -> Wish {
         life: theme.get_matter() / 100.0,
         still: theme.get_reduced_motion(),
         quality: theme.get_quality(),
+        rate: theme.get_rate(),
+        energy: theme.get_energy() / 100.0,
     }
 }
 
@@ -1021,21 +1296,52 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_lasting_delay_makes_pictures_smaller() {
-        let ms = Duration::from_millis;
+    fn only_a_lasting_delay_makes_pictures_coarser() {
         let mut relief = Relief::default();
         for i in 0..100 {
-            relief.note(true, ms(if i % 9 == 0 { 60 } else { 16 }), ms(15));
+            relief.note(if i % 9 == 0 { 2.0 } else { 0.5 });
         }
         assert_eq!(relief.share, 1.0, "редкие задержки ничего не меняют");
-        for _ in 0..100 {
-            relief.note(true, ms(900), ms(15));
-            relief.note(false, ms(60), ms(15));
+        for _ in 0..400 {
+            relief.note(1.4);
         }
-        assert_eq!(relief.share, 1.0, "покой и пауза не считаются задержкой");
-        for _ in 0..200 {
-            relief.note(true, ms(50), ms(15));
+        assert_eq!(relief.share, 0.35, "у грубости есть предел");
+        for _ in 0..4000 {
+            relief.note(0.2);
         }
-        assert!((0.3..0.42).contains(&relief.share));
+        assert_eq!(
+            relief.share, 1.0,
+            "свободная видеокарта возвращает чёткость"
+        );
+    }
+
+    #[test]
+    fn pictures_keep_step_with_the_display() {
+        for hz in [60.0, 120.0, 144.0, 165.0, 240.0] {
+            let mut pace = Pace::default();
+            for i in 0..400 {
+                pace.learn((1.0 + 0.1 * (i as f32).sin()) / hz);
+            }
+            assert!(
+                (pace.period * hz - 1.0).abs() < 0.04,
+                "{hz}: {}",
+                pace.period
+            );
+            assert_eq!(pace.stride(Duration::ZERO), 1.0);
+            let rate = 1.0 / (pace.period * pace.stride(Duration::from_secs(1) / 60));
+            assert!((58.0..=125.0).contains(&rate), "{hz}: {rate}");
+            // Called a little late, the motion still takes one whole step.
+            assert_eq!(pace.steady(1.3 / hz), pace.period);
+        }
+    }
+
+    #[test]
+    fn samples_cover_the_pixel_evenly() {
+        let all: Vec<_> = (0..16).map(jitter).collect();
+        for axis in 0..2 {
+            let mean = all.iter().map(|j| j[axis]).sum::<f32>() / 16.0;
+            assert!(mean.abs() < 0.06, "{mean}");
+            assert!(all.iter().all(|j| j[axis].abs() <= 0.5));
+        }
     }
 }

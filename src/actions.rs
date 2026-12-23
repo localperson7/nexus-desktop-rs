@@ -9,7 +9,7 @@ pub(crate) trait Runner: Sync {
 pub(crate) struct Linux;
 fn error(bin: &str, e: std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::NotFound {
-        format!("Не найден {bin}")
+        crate::tr!("Не найден {}", bin)
     } else {
         format!("{bin}: {e}")
     }
@@ -20,7 +20,7 @@ fn launch_command(bin: &str, home: Option<std::ffi::OsString>) -> Result<Command
         let home = home
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
-            .ok_or("Не задан домашний каталог")?;
+            .ok_or(crate::lang::t("Не задан домашний каталог"))?;
         cmd.current_dir(home);
     }
     Ok(cmd)
@@ -44,7 +44,7 @@ impl Runner for Linux {
                 .output(),
         )
         .await
-        .map_err(|_| format!("{bin}: превышено время ожидания"))?
+        .map_err(|_| crate::tr!("{}: превышено время ожидания", bin))?
         .map_err(|e| error(bin, e))?;
         if !output.status.success() {
             // hyprctl prints its errors to stdout.
@@ -55,7 +55,7 @@ impl Runner for Linux {
             };
             let detail: String = match detail.lines().next() {
                 Some(line) => line.chars().take(140).collect(),
-                None => format!("код {}", output.status.code().unwrap_or(-1)),
+                None => crate::tr!("код {}", output.status.code().unwrap_or(-1)),
             };
             return Err(format!("{bin}: {detail}"));
         }
@@ -82,9 +82,9 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
         0 => {
             let region = crate::automations::select_region().await?;
             let file = screenshot_path(r).await?;
-            let name = file.to_str().ok_or("Неверный путь")?;
+            let name = file.to_str().ok_or(crate::lang::t("Неверный путь"))?;
             r.run("grim", &["-g", &region, name]).await?;
-            Ok(format!("Снимок сохранён: {name}"))
+            Ok(crate::tr!("Снимок сохранён: {}", name))
         }
         1 | 2 => {
             let target = crate::audio::target(id == 1);
@@ -94,14 +94,14 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
             Ok(format!(
                 "{} · {}",
                 if id == 1 {
-                    "Микрофон"
+                    crate::lang::t("Микрофон")
                 } else {
-                    "Звук"
+                    crate::lang::t("Звук")
                 },
                 if muted {
-                    "отключён"
+                    crate::lang::t("отключён")
                 } else {
-                    "включён"
+                    crate::lang::t("включён")
                 }
             ))
         }
@@ -113,33 +113,38 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())
                 .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
-                .ok_or("Не найден каталог загрузок")?;
+                .ok_or(crate::lang::t("Не найден каталог загрузок"))?;
             if !path.is_dir() {
-                return Err(format!("Папки нет: {}", path.display()));
+                return Err(crate::tr!("Папки нет: {}", path.display()));
             }
             // Without a desktop portal xdg-open stays alive as long as the file manager does.
-            r.launch("xdg-open", &[path.to_str().ok_or("Неверный путь")?])
-                .await?;
-            Ok("Открываю папку «Загрузки»".into())
+            r.launch(
+                "xdg-open",
+                &[path.to_str().ok_or(crate::lang::t("Неверный путь"))?],
+            )
+            .await?;
+            Ok(crate::lang::t("Открываю папку «Загрузки»").into())
         }
         4 => {
             match r.launch("hyprlock", &[]).await {
-                Err(e) if e == "Не найден hyprlock" => {
+                Err(e) if e == crate::lang::t("Не найден hyprlock") => {
                     r.run("loginctl", &["lock-session"]).await?;
                 }
                 x => x?,
             }
-            Ok("Блокировка запрошена".into())
+            Ok(crate::lang::t("Блокировка запрошена").into())
         }
         5 => {
             for bin in ["kitty", "alacritty", "foot", "wezterm"] {
                 match r.launch(bin, &[]).await {
-                    Ok(()) => return Ok(format!("Запущен терминал {bin}")),
-                    Err(e) if e == format!("Не найден {bin}") => continue,
+                    Ok(()) => return Ok(crate::tr!("Запущен терминал {}", bin)),
+                    Err(e) if e == crate::tr!("Не найден {}", bin) => {
+                        continue;
+                    }
                     Err(e) => return Err(e),
                 }
             }
-            Err("Нет терминала kitty, alacritty, foot или wezterm".into())
+            Err(crate::lang::t("Нет терминала kitty, alacritty, foot или wezterm").into())
         }
         6 => {
             // Safe thumbnail cache cleanup inside XDG_CACHE_HOME/thumbnails (never touches user configs)
@@ -147,34 +152,39 @@ pub(crate) async fn execute(r: &impl Runner, id: i32) -> Result<String> {
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())
                 .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
-                .ok_or("Не найден каталог кэша")?;
+                .ok_or(crate::lang::t("Не найден каталог кэша"))?;
             let thumbs = cache_root.join("thumbnails");
             let freed_bytes = tokio::task::spawn_blocking(move || clean_dir_files(&thumbs))
                 .await
-                .map_err(|_| "Ошибка очистки кэша")?;
+                .map_err(|_| crate::lang::t("Ошибка очистки кэша"))?;
             let mib = freed_bytes as f64 / (1024.0 * 1024.0);
             if freed_bytes == 0 {
-                Ok("Кэш миниатюр уже чист".into())
+                Ok(crate::lang::t("Кэш миниатюр уже чист").into())
             } else {
-                Ok(format!("Очищен кэш миниатюр: освобождено {mib:.1} МБ"))
+                Ok(crate::tr!(
+                    "Очищен кэш миниатюр: освобождено {} МБ",
+                    format_args!("{mib:.1}")
+                ))
             }
         }
         7 => {
             // Read-only: `checkupdates` syncs into its own temporary database.
             match r.run("checkupdates", &[]).await {
-                Ok(list) => Ok(format!(
+                Ok(list) => Ok(crate::tr!(
                     "Доступно обновлений: {}",
                     list.lines().filter(|l| !l.trim().is_empty()).count()
                 )),
                 // Documented exit status for "nothing to update".
-                Err(e) if e == "checkupdates: код 2" => Ok("Система обновлена".into()),
-                Err(e) if e.starts_with("Не найден") => {
-                    Err("Установите pacman-contrib, чтобы проверять обновления".into())
+                Err(e) if e == crate::lang::t("checkupdates: код 2") => {
+                    Ok(crate::lang::t("Система обновлена").into())
                 }
-                Err(e) => Err(format!("Не удалось проверить обновления ({e})")),
+                Err(e) if e.starts_with(crate::lang::t("Не найден")) => Err(
+                    crate::lang::t("Установите pacman-contrib, чтобы проверять обновления").into(),
+                ),
+                Err(e) => Err(crate::tr!("Не удалось проверить обновления ({})", e)),
             }
         }
-        _ => Err("Неизвестное действие".into()),
+        _ => Err(crate::lang::t("Неизвестное действие").into()),
     }
 }
 
@@ -186,9 +196,9 @@ async fn screenshot_path(r: &impl Runner) -> Result<PathBuf> {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Pictures")))
-        .ok_or("Не найдена папка изображений")?;
+        .ok_or(crate::lang::t("Не найдена папка изображений"))?;
     let dir = pictures.join("Screenshots");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Папка недоступна: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| crate::tr!("Папка недоступна: {}", e))?;
     let stamp = r.run("date", &["+%Y-%m-%d_%H-%M-%S"]).await?;
     Ok(dir.join(format!("nexus_{stamp}.png")))
 }

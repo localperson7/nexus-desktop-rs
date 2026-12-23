@@ -32,10 +32,12 @@ pub(crate) async fn eval(r: &impl Runner, script: &str) -> Result<()> {
     let reply = r.run("hyprctl", &["eval", script]).await?;
     match reply.trim() {
         "ok" => Ok(()),
-        "unknown request" => Err("Нужен Hyprland 0.55 или новее (конфигурация на Lua)".into()),
+        "unknown request" => {
+            Err(crate::lang::t("Нужен Hyprland 0.55 или новее (конфигурация на Lua)").into())
+        }
         other => Err(format!(
             "Hyprland: {}",
-            other.lines().next().unwrap_or("нет ответа")
+            other.lines().next().unwrap_or(crate::lang::t("нет ответа"))
         )),
     }
 }
@@ -73,28 +75,28 @@ impl Hotkey {
                 65,
                 "R",
                 "--fix-layout",
-                "NEXUS: исправить раскладку выделенного",
+                crate::lang::t("NEXUS: исправить раскладку выделенного"),
             ),
             Hotkey::Word => (
                 "SUPER + SHIFT + W",
                 65,
                 "W",
                 "--fix-word",
-                "NEXUS: исправить последнее слово",
+                crate::lang::t("NEXUS: исправить последнее слово"),
             ),
             Hotkey::Ocr => (
                 "SUPER + SHIFT + O",
                 65,
                 "O",
                 "--ocr",
-                "NEXUS: текст с экрана",
+                crate::lang::t("NEXUS: текст с экрана"),
             ),
             Hotkey::Picker => (
                 "SUPER + ALT + P",
                 72,
                 "P",
                 "--color-picker",
-                "NEXUS: пипетка",
+                crate::lang::t("NEXUS: пипетка"),
             ),
         }
     }
@@ -132,8 +134,8 @@ enum Owner {
 /// by the description NEXUS sets on its own binds.
 fn owner(binds: &str, key: Hotkey) -> Result<Owner> {
     let (_, modmask, letter, _, description) = key.spec();
-    let binds: Vec<Value> =
-        serde_json::from_str(binds).map_err(|_| "Не удалось прочитать сочетания Hyprland")?;
+    let binds: Vec<Value> = serde_json::from_str(binds)
+        .map_err(|_| crate::lang::t("Не удалось прочитать сочетания Hyprland"))?;
     let mut found = Owner::Free;
     for bind in &binds {
         let same = bind["modmask"].as_u64() == Some(modmask)
@@ -177,7 +179,7 @@ pub(crate) async fn set_hotkey(
             } else {
                 format!(" («{what}»)")
             };
-            return Err(format!("{} уже занято в Hyprland{what}", key.label()));
+            return Err(crate::tr!("{} уже занято в Hyprland{}", key.label(), what));
         }
         // Rebind even when present: the executable may have moved since.
         Owner::Nexus => eval(r, &unbind).await?,
@@ -188,7 +190,7 @@ pub(crate) async fn set_hotkey(
     }
     eval(r, &key.bind_line(exe)).await?;
     if current_owner(r, key).await? != Owner::Nexus {
-        return Err(format!("Hyprland не подтвердил {}", key.label()));
+        return Err(crate::tr!("Hyprland не подтвердил {}", key.label()));
     }
     Ok(created)
 }

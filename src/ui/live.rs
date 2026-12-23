@@ -9,11 +9,12 @@ use crate::{
 use slint::Model;
 use tokio::{runtime::Handle, sync::mpsc};
 
-fn show_profiles(app: &AppWindow, cfg: &AppConfig) {
+pub(super) fn show_profiles(app: &AppWindow, cfg: &AppConfig) {
     const ICONS: [&str; 5] = ["gamepad", "briefcase", "moon", "terminal", "media"];
     let l = app.global::<Live>();
     l.set_quiet(cfg.active().is_some_and(|p| p.quiet));
     l.set_active_profile(cfg.active_profile.clone().into());
+    l.set_profile_title(crate::lang::t(&cfg.active_profile).into());
     let place = cfg
         .profiles()
         .iter()
@@ -21,8 +22,9 @@ fn show_profiles(app: &AppWindow, cfg: &AppConfig) {
     l.set_active_index(place.map_or(-1, |i| i as i32));
     l.set_profiles(model(cfg.profiles().into_iter().enumerate().map(
         |(i, p)| Preset {
+            title: crate::lang::t(&p.name).into(),
             name: p.name.into(),
-            description: p.description.into(),
+            description: crate::lang::t(&p.description).into(),
             icon: ICONS.get(i).copied().unwrap_or("layers").into(),
             volume: p.volume.map_or(-1, i32::from),
             quiet: p.quiet,
@@ -59,7 +61,7 @@ pub(super) fn profiles(
                 Edit::Remove(name) => next.delete(&name),
                 Edit::Create(p) => next.add(p),
             }
-            .and_then(|()| save(&next).map_err(|e| format!("Не удалось сохранить: {e}")));
+            .and_then(|()| save(&next).map_err(|e| crate::tr!("Не удалось сохранить: {}", e)));
             if let Err(e) = result {
                 if creating {
                     l.set_profile_error(e.into());
@@ -177,7 +179,7 @@ async fn controls(
 fn audio_problem(error: &str) -> String {
     let text = error.to_lowercase();
     if text.contains("connect") {
-        "Звуковой сервер не отвечает".into()
+        crate::lang::t("Звуковой сервер не отвечает").into()
     } else {
         error.into()
     }
@@ -189,16 +191,7 @@ async fn refresh_audio(weak: &slint::Weak<AppWindow>) {
         let l = app.global::<Live>();
         let problem = |e: Option<&String>| e.map(|e| audio_problem(e)).unwrap_or_default();
         l.set_mixer(problem(streams.as_ref().err()).into());
-        let rows = streams
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(id, name, volume, muted)| Stream {
-                id,
-                name: name.into(),
-                volume,
-                muted,
-            });
-        update_rows(l.get_streams(), rows.collect(), |m| l.set_streams(m));
+        desk::show(&app, streams.unwrap_or_default());
         l.set_audio_state(problem(devices.as_ref().err()).into());
         let [output, input] = devices.unwrap_or_default().map(channel);
         if !same_channel(&output, &l.get_output()) {
@@ -294,12 +287,21 @@ pub(super) fn connect(
             if tx.try_send(command).is_err()
                 && let Some(app) = weak.upgrade()
             {
-                toast(&app, Err("Предыдущая команда ещё выполняется".into()));
+                toast(
+                    &app,
+                    Err(crate::lang::t("Предыдущая команда ещё выполняется").into()),
+                );
             }
         }
     };
     let mix = send.clone();
-    l.on_mix(move |id, name, v| mix(Control::Mix(id, name.into(), v)));
+    l.on_mix(move |voice, v| mix(Control::Mix(voice.id, voice.name.into(), v)));
+    let weak = app.as_weak();
+    l.on_open_voice(move |name| {
+        if let Some(app) = weak.upgrade() {
+            desk::unfold(&app, &name);
+        }
+    });
     let (weak, player) = (app.as_weak(), send.clone());
     l.on_media(move |verb| {
         if let Some(app) = weak.upgrade() {
@@ -371,7 +373,7 @@ pub(super) fn connect(
                 .unwrap_or_default();
             let text = tokio::task::spawn_blocking(move || read_text_attachment(&picked))
                 .await
-                .unwrap_or_else(|_| Err("Не удалось прочитать файл".into()));
+                .unwrap_or_else(|_| Err(crate::lang::t("Не удалось прочитать файл").into()));
             let _ = w.upgrade_in_event_loop(move |a| match text {
                 Ok(text) => {
                     let l = a.global::<Live>();
@@ -391,6 +393,13 @@ pub(super) fn connect(
         }
     });
 
+    show_tools(app, rt);
+    chat::wire(app, rt, models, config.clone());
+    tools::wire(app, rt, config)
+}
+
+/// Looks for the external programs and lists them on the settings page.
+pub(super) fn show_tools(app: &AppWindow, rt: &Handle) {
     let weak = app.as_weak();
     rt.spawn(async move {
         let found = find_tools().await;
@@ -407,34 +416,52 @@ pub(super) fn connect(
                 })));
         });
     });
-    chat::wire(app, rt, models, config.clone());
-    tools::wire(app, rt, config)
 }
 
 /// Checks every external program and says what stops working without it.
 async fn find_tools() -> Vec<(&'static str, &'static str, bool)> {
-    const TOOLS: [(&str, &[&str], &str); 8] = [
+    let tools: [(&str, &[&str], &str); 8] = [
         (
             "wl-clipboard",
             &["wl-copy", "wl-paste"],
-            "буфер обмена и раскладка",
+            crate::lang::t("буфер обмена и раскладка"),
         ),
-        ("grim slurp", &["grim", "slurp"], "снимки и текст с экрана"),
-        ("tesseract", &["tesseract"], "распознавание текста"),
-        ("hyprpicker", &["hyprpicker"], "цвет с экрана"),
+        (
+            "grim slurp",
+            &["grim", "slurp"],
+            crate::lang::t("снимки и текст с экрана"),
+        ),
+        (
+            "tesseract",
+            &["tesseract"],
+            crate::lang::t("распознавание текста"),
+        ),
+        (
+            "hyprpicker",
+            &["hyprpicker"],
+            crate::lang::t("цвет с экрана"),
+        ),
         (
             "wireplumber, libpulse",
             &["wpctl", "pactl", "parec"],
-            "звук",
+            crate::lang::t("звук"),
         ),
-        ("ffmpeg", &["ffmpeg", "ffprobe"], "конвертер"),
-        ("yt-dlp", &["yt-dlp"], "загрузка видео"),
-        ("playerctl", &["playerctl"], "управление плеером"),
+        (
+            "ffmpeg",
+            &["ffmpeg", "ffprobe"],
+            crate::lang::t("конвертер"),
+        ),
+        ("yt-dlp", &["yt-dlp"], crate::lang::t("загрузка видео")),
+        (
+            "playerctl",
+            &["playerctl"],
+            crate::lang::t("управление плеером"),
+        ),
     ];
     let paths: Vec<_> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
-    let mut rows: Vec<_> = TOOLS
+    let mut rows: Vec<_> = tools
         .iter()
         .map(|(name, bins, purpose)| {
             let found = bins
@@ -445,7 +472,14 @@ async fn find_tools() -> Vec<(&'static str, &'static str, bool)> {
         .collect();
     if let Ok(langs) = Linux.run("tesseract", &["--list-langs"]).await {
         let russian = langs.lines().any(|l| l.trim() == "rus");
-        rows.insert(3, ("tesseract-data-rus", "русский текст с экрана", russian));
+        rows.insert(
+            3,
+            (
+                "tesseract-data-rus",
+                crate::lang::t("русский текст с экрана"),
+                russian,
+            ),
+        );
     }
     rows
 }
@@ -455,23 +489,27 @@ fn read_text_attachment(path: &std::path::Path) -> std::result::Result<String, S
     const MAX_READ_BYTES: u64 = 65_536;
     const MAX_CHARS: usize = 6_000;
 
-    let file = std::fs::File::open(path).map_err(|e| format!("Не удалось открыть файл: {e}"))?;
+    let file =
+        std::fs::File::open(path).map_err(|e| crate::tr!("Не удалось открыть файл: {}", e))?;
     let mut raw = Vec::new();
     file.take(MAX_READ_BYTES)
         .read_to_end(&mut raw)
-        .map_err(|e| format!("Ошибка чтения файла: {e}"))?;
+        .map_err(|e| crate::tr!("Ошибка чтения файла: {}", e))?;
     if raw.contains(&0) {
-        return Err("Бинарные файлы не поддерживаются — выберите текст или лог".into());
+        return Err(
+            crate::lang::t("Бинарные файлы не поддерживаются — выберите текст или лог").into(),
+        );
     }
-    let text = String::from_utf8(raw)
-        .map_err(|_| "Файл не в кодировке UTF-8 — выберите текстовый файл".to_string())?;
+    let text = String::from_utf8(raw).map_err(|_| {
+        crate::lang::t("Файл не в кодировке UTF-8 — выберите текстовый файл").to_string()
+    })?;
     let trimmed = text.trim();
     if trimmed.is_empty() {
-        return Err("Выбранный файл пуст".into());
+        return Err(crate::lang::t("Выбранный файл пуст").into());
     }
     let mut out: String = trimmed.chars().take(MAX_CHARS).collect();
     if trimmed.chars().count() > MAX_CHARS {
-        out.push_str("\n…[содержимое обрезано до 6000 символов]");
+        out.push_str(crate::lang::t("\n…[содержимое обрезано до 6000 символов]"));
     }
     Ok(out)
 }

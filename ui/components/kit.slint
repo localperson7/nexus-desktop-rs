@@ -23,11 +23,17 @@ export component Press inherits Rectangle {
     out property <bool> pressed: ta.pressed && root.enabled;
     out property <bool> focused: fs.has-focus;
     callback clicked();
+    // How strongly the matter answers: a wave starts where the control stands.
+    in property <float> weight: 0.35;
+    function answer(x: length, y: length) {
+        Stage.tap({ x: root.absolute-position.x + x, y: root.absolute-position.y + y }, root.weight);
+    }
     fs := FocusScope {
         enabled: root.enabled;
         focus-on-click: false;
         key-pressed(e) => {
             if (e.text == " " || e.text == Key.Return) {
+                root.answer(root.width / 2, root.height / 2);
                 root.clicked();
                 return accept;
             }
@@ -37,9 +43,110 @@ export component Press inherits Rectangle {
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
+        changed pressed => { if (self.pressed) { root.answer(self.mouse-x, self.mouse-y); } }
         clicked => { root.clicked(); }
     }
     @children
+}
+
+// Letters of both alphabets run through a text before it settles: once, left to right, always as
+// wide as the letters they stand for. A new text starts anew at once.
+component Scrambler inherits Rectangle {
+    in property <string> text;
+    in property <bool> large;
+    in property <bool> active: true;
+    property <duration> since;
+    property <bool> live;
+    property <float> phase: root.live ? clamp((animation-tick() - root.since) / 880ms, 0, 1) : 1;
+    out property <string> shown: root.live && !Theme.reduced-motion ? Stage.scramble(root.text, root.phase, root.large) : root.text;
+    width: 0px;
+    height: 0px;
+    changed text => {
+        if (root.active && !Theme.reduced-motion) { root.since = animation-tick(); root.live = true; }
+    }
+    changed phase => { if (root.phase >= 1) { root.live = false; } }
+}
+
+// Interface words: names of controls, tabs and headings. Their place never depends on the letters
+// that run through them. Errors use a plain Label instead.
+export component Word inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.text-1;
+    in property <length> size: Theme.fs-m;
+    in property <int> weight: 700;
+    in property <TextHorizontalAlignment> align: left;
+    preferred-width: probe.preferred-width;
+    preferred-height: probe.preferred-height;
+    min-width: 0px;
+    letters := Scrambler { text: root.text; active: root.visible; }
+    probe := Text { visible: false; text: root.text; font-size: root.size; font-weight: root.weight; }
+    Text {
+        width: 100%;
+        height: 100%;
+        text: letters.shown;
+        font-size: root.size;
+        font-weight: root.weight;
+        color: root.ink;
+        vertical-alignment: center;
+        horizontal-alignment: root.align;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+// Two drops of one liquid and the neck between them, for as long as it holds.
+export component Goo inherits Rectangle {
+    in property <length> x1;
+    in property <length> x2;
+    in property <length> r1;
+    in property <length> r2;
+    in property <length> reach;
+    in property <color> ink;
+    property <length> mid: root.height / 2;
+    property <float> hold: clamp(1 - abs(root.x2 - root.x1) / root.reach, 0, 1);
+    property <length> waist: min(root.r1, root.r2) * root.hold * 0.92;
+    Rectangle { x: root.x1 - root.r1; y: root.mid - root.r1; width: 2 * root.r1; height: self.width; border-radius: self.width / 2; background: root.ink; }
+    Rectangle { x: root.x2 - root.r2; y: root.mid - root.r2; width: 2 * root.r2; height: self.width; border-radius: self.width / 2; background: root.ink; }
+    if abs(root.x2 - root.x1) > 0.5px && root.hold > 0: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        fill: root.ink;
+        MoveTo { x: root.x1 / 1px; y: (root.mid - root.r1) / 1px; }
+        QuadraticTo { control-x: (root.x1 + root.x2) / 2px; control-y: (root.mid - root.waist) / 1px; x: root.x2 / 1px; y: (root.mid - root.r2) / 1px; }
+        LineTo { x: root.x2 / 1px; y: (root.mid + root.r2) / 1px; }
+        QuadraticTo { control-x: (root.x1 + root.x2) / 2px; control-y: (root.mid + root.waist) / 1px; x: root.x1 / 1px; y: (root.mid + root.r1) / 1px; }
+        Close { }
+    }
+}
+
+// Something is being done and nobody knows how long it takes: three drops trade places.
+export component Working inherits Rectangle {
+    in property <bool> on: true;
+    in property <color> ink: Theme.text-1;
+    in property <length> size: Theme.u * 1.6;
+    property <angle> way: root.on && !Theme.reduced-motion ? animation-tick() / 1400ms * 360deg : 40deg;
+    width: root.size * 8;
+    height: root.size * 3;
+    visible: root.on;
+    property <length> mid: root.width / 2;
+    Goo {
+        ink: root.ink;
+        reach: root.size * 4;
+        x1: root.mid + root.size * 2.6 * cos(root.way);
+        x2: root.mid + root.size * 2.6 * cos(root.way + 120deg);
+        r1: root.size * (0.72 + 0.22 * sin(root.way));
+        r2: root.size * (0.72 + 0.22 * sin(root.way + 120deg));
+    }
+    Goo {
+        ink: root.ink;
+        reach: root.size * 4;
+        x1: root.mid + root.size * 2.6 * cos(root.way + 120deg);
+        x2: root.mid + root.size * 2.6 * cos(root.way + 240deg);
+        r1: root.size * (0.72 + 0.22 * sin(root.way + 120deg));
+        r2: root.size * (0.72 + 0.22 * sin(root.way + 240deg));
+    }
 }
 
 export component Label inherits Text {
@@ -74,7 +181,12 @@ export component Display inherits Rectangle {
     in property <TextHorizontalAlignment> align: left;
     // Shrinks to the given width instead of being cut.
     in property <length> room: 100000px;
-    property <length> real: min(root.size, root.size * root.room / max(1px, probe.preferred-width));
+    // The longest word that may stand here: the size is made for it and stays the same.
+    in property <string> reserve;
+    // How much of the word is there, from the left.
+    in property <float> front: 1;
+    in property <bool> alive: true;
+    out property <length> real: min(root.size, root.size * root.room / max(1px, max(probe.preferred-width, spare.preferred-width)));
     out property <length> text-width: probe.preferred-width * (root.real / root.size);
     property <float> shown: root.on ? 1 : 0;
     animate shown { duration: root.on ? Theme.travel * 1.5 : 0ms; easing: Ease.out; }
@@ -83,6 +195,7 @@ export component Display inherits Rectangle {
     vertical-stretch: 0;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
+    letters := Scrambler { text: root.text; large: true; active: root.on && root.visible && root.alive; }
     probe := Text {
         visible: false;
         text: root.text;
@@ -90,24 +203,186 @@ export component Display inherits Rectangle {
         font-size: root.size;
         letter-spacing: -0.012 * root.size;
     }
+    spare := Text {
+        visible: false;
+        text: root.reserve;
+        font-family: Theme.display;
+        font-size: root.size;
+        letter-spacing: -0.012 * root.size;
+    }
     Rectangle {
         // Room for the breve of Й above and for descending tails below.
+        x: root.front < 1 ? -root.real * 0.035 : 0px;
         y: -root.real * 0.26;
-        width: 100%;
+        width: root.front < 1 ? max(0px, root.text-width * root.front - self.x) : root.width;
         height: root.height + root.real * 0.46;
-        clip: root.shown < 1;
+        clip: root.shown < 1 || root.front < 1;
         Text {
             // Optical margin: round and straight letters start on the same line as small text.
-            x: root.align == TextHorizontalAlignment.left ? -root.real * 0.035 : 0px;
+            x: root.align == TextHorizontalAlignment.left ? -root.real * 0.035 - parent.x : 0px;
             y: root.real * 0.015 + root.real * 0.9 * (1 - root.shown);
-            width: parent.width + root.real * 0.07;
-            text: root.text;
+            width: root.width + root.real * 0.07;
+            text: root.front < 1 ? Stage.veil(root.text, root.front) : letters.shown;
             color: root.ink;
             font-family: Theme.display;
             font-size: root.real;
             letter-spacing: -0.012 * root.real;
             horizontal-alignment: root.align;
             accessible-role: none;
+        }
+    }
+}
+
+// The largest word of a page. When the page turns to another subject, the matter goes to the word,
+// takes its letters from the end and lays the new ones on its way back.
+export component Headline inherits Rectangle {
+    in property <string> text;
+    in property <string> reserve;
+    in property <int> turn;
+    // The word of a new page rises at once, it is not rewritten.
+    in property <int> page;
+    property <int> seen: -1;
+    property <bool> up: true;
+    in property <length> size;
+    in property <length> room;
+    in property <bool> on;
+    // 0 at rest, 1 the letters are taken, 2 the new ones are laid.
+    out property <int> phase;
+    out property <length> goal-x: root.phase == 1 ? root.x - 0.30 * root.span : root.x + 1.30 * root.span;
+    out property <length> goal-y: root.y + word.height * 0.5;
+    out property <length> tall: word.height;
+    property <string> showing;
+    property <int> was;
+    property <length> kept;
+    property <length> span: max(word.text-width, root.size * 0.5);
+    function adopt() { root.showing = root.text; root.kept = root.size; }
+    function meet() {
+        if (root.seen != root.page) {
+            root.seen = root.page;
+            root.phase = 0;
+            root.was = root.turn;
+            root.up = false;
+            root.adopt();
+        }
+    }
+    changed page => { root.meet(); }
+    Timer { interval: 1ms; running: !root.up; triggered => { root.up = true; } }
+    changed size => { if (root.phase != 1) { root.kept = root.size; } }
+    // Without the matter the edge travels by itself.
+    property <float> lead: root.phase == 1 ? 0 : 1;
+    animate lead { duration: Theme.travel * 0.7; easing: ease-in-out; }
+    property <float> front: root.phase == 0 ? 1
+        : Stage.live ? clamp((Stage.body-x * 1px - root.x) / root.span, 0, 1) : root.lead;
+    height: word.height;
+    init => { root.adopt(); root.was = root.turn; root.seen = root.page; }
+    changed on => { root.phase = 0; root.adopt(); root.was = root.turn; }
+    changed text => {
+        root.meet();
+        if (root.on && root.text != "" && !Theme.reduced-motion && root.turn != root.was) {
+            root.phase = 1;
+        } else if (root.phase != 1) {
+            root.adopt();
+        }
+        root.was = root.turn;
+    }
+    changed front => {
+        if (root.phase == 1 && root.front <= 0.01) {
+            root.adopt();
+            root.phase = 2;
+        } else if (root.phase == 2 && root.front >= 0.99) {
+            root.phase = 0;
+        }
+    }
+    word := Display {
+        width: root.width;
+        on: root.on && root.up;
+        size: root.kept;
+        room: root.room;
+        reserve: root.reserve;
+        text: root.showing;
+        front: root.front;
+        alive: root.phase == 0;
+        accessible-label: root.text;
+    }
+}
+
+// One digit of a counter.
+component Drum inherits Text {
+    in property <length> real;
+    x: -self.real * 0.02;
+    font-family: Theme.display;
+    font-size: self.real;
+    accessible-role: none;
+}
+
+// A number on drums, like on a counter: every digit rolls to its place and carries the next one.
+export component Digits inherits Rectangle {
+    // Whole, 0 to 999; negative when unknown.
+    in property <float> value: -1;
+    in property <string> unit;
+    in property <length> size;
+    in property <length> room: 100000px;
+    in property <color> ink: Theme.text-1;
+    in property <bool> on: true;
+    // Under a hand the drums keep up with it.
+    in property <bool> held;
+    in property <string> label;
+    property <bool> known: root.value >= 0;
+    property <float> shown: clamp(round(root.value), 0, 999);
+    animate shown { duration: root.held ? Theme.press : Theme.travel * 1.3; easing: Ease.settle; }
+    property <int> many: root.shown >= 99.5 ? 3 : root.shown >= 9.5 ? 2 : 1;
+    property <length> wide: zero.preferred-width * root.many + (root.unit != "" ? sign.preferred-width : 0px);
+    property <length> real: min(root.size, root.size * root.room / max(1px, root.wide));
+    property <length> cell: zero.preferred-width * (root.real / root.size);
+    out property <length> text-width: root.wide * (root.real / root.size);
+    property <float> up: root.on ? 1 : 0;
+    animate up { duration: root.on ? Theme.travel * 1.5 : 0ms; easing: Ease.out; }
+    height: root.real * 0.655;
+    min-width: 0px;
+    vertical-stretch: 0;
+    property <color> tone: root.ink;
+    animate tone { duration: Theme.normal; }
+    accessible-role: AccessibleRole.text;
+    accessible-label: (root.label != "" ? root.label + " " : "") + (root.known ? round(root.value) + root.unit : "—");
+    zero := Text { visible: false; text: "0"; font-family: Theme.display; font-size: root.size; letter-spacing: -0.012 * root.size; }
+    sign := Text { visible: false; text: root.unit; font-family: Theme.display; font-size: root.size; letter-spacing: -0.012 * root.size; }
+    Rectangle {
+        x: -root.real * 0.03;
+        y: -root.real * 0.02;
+        width: root.text-width + root.real * 0.10;
+        height: root.height + root.real * 0.04;
+        clip: true;
+        Rectangle {
+            x: root.real * 0.03;
+            y: root.real * 0.02 + root.height * 1.1 * (1 - root.up);
+            width: root.text-width;
+            height: root.height;
+            if !root.known: Drum { real: root.real; y: -root.real * 0.245; text: "—"; color: root.tone; }
+            if root.known: Rectangle {
+                for p in 3: Rectangle {
+                    // Place 0 are the ones. A drum starts to turn when the one before it passes 9.
+                    property <float> base: p == 0 ? 1 : p == 1 ? 10 : 100;
+                    property <float> digit: floor(root.shown / self.base);
+                    property <float> turn: p == 0 ? root.shown - floor(root.shown)
+                        : max(0, mod(root.shown, self.base) - self.base + 1);
+                    property <length> step: root.real * 0.74;
+                    x: (root.many - 1 - p) * root.cell;
+                    animate x { duration: Theme.normal; easing: Ease.out; }
+                    width: root.cell;
+                    opacity: p < root.many ? 1 : 0;
+                    animate opacity { duration: Theme.fast; }
+                    Drum { real: root.real; y: -root.real * 0.245 - parent.step * parent.turn; text: mod(parent.digit, 10); color: root.tone; }
+                    if self.turn > 0: Drum { real: root.real; y: -root.real * 0.245 + parent.step * (1 - parent.turn); text: mod(parent.digit + 1, 10); color: root.tone; }
+                }
+                if root.unit != "": Drum {
+                    real: root.real;
+                    x: root.many * root.cell - root.real * 0.02;
+                    animate x { duration: Theme.normal; easing: Ease.out; }
+                    y: -root.real * 0.245;
+                    text: root.unit;
+                    color: root.tone;
+                }
+            }
         }
     }
 }
@@ -127,6 +402,23 @@ export component Arrive inherits Rectangle {
         x: -18px * (1 - root.shown);
         width: 100%;
         height: 100%;
+        @children
+    }
+}
+
+// The content of one tab. It stays alive while another one is open, so typed text survives.
+export component Pane inherits Rectangle {
+    in property <bool> on;
+    property <float> shown: root.on ? 1 : 0;
+    animate shown { duration: root.on ? Theme.travel : 0ms; easing: Ease.out; }
+    visible: root.on;
+    height: root.on ? body.preferred-height : 0px;
+    vertical-stretch: 0;
+    opacity: self.shown;
+    body := VerticalLayout {
+        x: Theme.u * 6 * (1 - root.shown);
+        width: 100%;
+        height: self.preferred-height;
         @children
     }
 }
@@ -162,13 +454,10 @@ export component Button inherits Press {
             spacing: Theme.u * 2;
             padding-left: Theme.u * (root.compact ? 3 : root.primary ? 6 : 4);
             padding-right: self.padding-left;
-            Text {
+            Word {
                 text: root.text;
-                color: root.ink;
-                font-size: root.compact ? Theme.fs-s : Theme.fs-m;
-                font-weight: 700;
-                vertical-alignment: center;
-                overflow: elide;
+                ink: root.ink;
+                size: root.compact ? Theme.fs-s : Theme.fs-m;
             }
             if root.icon != "": VerticalLayout {
                 alignment: center;
@@ -185,6 +474,7 @@ export component TextAction inherits Press {
     in property <string> label: root.text;
     in property <length> size: Theme.fs-m;
     in property <bool> lined: true;
+    in property <bool> busy;
     property <float> warm: root.hovered || root.focused ? 1 : 0;
     animate warm { duration: Theme.normal; easing: Ease.out; }
     accessible-role: button;
@@ -197,15 +487,12 @@ export component TextAction inherits Press {
     FocusRing { shown: root.focused; }
     HorizontalLayout {
         spacing: Theme.u * 2.5;
-        words := Text {
+        words := Word {
             text: root.text;
-            color: Theme.text-1;
-            font-size: root.size;
-            font-weight: 700;
-            vertical-alignment: center;
-            overflow: elide;
+            size: root.size;
         }
-        if root.icon != "": Rectangle {
+        if root.busy: Rectangle { width: Theme.u * 8; Working { size: Theme.u; } }
+        if root.icon != "" && !root.busy: Rectangle {
             width: Theme.icon;
             LineIcon {
                 x: root.icon == "out" ? root.warm * 2px : 0px;
@@ -228,7 +515,7 @@ export component TextAction inherits Press {
 // Asks once more before something that cannot be undone.
 export component ConfirmAction inherits TextAction {
     in property <string> action;
-    in property <string> question: "Точно удалить";
+    in property <string> question: @tr("Точно удалить");
     // What it is about, for a screen reader.
     in property <string> subject;
     label: self.text + (root.subject != "" ? " " + root.subject : "");
@@ -266,14 +553,37 @@ export component IconButton inherits Press {
     animate background { duration: Theme.fast; }
     FocusRing { shown: root.focused; }
     Tooltip { text: @markdown("\{root.label}"); }
-    LineIcon {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        transform-scale: root.pressed && !Theme.reduced-motion ? 0.90 : 1;
+    // One sign melts into the other.
+    property <string> now;
+    property <string> before;
+    init => { root.now = root.icon; }
+    changed icon => { root.before = root.now; root.now = root.icon; root.spun += 1; }
+    property <int> spun;
+    property <float> wheel: root.spun;
+    animate wheel { duration: Theme.normal * 1.3; easing: Ease.out; }
+    property <float> left: clamp(root.spun - root.wheel, 0, 1);
+    property <color> ink: root.primary ? Theme.on-solid : root.hovered || root.active ? Theme.text-1 : Theme.text-2;
+    Rectangle {
+        transform-scale: root.pressed && !Theme.reduced-motion ? 0.88 : 1;
         animate transform-scale { duration: Theme.press; easing: ease-out; }
-        symbol: root.icon;
-        size: root.size;
-        ink: root.primary ? Theme.on-solid : root.hovered || root.active ? Theme.text-1 : Theme.text-2;
+        if root.left > 0 && root.before != "": LineIcon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            opacity: root.left;
+            transform-scale: 0.4 + 0.6 * root.left;
+            symbol: root.before;
+            size: root.size;
+            ink: root.ink;
+        }
+        LineIcon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            opacity: 1 - root.left;
+            transform-scale: 1 - 0.6 * root.left;
+            symbol: root.now;
+            size: root.size;
+            ink: root.ink;
+        }
     }
 }
 
@@ -297,6 +607,7 @@ export component Switch inherits Press {
             root.toggled(root.checked);
         }
     }
+    weight: 0.7;
     width: Theme.u * 11.5;
     height: Theme.u * 6;
     border-radius: self.height / 2;
@@ -306,21 +617,25 @@ export component Switch inherits Press {
     border-color: root.checked ? Theme.solid : Theme.text-2;
     animate background, border-color { duration: Theme.normal; }
     FocusRing { shown: root.focused; radius: root.height / 2; }
+    // The drop is drawn over: its front arrives first, the rest follows through a thinning neck.
     property <float> lead: root.checked ? 1 : 0;
     property <float> tail: root.checked ? 1 : 0;
-    animate lead { duration: Theme.fast; easing: ease-out; }
-    animate tail { duration: Theme.normal * 1.2; easing: Ease.settle; }
-    property <length> edge: 4px;
-    property <length> drop: root.height - 2 * root.edge;
-    property <length> way: root.width - 2 * root.edge - root.drop;
-    Rectangle {
-        x: root.edge + root.way * min(root.lead, root.tail);
-        width: root.drop + root.way * abs(root.lead - root.tail);
-        height: root.drop * (1 - 0.28 * abs(root.lead - root.tail));
-        y: (parent.height - self.height) / 2;
-        border-radius: self.height / 2;
-        background: root.checked ? Theme.on-solid : Theme.text-1;
-        animate background { duration: Theme.normal; }
+    animate lead { duration: Theme.fast * 1.3; easing: Ease.out; }
+    animate tail { duration: Theme.normal * 1.7; easing: Ease.settle; }
+    property <length> drop: root.height / 2 - 4px;
+    property <length> from: root.height / 2;
+    property <length> way: root.width - root.height;
+    property <float> over: abs(root.lead - root.tail);
+    Goo {
+        transform-scale-x: root.pressed && !Theme.reduced-motion ? 1.06 : 1;
+        animate transform-scale-x { duration: Theme.press; }
+        x1: root.from + root.way * root.tail;
+        x2: root.from + root.way * root.lead;
+        r1: root.drop * (1 - 0.45 * root.over);
+        r2: root.drop * (1 - 0.18 * root.over);
+        reach: root.way * 1.25;
+        ink: root.checked ? Theme.on-solid : Theme.text-1;
+        animate ink { duration: Theme.fast; }
     }
 }
 
@@ -348,7 +663,7 @@ export component Row inherits Rectangle {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 1px;
-            Label { text: root.title; font-weight: 700; min-width: 0px; }
+            Word { text: root.title; }
             if root.note != "": Note { text: root.note; min-width: Theme.u * 20; }
         }
         VerticalLayout {
@@ -384,7 +699,7 @@ export component Fact inherits Rectangle {
     if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
     HorizontalLayout {
         spacing: Theme.u * 4;
-        Label { text: root.name; font-weight: 700; horizontal-stretch: 0; }
+        Word { text: root.name; horizontal-stretch: 0; min-width: self.preferred-width; }
         Label { text: root.value; color: Theme.text-2; horizontal-stretch: 1; horizontal-alignment: right; min-width: 0px; }
     }
 }
@@ -609,17 +924,16 @@ component Tab inherits Press {
     preferred-width: root.even ? 0px : words.preferred-width;
     min-width: root.even ? 0px : words.preferred-width;
     FocusRing { shown: root.focused; }
-    words := Text {
+    words := Word {
         x: 0;
+        y: root.pressed && !Theme.reduced-motion ? 1px : 0px;
         width: 100%;
         height: 100%;
         text: root.text;
-        font-size: root.size;
-        font-weight: root.active ? 700 : 400;
-        vertical-alignment: center;
-        overflow: elide;
-        color: !root.enabled ? Theme.text-3 : root.active || root.hovered ? Theme.text-1 : Theme.text-2;
-        animate color { duration: Theme.fast; }
+        size: root.size;
+        weight: root.active ? 700 : 400;
+        ink: !root.enabled ? Theme.text-3 : root.active || root.hovered ? Theme.text-1 : Theme.text-2;
+        animate ink { duration: Theme.fast; }
     }
 }
 
@@ -688,6 +1002,7 @@ export component Slider inherits Rectangle {
     in property <bool> scaled;
     in property <length> cap: Theme.u * 6;
     out property <bool> dragging: ta.pressed;
+    out property <bool> focused: fs.has-focus;
     callback changing(float);
     callback released(float);
     property <float> part: clamp((root.value - root.minimum) / max(0.001, root.maximum - root.minimum), 0, 1);
@@ -700,6 +1015,7 @@ export component Slider inherits Rectangle {
         root.value = clamp(round(v), root.minimum, root.maximum);
         root.changing(root.value);
     }
+    // Shift makes the smallest step.
     function nudge(d: float) {
         root.set(root.value + d);
         root.released(root.value);
@@ -725,8 +1041,8 @@ export component Slider inherits Rectangle {
         enabled: root.enabled;
         focus-on-click: false;
         key-pressed(e) => {
-            if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.nudge(root.step); return accept; }
-            if (e.text == Key.LeftArrow || e.text == Key.DownArrow) { root.nudge(-root.step); return accept; }
+            if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.nudge(e.modifiers.shift ? 1 : root.step); return accept; }
+            if (e.text == Key.LeftArrow || e.text == Key.DownArrow) { root.nudge(e.modifiers.shift ? -1 : -root.step); return accept; }
             if (e.text == Key.Home) { root.set(root.minimum); root.released(root.value); return accept; }
             if (e.text == Key.End) { root.set(root.maximum); root.released(root.value); return accept; }
             return reject;
@@ -792,11 +1108,116 @@ export component Slider inherits Rectangle {
                 : (self.mouse-x - root.thick / 2) / root.way) * (root.maximum - root.minimum));
         }
         pointer-event(e) => {
-            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { self.follow(); }
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                Stage.tap({ x: root.absolute-position.x + self.mouse-x, y: root.absolute-position.y + self.mouse-y }, 0.5);
+                self.follow();
+            }
             if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.released(root.value); }
         }
         moved => { self.follow(); }
         scroll-event(e) => { return reject; }
+    }
+}
+
+component Marks inherits Path {
+    in property <float> part;
+    width: 100%;
+    height: 100%;
+    viewbox-width: self.width / 1px;
+    viewbox-height: self.height / 1px;
+    commands: Stage.orbit(self.part, self.width, self.height);
+}
+
+// The main regulator: a ring of marks around the thing it controls, turned like a platter. Taken
+// at the ring it jumps to the hand, taken anywhere else it turns with the hand.
+export component Dial inherits Rectangle {
+    in-out property <float> value;
+    in property <float> step: 5;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> muted;
+    in property <length> drop: Theme.u * 2.4;
+    out property <bool> dragging: ta.pressed;
+    callback released(float);
+    property <float> seat: root.value / 100;
+    animate seat { duration: ta.pressed ? 0ms : Theme.travel; easing: Ease.settle; }
+    property <float> lit: root.muted ? 0 : root.seat;
+    animate lit { duration: ta.pressed ? 0ms : Theme.travel; easing: Ease.settle; }
+    function set(v: float) { root.value = clamp(v, 0, 100); }
+    function nudge(d: float) { root.set(round(root.value) + d); root.released(round(root.value)); }
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: round(root.value);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-value-step: root.step;
+    accessible-enabled: root.enabled;
+    accessible-action-increment => { root.nudge(root.step); }
+    accessible-action-decrement => { root.nudge(-root.step); }
+    opacity: root.enabled ? 1 : 0.4;
+    animate opacity { duration: Theme.normal; }
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.nudge(e.modifiers.shift ? 1 : root.step); return accept; }
+            if (e.text == Key.LeftArrow || e.text == Key.DownArrow) { root.nudge(e.modifiers.shift ? -1 : -root.step); return accept; }
+            if (e.text == Key.Home) { root.set(0); root.released(0); return accept; }
+            if (e.text == Key.End) { root.set(100); root.released(100); return accept; }
+            return reject;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+        property <angle> last;
+        // Degrees from the start of the scale at the lower left, clockwise, on the round ring.
+        pure function at() -> angle {
+            return mod(atan2((self.mouse-y - root.height / 2) / root.height, (self.mouse-x - root.width / 2) / root.width) + 585deg, 360deg);
+        }
+        pure function away() -> float {
+            return sqrt(pow((self.mouse-x / root.width - 0.5) * 2, 2) + pow((self.mouse-y / root.height - 0.5) * 2, 2));
+        }
+        function touch() {
+            Stage.pointer-x = (root.absolute-position.x + self.mouse-x) / 1px;
+            Stage.pointer-y = (root.absolute-position.y + self.mouse-y) / 1px;
+        }
+        changed mouse-x => { self.touch(); }
+        changed mouse-y => { self.touch(); }
+        changed has-hover => { Stage.pointer-in = self.has-hover; }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                self.last = self.at();
+                Stage.tap({ x: root.absolute-position.x + self.mouse-x, y: root.absolute-position.y + self.mouse-y }, 0.6);
+                if (self.away() > 0.80 && self.last <= 270deg) { root.set(self.last / 270deg * 100); }
+            }
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) { root.released(round(root.value)); }
+        }
+        moved => {
+            // The short way round, so passing the start of the circle is no jump.
+            root.set(root.value + (mod(self.at() - self.last + 540deg, 360deg) - 180deg) / 270deg * 100);
+            self.last = self.at();
+        }
+        scroll-event(e) => {
+            if (e.delta-y == 0) { return reject; }
+            root.nudge(e.delta-y > 0 ? 2 : -2);
+            return accept;
+        }
+    }
+    Marks { part: 1; fill: Theme.line-strong; }
+    Marks { part: root.lit; fill: Theme.text-1; visible: root.lit > 0; }
+    knob := Rectangle {
+        property <angle> way: 135deg + root.seat * 270deg;
+        property <float> big: ta.pressed ? 1.35 : ta.has-hover ? 1.15 : 1;
+        animate big { duration: Theme.fast; easing: Ease.out; }
+        width: root.drop * 2 * self.big;
+        height: self.width;
+        x: root.width / 2 + root.width * 0.5 * cos(self.way) - self.width / 2;
+        y: root.height / 2 + root.height * 0.5 * sin(self.way) - self.height / 2;
+        border-radius: self.width / 2;
+        background: root.muted ? Theme.text-3 : Theme.solid;
+        Rectangle { width: parent.width * 0.26; height: self.width; border-radius: self.width / 2; background: Theme.on-solid; }
+        FocusRing { shown: fs.has-focus; radius: knob.width / 2; }
     }
 }
 
@@ -821,12 +1242,14 @@ export component Bar inherits Rectangle {
         height: root.bold ? 4px : 3px;
         background: Theme.text-1;
     }
-    if root.bold && root.value >= 0: Rectangle {
-        x: min(parent.width - self.width, max(0px, parent.width * root.shown - self.width / 2));
-        width: Theme.u * 3;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: Theme.text-1;
+    if root.bold && root.value >= 0: Goo {
+        height: Theme.u * 3;
+        r1: Theme.u * 0.9;
+        r2: Theme.u * 1.5;
+        reach: Theme.u * 14;
+        x1: clamp(root.width * root.shown - Theme.u * 4, self.r1, root.width);
+        x2: clamp(root.width * root.shown, self.r2, root.width - self.r2);
+        ink: Theme.text-1;
     }
 }
 
@@ -836,7 +1259,7 @@ export component Empty inherits VerticalLayout {
     in property <string> note;
     alignment: start;
     spacing: Theme.u;
-    Label { text: root.title; font-weight: 700; font-size: Theme.fs-l; }
+    Word { text: root.title; size: Theme.fs-l; }
     if root.note != "": Note { text: root.note; font-size: Theme.fs-m; }
 }
 

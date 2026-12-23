@@ -15,6 +15,16 @@ pub(super) fn apply(app: &AppWindow, cfg: &AppConfig) {
     theme.set_matter(o.matter.clamp(0, 100) as f32);
     theme.set_quality(o.quality.clamp(0, 2));
     theme.set_reduced_motion(cfg.motion_reduced());
+    theme.set_rate(o.rate.clamp(0, 240));
+    theme.set_energy(cfg.energy() as f32);
+    l.set_energy(o.energy.clamp(0, 150) as f32);
+    cfg.speak();
+    let english = o.english();
+    l.set_language(i32::from(english));
+    // The source of the pages is Russian: that is the language without a name.
+    if let Err(e) = slint::select_bundled_translation(if english { "en_US" } else { "" }) {
+        eprintln!("{e}");
+    }
     l.set_user_name(o.user_name.clone().into());
     l.set_startup(o.start.clamp(0, 8));
     l.set_keep_in_tray(o.tray);
@@ -51,7 +61,7 @@ pub(super) fn wire(
         }
         apply(&app, &current);
         if let Err(e) = saved {
-            toast(&app, Err(format!("Не удалось сохранить: {e}")));
+            toast(&app, Err(crate::tr!("Не удалось сохранить: {}", e)));
             return false;
         }
         true
@@ -66,14 +76,28 @@ pub(super) fn wire(
 
     let weak = app.as_weak();
     let save = update.clone();
+    l.on_set_language(move |i| {
+        let chosen = if i == 1 { "en" } else { "ru" };
+        if save(&|c| c.options.language = chosen.into())
+            && let Some(app) = weak.upgrade()
+        {
+            app.global::<Live>().invoke_respeak();
+        }
+    });
+
+    let weak = app.as_weak();
+    let save = update.clone();
     l.on_set_reduced_motion(move |reduced| {
         save(&|c| c.reduced_motion = reduced);
         if let Some(app) = weak.upgrade()
             && !reduced
             && app.global::<Theme>().get_reduced_motion()
         {
-            let name = app.global::<Live>().get_active_profile();
-            toast(&app, Err(format!("Профиль «{name}» работает без анимаций")));
+            let name = app.global::<Live>().get_profile_title();
+            toast(
+                &app,
+                Err(crate::tr!("Профиль «{}» работает без анимаций", name)),
+            );
         }
     });
 
@@ -120,7 +144,10 @@ pub(super) fn wire(
         }
         // The saved key belongs to the saved server and is never offered to another one.
         if key.trim().is_empty() && url.trim() != app.global::<Live>().get_endpoint().as_str() {
-            return toast(&app, Err("Для нового адреса введите ключ заново".into()));
+            return toast(
+                &app,
+                Err(crate::lang::t("Для нового адреса введите ключ заново").into()),
+            );
         }
         if save(&|c| {
             c.options.endpoint = url.trim().into();
@@ -130,7 +157,7 @@ pub(super) fn wire(
             c.options.model = model.trim().into();
         }) {
             app.global::<Live>().invoke_clear_chat();
-            toast(&app, Ok("Ключ и модель сохранены".into()));
+            toast(&app, Ok(crate::lang::t("Ключ и модель сохранены").into()));
         }
     });
     let weak = app.as_weak();
@@ -142,7 +169,7 @@ pub(super) fn wire(
         }) && let Some(app) = weak.upgrade()
         {
             app.global::<Live>().invoke_clear_chat();
-            toast(&app, Ok(removed("Ключ удалён")));
+            toast(&app, Ok(removed(crate::lang::t("Ключ удалён"))));
         }
     });
     let weak = app.as_weak();
@@ -169,6 +196,8 @@ fn read_options(app: &AppWindow, c: &mut AppConfig) {
     }
     o.matter = theme.get_matter().round() as i32;
     o.quality = theme.get_quality();
+    o.rate = theme.get_rate();
+    o.energy = l.get_energy().round() as i32;
     o.user_name = l.get_user_name().trim().chars().take(40).collect();
     o.start = l.get_startup();
     o.tray = l.get_keep_in_tray();

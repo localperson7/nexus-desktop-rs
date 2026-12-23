@@ -1,49 +1,162 @@
-import { Theme } from "../theme.slint";
-import { Channel, Live } from "../live.slint";
-import { Arrive, Choice, Display, Foot, IconButton, Label, Note, Page, Select, Slider, TextAction } from "../components/kit.slint";
+import { Ease, Stage, Theme } from "../theme.slint";
+import { Channel, Live, Voice } from "../live.slint";
+import { Arrive, Choice, Dial, Digits, Foot, IconButton, Label, Note, Page, Select, Slider, Word } from "../components/kit.slint";
 
-// One channel of the level meter on a scale from -60 to 0 dBFS. Follows the sound at once.
+// One channel of the level meter on a scale from -60 to 0 dBFS. The loudest moment stays marked.
 component Meter inherits HorizontalLayout {
     in property <float> level;
     in property <string> name;
+    in property <string> sign;
     in property <string> db;
+    property <float> now: clamp(root.level, 0, 1);
+    animate now { duration: 60ms; easing: ease-out; }
+    property <float> top;
+    property <bool> falls;
+    animate top { duration: root.falls ? 500ms : 0ms; easing: ease-in; }
+    changed level => { if (root.level >= root.top) { root.falls = false; root.top = root.level; hold.running = false; hold.running = true; } }
+    hold := Timer { interval: 900ms; running: false; triggered => { self.running = false; root.falls = true; root.top = root.level; } }
     spacing: Theme.u * 3;
-    height: Theme.u * 7;
+    height: Theme.u * 6;
     accessible-role: progress-indicator;
-    accessible-label: "Уровень, " + root.name;
-    accessible-value: root.db + " дБ";
-    Note { text: root.name; width: Theme.u * 15; wrap: no-wrap; }
+    accessible-label: @tr("Уровень, {}", root.name);
+    accessible-value: @tr("{} дБ", root.db);
+    Label { text: root.sign; width: Theme.u * 4; font-weight: 700; }
     Rectangle {
         horizontal-stretch: 1;
-        Rectangle { height: 1px; background: Theme.line-strong; }
-        Rectangle { x: 0; height: 4px; width: parent.width * clamp(root.level, 0, 1); background: Theme.text-1; }
-        // −12 dB: louder than this is loud.
-        Rectangle { x: parent.width * 0.8; width: 1px; height: Theme.u * 3; background: Theme.text-1; }
+        for i in 13: Rectangle {
+            // A mark every 5 dB.
+            x: parent.width * i / 12;
+            width: 1px;
+            height: mod(i, 2) == 0 ? Theme.u * 2.5 : Theme.u * 1.5;
+            background: i / 12 <= root.now ? Theme.text-1 : Theme.line-strong;
+        }
+        Rectangle { x: 0; height: Theme.u; width: parent.width * root.now; background: Theme.text-1; }
+        Rectangle { x: parent.width * clamp(root.top, 0, 1) - self.width; width: 3px; height: Theme.u * 3; background: Theme.text-1; visible: root.top > 0.01; }
     }
     Label { text: root.db; width: Theme.u * 11; horizontal-alignment: right; font-weight: 700; }
+}
+
+// A strip of the desk: a fader, its number and a switch, with the name of the program below.
+component Strip inherits Rectangle {
+    in property <Voice> v;
+    in property <length> gap;
+    out property <bool> focused: app.focused || mute.focused || unfold.focused;
+    property <length> own: Theme.u * (root.v.part ? 21 : 27);
+    // Slides in between its neighbours and out again when the program falls silent.
+    property <float> shown;
+    animate shown { duration: Theme.travel; easing: Ease.out; }
+    init => { root.shown = 1; }
+    property <bool> gone: root.v.gone;
+    changed gone => { root.shown = root.gone ? 0 : 1; }
+    width: (root.own + root.gap) * root.shown;
+    opacity: root.shown;
+    clip: root.shown < 1;
+    Rectangle {
+        x: 0;
+        width: root.own;
+        // Sounds of one program hang on one line.
+        if root.v.part || root.v.open: Rectangle { y: 0; x: root.v.part ? -root.gap : 0px; width: root.own + (root.v.part ? root.gap : 0px); height: 1px; background: Theme.text-1; }
+        VerticalLayout {
+            padding-top: Theme.u * 2;
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: Theme.u * 2;
+                app := Slider {
+                    label: @tr("Громкость: {}", root.v.name) + (root.v.note != "" ? ", " + root.v.note : "");
+                    upright: true;
+                    muted: root.v.muted;
+                    enabled: !root.v.gone;
+                    property <int> actual: root.v.volume;
+                    changed actual => { if (!self.dragging) { self.value = min(100, self.actual); } }
+                    init => { self.value = min(100, self.actual); }
+                    released(x) => { Live.mix(root.v, x); }
+                }
+                VerticalLayout {
+                    alignment: space-between;
+                    horizontal-stretch: 1;
+                    Digits {
+                        size: Theme.u * (root.v.part ? 7.5 : 10);
+                        value: round(app.value);
+                        held: app.dragging;
+                        ink: root.v.muted ? Theme.text-3 : Theme.text-1;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        mute := IconButton {
+                            icon: root.v.muted ? "sound-off" : "sound";
+                            label: (root.v.muted ? @tr("Включить: {}", root.v.name) : @tr("Выключить: {}", root.v.name));
+                            active: !root.v.muted;
+                            weight: 0.7;
+                            clicked => { Live.mix(root.v, -1); }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                height: Theme.u * 7;
+                vertical-stretch: 0;
+                spacing: Theme.u;
+                name := Label {
+                    text: root.v.part ? root.v.note : root.v.name;
+                    font-weight: root.v.part ? 400 : 700;
+                    font-size: root.v.part ? Theme.fs-s : Theme.fs-m;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                }
+                unfold := IconButton {
+                    visible: root.v.many > 1;
+                    width: root.v.many > 1 ? Theme.u * 7 : 0px;
+                    height: Theme.u * 7;
+                    icon: root.v.open ? "close" : "layers";
+                    active: true;
+                    enabled: root.v.many > 1;
+                    label: root.v.open ? @tr("Свернуть: {}", root.v.name) : @tr("Звуков: {}. Показать по отдельности: {}", root.v.many, root.v.name);
+                    clicked => { Live.open-voice(root.v.name); }
+                }
+            }
+        }
+        Tooltip { text: @markdown("\{root.v.name}\{root.v.note != "" ? " · " + root.v.note : ""}"); }
+    }
 }
 
 export component AudioPage inherits Page {
     property <Channel> channel: Live.mic-mode ? Live.input : Live.output;
     property <bool> ready: root.channel.volume >= 0;
     property <length> left: root.width * 0.40;
-    // Voices of programs stand on the right, under the driver.
-    property <length> strips: root.width - root.m * 2 - root.left - Theme.u * 14;
     scene: {
-        word: !root.ready ? (Live.audio-state != "" ? "НЕТ" : "") : root.channel.muted ? "ВЫКЛ" : round(volume.value) + "",
-        x: root.m, y: root.top + root.body * 0.20,
-        size: root.body * 0.50, room: root.width * 0.46,
-        cx: root.width * 0.715, cy: root.top + root.body * 0.31, half: min(root.body * 0.38, root.width * 0.22), floor: 0, form: 1,
+        word: !root.ready ? (Live.audio-state != "" ? @tr("НЕТ") : "") : root.channel.muted ? @tr("ВЫКЛ") : "",
+        digits: root.ready && !root.channel.muted, number: round(volume.value), held: volume.dragging,
+        x: root.m, y: root.top + root.body * 0.165,
+        size: root.body * 0.47, room: root.width * 0.42,
+        cx: root.width * 0.715, cy: root.top + root.body * 0.335, half: min(root.body * 0.36, root.width * 0.20), floor: 0, form: 1,
     };
+
+    // The speaker is the knob: it stands in a ring of marks and turns the volume.
+    Arrive {
+        on: root.on; order: 1;
+        width: root.scene.half * 2.52;
+        height: root.scene.half * 1.52;
+        x: root.scene.cx - self.width / 2;
+        y: root.scene.cy - self.height / 2 - root.scene.half * 0.02;
+        volume := Dial {
+            label: Live.mic-mode ? @tr("Громкость микрофона") : @tr("Громкость выхода");
+            enabled: root.ready;
+            muted: root.channel.muted;
+            released(v) => { Live.audio(Live.mic-mode, 0, v); }
+            property <int> actual: root.channel.volume;
+            changed actual => { if (!self.dragging) { self.value = clamp(self.actual, 0, 100); } }
+            init => { self.value = clamp(self.actual, 0, 100); }
+        }
+    }
 
     Arrive {
         on: root.on;
-        x: root.m; y: root.top + root.body * 0.045;
+        x: root.m; y: root.top + root.body * 0.035;
         width: root.left; height: Theme.u * 11;
         Choice {
-            label: "Канал";
+            label: @tr("Канал");
             size: Theme.fs-l;
-            model: ["Выход", "Микрофон"];
+            model: [@tr("Выход"), @tr("Микрофон")];
             controlled: true;
             index: Live.mic-mode ? 1 : 0;
             selected(i) => { Live.set-mic-mode(i == 1); }
@@ -51,115 +164,89 @@ export component AudioPage inherits Page {
     }
     Arrive {
         on: root.on; order: 2;
-        x: root.m; y: root.top + root.body * 0.60;
-        width: root.left; height: root.bottom - self.y - Theme.u * 3;
-        VerticalLayout {
+        x: root.m; y: root.top + root.body * 0.51;
+        width: root.left; height: gear.preferred-height;
+        gear := VerticalLayout {
             alignment: start;
-            spacing: Theme.u * 2;
             HorizontalLayout {
                 spacing: Theme.gap;
-                VerticalLayout {
-                    IconButton {
-                        x: -Theme.u * 2;
-                        icon: Live.mic-mode ? (root.channel.muted ? "mic-off" : "mic") : root.channel.muted ? "sound-off" : "sound";
-                        label: root.channel.muted ? "Включить звук" : "Выключить звук";
-                        size: Theme.icon * 1.3;
-                        active: true;
-                        enabled: root.ready;
-                        clicked => { Live.audio(Live.mic-mode, 1, 0); }
-                    }
-                }
-                volume := Slider {
-                    label: Live.mic-mode ? "Громкость микрофона" : "Громкость выхода";
-                    scaled: true;
-                    cap: Theme.control;
+                IconButton {
+                    icon: Live.mic-mode ? (root.channel.muted ? "mic-off" : "mic") : root.channel.muted ? "sound-off" : "sound";
+                    label: root.channel.muted ? @tr("Включить звук") : @tr("Выключить звук");
+                    size: Theme.icon * 1.3;
+                    active: true;
+                    weight: 1;
                     enabled: root.ready;
-                    muted: root.channel.muted;
-                    released(v) => { Live.audio(Live.mic-mode, 0, v); }
-                    property <int> actual: root.channel.volume;
-                    changed actual => { if (!self.dragging) { self.value = max(0, self.actual); } }
-                    init => { self.value = max(0, self.actual); }
+                    clicked => { Live.audio(Live.mic-mode, 1, 0); }
+                }
+                Select {
+                    label: @tr("Устройство по умолчанию");
+                    placeholder: @tr("Устройств нет");
+                    strong: true;
+                    enabled: root.channel.devices.length > 0;
+                    model: root.channel.devices;
+                    controlled: true;
+                    index: root.channel.index;
+                    selected(i) => { Live.audio(Live.mic-mode, 2, i); }
                 }
             }
-            Select {
-                label: "Устройство по умолчанию";
-                placeholder: "Устройств нет";
-                strong: true;
-                upwards: true;
-                enabled: root.channel.devices.length > 0;
-                model: root.channel.devices;
-                controlled: true;
-                index: root.channel.index;
-                selected(i) => { Live.audio(Live.mic-mode, 2, i); }
-            }
-            Rectangle { height: 1px; background: Theme.line; }
-            Meter { name: "Левый"; level: Live.vu-left; db: Live.vu-db-left; }
-            Meter { name: "Правый"; level: Live.vu-right; db: Live.vu-db-right; }
+            Rectangle { height: Theme.u * 2; }
+            Meter { sign: @tr("Л"); name: @tr("Левый"); level: Live.vu-left; db: Live.vu-db-left; }
+            Meter { sign: @tr("П"); name: @tr("Правый"); level: Live.vu-right; db: Live.vu-db-right; }
         }
     }
 
+    // The desk takes the whole width of the window.
     Arrive {
         on: root.on; order: 3;
-        x: root.width - root.m - root.strips;
-        y: root.top + root.body * 0.69;
-        width: root.strips; height: root.bottom - self.y - Theme.u * 3;
-        if Live.streams.length == 0: VerticalLayout {
-            alignment: end;
-            padding-bottom: Theme.u * 3;
-            Label { text: Live.mixer != "" ? Live.mixer : "Программы молчат"; font-weight: 700; font-size: Theme.fs-l; }
-            Note { text: Live.mixer != "" ? "Проверьте, запущен ли PipeWire" : "Здесь появится регулятор каждой программы, которая заиграет."; font-size: Theme.fs-m; }
+        x: root.m;
+        y: max(root.top + root.body * 0.70, root.top + root.body * 0.51 + gear.preferred-height + Theme.u * 2);
+        width: root.width - root.m * 2; height: root.bottom - self.y - Theme.u * 2;
+        Rectangle { y: 0; height: 1px; background: Theme.line-strong; }
+        if Live.voices.length == 0: VerticalLayout {
+            alignment: center;
+            Word { text: Live.mixer != "" ? Live.mixer : @tr("Программы молчат"); size: Theme.fs-l; }
+            if Live.mixer != "": Note { text: @tr("Проверьте, запущен ли PipeWire"); font-size: Theme.fs-m; }
         }
-        if Live.streams.length > 0: Flickable {
-            width: 100%;
-            height: 100%;
-            content-width: max(self.width, desk.preferred-width);
-            content-height: self.height;
-            // The usual wheel moves the strips sideways.
-            wheel := TouchArea {
-                width: parent.content-width;
-                scroll-event(e) => {
-                    if (parent.content-width <= parent.width || e.delta-y == 0) { return reject; }
-                    parent.content-x = clamp(parent.content-x + e.delta-y, parent.width - parent.content-width, 0px);
-                    return accept;
+        if Live.voices.length > 0: Rectangle {
+            flick := Flickable {
+                y: 1px;
+                width: 100%;
+                height: parent.height - 1px - (self.over ? Theme.u * 2 : 0px);
+                content-width: max(self.width, desk.preferred-width);
+                content-height: self.height;
+                property <bool> over: desk.preferred-width > self.width + 1px;
+                // The usual wheel moves the strips sideways.
+                wheel := TouchArea {
+                    width: parent.content-width;
+                    scroll-event(e) => {
+                        if (!flick.over || (e.delta-y == 0 && e.delta-x == 0)) { return reject; }
+                        flick.content-x = clamp(flick.content-x + (e.delta-y != 0 ? e.delta-y : e.delta-x), flick.width - flick.content-width, 0px);
+                        return accept;
+                    }
                 }
-            }
-            desk := HorizontalLayout {
-                height: 100%;
-                alignment: start;
-                spacing: Theme.u * 7;
-                for s in Live.streams: VerticalLayout {
-                    width: Theme.u * 30;
-                    spacing: Theme.u;
-                    HorizontalLayout {
-                        vertical-stretch: 1;
-                        spacing: Theme.u * 2;
-                        app := Slider {
-                            label: "Громкость: " + s.name;
-                            upright: true;
-                            muted: s.muted;
-                            property <int> actual: s.volume;
-                            changed actual => { if (!self.dragging) { self.value = min(100, self.actual); } }
-                            init => { self.value = min(100, self.actual); }
-                            released(v) => { Live.mix(s.id, s.name, v); }
-                        }
-                        VerticalLayout {
-                            alignment: space-between;
-                            horizontal-stretch: 1;
-                            Display {
-                                size: Theme.u * 11;
-                                text: round(app.value) + "";
-                                ink: s.muted ? Theme.text-3 : Theme.text-1;
-                            }
-                            IconButton {
-                                x: 0;
-                                icon: s.muted ? "sound-off" : "sound";
-                                label: (s.muted ? "Включить: " : "Выключить: ") + s.name;
-                                active: !s.muted;
-                                clicked => { Live.mix(s.id, s.name, -1); }
-                            }
+                desk := HorizontalLayout {
+                    height: 100%;
+                    alignment: start;
+                    for s in Live.voices: strip := Strip {
+                        v: s;
+                        gap: Theme.u * 7;
+                        // Reached with Tab, it comes into view.
+                        changed focused => {
+                            if (self.focused) { flick.content-x = clamp(flick.content-x, min(0px, flick.width - self.x - self.width), -self.x); }
                         }
                     }
-                    Label { text: s.name; font-weight: 700; vertical-stretch: 0; height: Theme.u * 7; }
+                }
+            }
+            // How much of the desk is out of view.
+            if flick.over: Rectangle {
+                y: parent.height - 3px;
+                height: 3px;
+                Rectangle { height: 1px; background: Theme.line; }
+                Rectangle {
+                    x: -flick.content-x / flick.content-width * parent.width;
+                    width: flick.width / flick.content-width * parent.width;
+                    background: Theme.text-2;
                 }
             }
         }
@@ -172,8 +259,8 @@ export component AudioPage inherits Page {
             horizontal-stretch: 1;
             wrap: no-wrap;
             text: Live.audio-state != "" ? Live.audio-state
-                : Live.vu-active ? "Средний уровень (RMS) в дБ, черта на шкале — это −12"
-                : "Нет сигнала. Если звук играет, проверьте, установлен ли parec из libpulse.";
+                : Live.vu-active ? @tr("Средний уровень (RMS), деление — 5 дБ")
+                : @tr("Нет сигнала. Если звук играет, проверьте, установлен ли parec из libpulse.");
         }
     }
 }

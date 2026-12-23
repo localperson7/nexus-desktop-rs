@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppConfig {
-    #[serde(default)]
+    #[serde(default = "Options::of_an_older_version")]
     pub options: Options,
     #[serde(default)]
     pub reduced_motion: bool,
@@ -119,7 +119,7 @@ impl AppConfig {
             // Keep the unreadable file: it may hold keys and rules worth recovering by hand.
             let backup = path.with_extension("broken.json");
             if backup.exists() {
-                return Err(std::io::Error::other(format!(
+                return Err(std::io::Error::other(crate::tr!(
                     "файл настроек повреждён, копия уже есть: {}",
                     backup.display()
                 )));
@@ -163,6 +163,23 @@ impl AppConfig {
         self.reduced_motion || self.active().is_some_and(|p| p.reduced)
     }
 
+    /// How lively matter is, percent: what the user asked for, coloured by the profile.
+    pub fn energy(&self) -> i32 {
+        let own = match self.active_profile.as_str() {
+            "Игровой" => 130,
+            "Ночной" => 45,
+            "Фокус / Код" => 65,
+            "Стрим / Медиа" => 110,
+            _ => 100,
+        };
+        self.options.energy.clamp(0, 150) * own / 100
+    }
+
+    /// Messages, notifications and the window follow this language from now on.
+    pub fn speak(&self) {
+        crate::lang::speak_english(self.options.english());
+    }
+
     pub fn active(&self) -> Option<Profile> {
         self.profiles()
             .into_iter()
@@ -170,8 +187,8 @@ impl AppConfig {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        let path =
-            Self::default_path().ok_or_else(|| std::io::Error::other("Нет каталога настроек"))?;
+        let path = Self::default_path()
+            .ok_or_else(|| std::io::Error::other(crate::lang::t("Нет каталога настроек")))?;
         self.save_to(&path)
     }
 }
@@ -192,25 +209,19 @@ pub struct Profile {
 impl AppConfig {
     pub fn profiles(&self) -> Vec<Profile> {
         [
-            ("Игровой", "Игра и голосовая связь", 55, true, true),
-            ("Рабочий", "Задачи, документы и встречи", 40, false, false),
-            ("Ночной", "Тихо и без ярких цветов", 12, true, true),
-            (
-                "Фокус / Код",
-                "Длинные сессии без отвлечений",
-                40,
-                true,
-                true,
-            ),
-            ("Стрим / Медиа", "Просмотр, музыка и эфир", 45, false, false),
+            ("Игровой", "Игра и голосовая связь", 55, true),
+            ("Рабочий", "Задачи, документы и встречи", 40, false),
+            ("Ночной", "Тихо и без ярких цветов", 12, true),
+            ("Фокус / Код", "Длинные сессии без отвлечений", 40, true),
+            ("Стрим / Медиа", "Просмотр, музыка и эфир", 45, false),
         ]
         .into_iter()
-        .map(|(name, description, volume, quiet, reduced)| Profile {
+        .map(|(name, description, volume, quiet)| Profile {
             name: name.into(),
             description: description.into(),
             volume: Some(volume),
             quiet,
-            reduced,
+            reduced: false,
         })
         .chain(self.custom_profiles.iter().cloned())
         .collect()
@@ -220,21 +231,21 @@ impl AppConfig {
             .profiles()
             .into_iter()
             .find(|p| p.name == name)
-            .ok_or("Нет такого профиля")?;
+            .ok_or(crate::lang::t("Нет такого профиля"))?;
         self.active_profile = p.name;
         Ok(())
     }
     pub fn add(&mut self, mut p: Profile) -> Result<(), String> {
         p.name = p.name.trim().to_string();
         if p.name.is_empty() || p.name.chars().count() > 24 || p.description.chars().count() > 100 {
-            return Err("Имя — 1–24 знака, описание — до 100".into());
+            return Err(crate::lang::t("Имя — 1–24 знака, описание — до 100").into());
         }
         if self
             .profiles()
             .iter()
             .any(|v| v.name.to_lowercase() == p.name.to_lowercase())
         {
-            return Err("Такое имя уже есть".into());
+            return Err(crate::lang::t("Такое имя уже есть").into());
         }
         self.active_profile = p.name.clone();
         self.custom_profiles.push(p);
@@ -245,7 +256,7 @@ impl AppConfig {
             .custom_profiles
             .iter()
             .position(|p| p.name == name)
-            .ok_or("Встроенный профиль нельзя удалить")?;
+            .ok_or(crate::lang::t("Встроенный профиль нельзя удалить"))?;
         self.custom_profiles.remove(i);
         if self.active_profile == name {
             self.select(&default_profile())?
@@ -300,7 +311,10 @@ mod tests {
         o.automation.rules = "kitty=0".into();
         let mut json = serde_json::to_value(&before).unwrap();
         let options = json["options"].as_object_mut().unwrap();
-        assert!(options.remove("matter").is_some() && options.remove("quality").is_some());
+        for new in ["matter", "quality", "language", "rate", "energy"] {
+            assert!(options.remove(new).is_some());
+        }
+        before.options.language = "ru".into();
         fs::write(&path, json.to_string()).unwrap();
         let loaded = AppConfig::load_from(&path);
         assert_eq!(loaded, before);
@@ -341,10 +355,12 @@ mod tests {
         let mut c = AppConfig::default();
         assert_eq!(c.profiles().len(), 5);
         c.select("Ночной").unwrap();
-        assert!(c.motion_reduced() && !c.reduced_motion);
+        assert!(!c.motion_reduced() && c.energy() < 100);
         let mut p = c.profiles().remove(0);
         p.name = "Мой профиль".into();
+        p.reduced = true;
         c.add(p.clone()).unwrap();
+        assert!(c.motion_reduced() && !c.reduced_motion);
         assert!(c.add(p).is_err());
         c.save_to(&path).unwrap();
         let mut restored = AppConfig::load_from(&path);
@@ -366,6 +382,7 @@ mod tests {
         let c = AppConfig::load_from(&path);
         assert_eq!(c.active_profile, "Игровой");
         assert!(!c.reduced_motion);
+        assert!(!c.options.english(), "прежний язык остаётся");
     }
 }
 
@@ -404,7 +421,36 @@ pub struct Options {
     pub matter: i32,
     /// 0 maximum, 1 balanced, 2 economical.
     pub quality: i32,
+    /// "ru" or "en"; empty until chosen, then the language of the system is used.
+    #[serde(default = "russian")]
+    pub language: String,
+    /// Pictures of matter a second; 0 follows the display.
+    pub rate: i32,
+    /// How lively matter is, percent.
+    pub energy: i32,
 }
+
+/// Versions without a choice of language spoke Russian, and so they stay after an update.
+fn russian() -> String {
+    "ru".into()
+}
+
+impl Options {
+    fn of_an_older_version() -> Self {
+        Self {
+            language: russian(),
+            ..Self::default()
+        }
+    }
+
+    pub fn english(&self) -> bool {
+        match self.language.as_str() {
+            "" => crate::lang::of_the_system() == "en",
+            chosen => chosen == "en",
+        }
+    }
+}
+
 impl Default for Options {
     fn default() -> Self {
         Self {
@@ -429,6 +475,9 @@ impl Default for Options {
             opacity: 90,
             matter: 80,
             quality: 1,
+            language: String::new(),
+            rate: 0,
+            energy: 100,
         }
     }
 }
@@ -456,6 +505,9 @@ fn options_roundtrip() {
             endpoint: "https://example.invalid/v1".into(),
             model: "test".into(),
             key: "mock-secret".into(),
+            language: "en".into(),
+            rate: 120,
+            energy: 80,
             user_name: "Тест".into(),
             tray: false,
             tray_explained: true,

@@ -19,8 +19,10 @@ slint::include_modules!();
 mod chat;
 #[cfg(any(test, feature = "demo"))]
 mod demo;
+mod desk;
 mod live;
 mod preferences;
+mod reveal;
 mod tools;
 mod tray;
 mod venom;
@@ -40,6 +42,13 @@ fn toast(app: &AppWindow, result: Result<String, String>) {
     let id = l.get_toast_id().wrapping_add(1);
     l.set_toast_id(id);
     l.set_toast_open(true);
+    // The matter takes part in what happened.
+    let stage = app.global::<Stage>();
+    if l.get_toast_error() {
+        stage.set_winces(stage.get_winces().wrapping_add(1));
+    } else {
+        stage.set_cheers(stage.get_cheers().wrapping_add(1));
+    }
     let time = Duration::from_secs(if l.get_toast_error() { 7 } else { 4 });
     let weak = app.as_weak();
     slint::Timer::single_shot(time, move || {
@@ -55,7 +64,7 @@ fn toast(app: &AppWindow, result: Result<String, String>) {
 /// Says when a copy of the deleted secret remains in a damaged settings file.
 fn removed(what: &str) -> String {
     match AppConfig::backup() {
-        Some(copy) => format!("{what}. Копия осталась в {}", copy.display()),
+        Some(copy) => crate::tr!("{}. Копия осталась в {}", what, copy.display()),
         None => what.into(),
     }
 }
@@ -86,9 +95,9 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     let t = app.global::<Telemetry>();
     let percent = |v: Option<f32>| v.filter(|v| v.is_finite()).unwrap_or(-1.0);
     let amount = |used: u64, total: u64| {
-        format!(
+        crate::tr!(
             "{} из {}",
-            format_gib(used).trim_end_matches(" ГБ"),
+            format_gib(used).trim_end_matches(crate::lang::t(" ГБ")),
             format_gib(total)
         )
     };
@@ -96,9 +105,10 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     t.set_cpu(percent(snap.cpu.total_usage_percent));
     t.set_cpu_model(snap.cpu.model_name.clone().into());
     t.set_cpu_cores_text(
-        format!(
+        crate::tr!(
             "{} ядер, {} потоков",
-            snap.cpu.physical_cores, snap.cpu.logical_cores
+            snap.cpu.physical_cores,
+            snap.cpu.logical_cores
         )
         .into(),
     );
@@ -107,7 +117,7 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
         snap.cpu
             .average_frequency_mhz
             .map_or("—".into(), |mhz| {
-                format!("{} ГГц", telemetry::format_number(mhz as f64 / 1000.0))
+                crate::tr!("{} ГГц", telemetry::format_number(mhz as f64 / 1000.0))
             })
             .into(),
     );
@@ -135,7 +145,7 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     t.set_ram_text(amount(snap.memory.used_bytes, snap.memory.total_bytes).into());
     t.set_swap_text(
         if snap.memory.swap_used_bytes > 0 {
-            format!("Подкачка {}", format_gib(snap.memory.swap_used_bytes))
+            crate::tr!("Подкачка {}", format_gib(snap.memory.swap_used_bytes))
         } else {
             String::new()
         }
@@ -200,6 +210,10 @@ fn wire_plot(app: &AppWindow) -> Rc<RefCell<HistoryRing>> {
         });
     app.global::<Stage>()
         .on_ruler(|count, major, w, h| ruler(count, major, w, h).into());
+    let stage = app.global::<Stage>();
+    stage.on_orbit(|part, w, h| orbit(part, w, h).into());
+    stage.on_scramble(|text, phase, large| crate::lang::scramble(&text, phase, large).into());
+    stage.on_veil(|text, front| crate::lang::veil(&text, front).into());
     history
 }
 
@@ -218,10 +232,44 @@ fn ruler(count: i32, major: i32, w: f32, h: f32) -> String {
     out
 }
 
+/// Marks around an ellipse as filled shapes, from the lower left clockwise over 270 degrees, up to
+/// the given part of them. The ring lies in space, so its near side is cut a little heavier.
+fn orbit(part: f32, w: f32, h: f32) -> String {
+    use std::fmt::Write;
+    const MARKS: i32 = 100;
+    let mut out = String::new();
+    for i in 0..=(MARKS as f32 * part.clamp(0.0, 1.0) + 0.001) as i32 {
+        let way = (135.0 + 2.7 * i as f32).to_radians();
+        let (s, c) = way.sin_cos();
+        let near = 1.0 + 0.35 * s;
+        let deep = match i {
+            i if i % 25 == 0 => 0.115,
+            i if i % 5 == 0 => 0.075,
+            _ => 0.042,
+        };
+        let point = |r: f32, across: f32| {
+            let x = w * 0.5 * (1.0 + r * c) - across * s * (w / h.max(1.0)).min(1.6);
+            let y = h * 0.5 * (1.0 + r * s) + across * c;
+            format!("{x:.2} {y:.2}")
+        };
+        let half = (if i % 25 == 0 { 0.95 } else { 0.55 }) * near * (w / 540.0).max(0.8);
+        let (outer, inner) = (1.0, 1.0 - deep * near);
+        let _ = write!(
+            out,
+            "M{} L{} L{} L{} Z ",
+            point(outer, -half),
+            point(outer, half),
+            point(inner, half),
+            point(inner, -half)
+        );
+    }
+    out
+}
+
 fn span_label(interval_ms: u64) -> String {
     match interval_ms * 60 / 1000 {
-        s if s < 60 => format!("{s} с"),
-        s => format!("{} мин", s / 60),
+        s if s < 60 => crate::tr!("{} с", s),
+        s => crate::tr!("{} мин", s / 60),
     }
 }
 
@@ -287,6 +335,28 @@ pub fn run_app(
     let shutdown = Arc::new(Mutex::new(smoke.is_none().then(|| {
         live::connect(&app, &runtime, models.clone(), config.clone(), view_rx)
     })));
+
+    // Everything that was put into words here is said again in the other language.
+    let weak = app.as_weak();
+    let (cfg, sensors, assistants, rt) = (
+        config.clone(),
+        controls.clone(),
+        models.clone(),
+        runtime.clone(),
+    );
+    l.on_respeak(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let cfg = cfg.lock().unwrap().clone();
+        live::show_profiles(&app, &cfg);
+        live::show_tools(&app, &rt);
+        app.global::<Telemetry>()
+            .set_span(span_label(cfg.refresh_interval_ms).into());
+        sensors.force_refresh.notify_one();
+        assistants.notify_one();
+        tray::respeak();
+        #[cfg(feature = "demo")]
+        demo::fill(&app);
+    });
 
     let page_view = view.clone();
     let page_controls = controls.clone();
@@ -396,7 +466,7 @@ pub fn run_app(
     if damaged {
         toast(
             &app,
-            Err("Файл настроек повреждён, действуют настройки по умолчанию. При сохранении старый файл останется рядом".into()),
+            Err(crate::lang::t("Файл настроек повреждён, действуют настройки по умолчанию. При сохранении старый файл останется рядом").into()),
         );
     }
 

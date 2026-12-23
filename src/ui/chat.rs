@@ -20,7 +20,7 @@ pub(super) fn show_models(app: &AppWindow, status: &OllamaStatus) {
     l.set_ollama(status.available);
     l.set_ollama_text(
         if status.available && names.is_empty() {
-            format!("{}, моделей пока нет", status.short_label())
+            crate::tr!("{}, моделей пока нет", status.short_label())
         } else {
             status.short_label()
         }
@@ -42,13 +42,13 @@ pub(super) fn show_models(app: &AppWindow, status: &OllamaStatus) {
 fn sensor_context(app: &AppWindow, options: &Options) -> String {
     let l = app.global::<Live>();
     if !options.context {
-        return "не переданы: пользователь не включил передачу показаний.".into();
+        return crate::lang::t("не переданы: пользователь не включил передачу показаний.").into();
     }
     if l.get_paused() {
-        return "мониторинг на паузе.".into();
+        return crate::lang::t("мониторинг на паузе.").into();
     }
     let t = app.global::<Telemetry>();
-    let mut text = format!("Система: {}\n{}", t.get_os(), readings(app));
+    let mut text = crate::tr!("Система: {}\n{}", t.get_os(), readings(app));
     if options.processes {
         text += &top_processes(&t);
     }
@@ -59,12 +59,12 @@ fn readings(app: &AppWindow) -> String {
     let t = app.global::<Telemetry>();
     let percent = |v: f32| {
         if v < 0.0 {
-            "нет данных".to_string()
+            crate::lang::t("нет данных").to_string()
         } else {
             format!("{v:.0}%")
         }
     };
-    let mut lines = vec![format!(
+    let mut lines = vec![crate::tr!(
         "Процессор {}: {}, {}, {}",
         t.get_cpu_model(),
         percent(t.get_cpu()),
@@ -72,7 +72,7 @@ fn readings(app: &AppWindow) -> String {
         t.get_cpu_freq()
     )];
     if t.get_has_gpu() {
-        lines.push(format!(
+        lines.push(crate::tr!(
             "Видеокарта {}: {}, {}, видеопамять {}",
             t.get_gpu_name(),
             percent(t.get_gpu()),
@@ -80,12 +80,12 @@ fn readings(app: &AppWindow) -> String {
             t.get_vram_text()
         ));
     }
-    lines.push(format!(
+    lines.push(crate::tr!(
         "Память: {}, занято {}",
         percent(t.get_ram()),
         t.get_ram_text()
     ));
-    lines.push(format!(
+    lines.push(crate::tr!(
         "Системный диск: {}, занято {}",
         percent(t.get_disk()),
         t.get_disk_text()
@@ -98,12 +98,12 @@ fn top_processes(t: &Telemetry) -> String {
         .get_processes()
         .iter()
         .take(5)
-        .map(|p| format!("{}: ЦП {}, память {}", p.name, p.cpu, p.memory))
+        .map(|p| crate::tr!("{}: ЦП {}, память {}", p.name, p.cpu, p.memory))
         .collect();
     if rows.is_empty() {
         String::new()
     } else {
-        format!("\nСамые активные процессы:\n{}", rows.join("\n"))
+        crate::tr!("\nСамые активные процессы:\n{}", rows.join("\n"))
     }
 }
 
@@ -111,16 +111,19 @@ fn top_processes(t: &Telemetry) -> String {
 fn diagnosis(app: &AppWindow, id: i32) -> (&'static str, String) {
     let t = app.global::<Telemetry>();
     let title = match id {
-        0 => "Что нагружает ПК?",
-        1 => "Температуры",
-        _ => "Сводка",
+        0 => crate::lang::t("Что нагружает ПК?"),
+        1 => crate::lang::t("Температуры"),
+        _ => crate::lang::t("Сводка"),
     };
     if app.global::<Live>().get_paused() || !t.get_ready() {
-        return (title, "Датчики сейчас не опрашиваются.".into());
+        return (
+            title,
+            crate::lang::t("Датчики сейчас не опрашиваются.").into(),
+        );
     }
     let body = match id {
         0 => top_processes(&t).trim_start().to_string(),
-        1 => format!(
+        1 => crate::tr!(
             "Процессор: {}\nВидеокарта: {}",
             t.get_cpu_temp(),
             t.get_gpu_temp()
@@ -130,34 +133,25 @@ fn diagnosis(app: &AppWindow, id: i32) -> (&'static str, String) {
     if body.is_empty() {
         return (
             title,
-            "Список процессов ещё собирается, повторите через секунду.".into(),
+            crate::lang::t("Список процессов ещё собирается, повторите через секунду.").into(),
         );
     }
     (title, body)
 }
 
-fn push(app: &AppWindow, user: bool, body: &str) {
+pub(super) fn push(app: &AppWindow, user: bool, body: &str) {
     let l = app.global::<Live>();
     let entry = Entry {
         user,
         body: body.into(),
+        state: if user { reveal::DONE } else { reveal::WAITS },
+        ..Default::default()
     };
     let list = l.get_messages();
     if let Some(rows) = list.as_any().downcast_ref::<VecModel<Entry>>() {
         rows.push(entry);
     } else {
         l.set_messages(model([entry]));
-    }
-}
-
-fn set_answer(app: &AppWindow, edit: impl FnOnce(&str) -> String) {
-    let list = app.global::<Live>().get_messages();
-    let Some(last) = list.row_count().checked_sub(1) else {
-        return;
-    };
-    if let Some(mut row) = list.row_data(last).filter(|r| !r.user) {
-        row.body = edit(&row.body).into();
-        list.set_row_data(last, row);
     }
 }
 
@@ -182,6 +176,7 @@ pub(super) fn wire(
         log.lock().unwrap().clear();
         if let Some(app) = weak.upgrade() {
             let l = app.global::<Live>();
+            reveal::forget();
             l.set_messages(ModelRc::default());
             l.set_chat_state("".into());
         }
@@ -192,7 +187,8 @@ pub(super) fn wire(
         if let Some(app) = weak.upgrade() {
             let (question, answer) = diagnosis(&app, id);
             push(&app, true, question);
-            push(&app, false, &answer);
+            push(&app, false, "");
+            reveal::write(&app, answer, Some(reveal::DONE));
         }
     });
 
@@ -207,25 +203,30 @@ pub(super) fn wire(
         }
         let model_name = l.get_model_name();
         if options.cloud && !l.get_cloud_ready() {
-            return l.set_chat_state("Укажите модель и ключ на вкладке «Облако»".into());
+            return l.set_chat_state(
+                crate::lang::t("Укажите модель и ключ на вкладке «Облако»").into(),
+            );
         }
         if !options.cloud && (!l.get_ollama() || l.get_model_index() < 0) {
-            return l
-                .set_chat_state("Нет локальной модели: запустите Ollama и скачайте Qwen".into());
+            return l.set_chat_state(
+                crate::lang::t("Нет локальной модели: запустите Ollama и скачайте Qwen").into(),
+            );
         }
         let (shown, full) = if file.is_empty() {
             (text.to_string(), text.to_string())
         } else {
             let question = if text.trim().is_empty() {
-                "Разбери этот файл."
+                crate::lang::t("Разбери этот файл.")
             } else {
                 text.as_str()
             };
             (
-                format!("{question}\n\nФайл: {file}"),
-                format!(
-                    "Содержимое файла {file}:\n{}\n\n{question}",
-                    l.get_attachment_text()
+                crate::tr!("{}\n\nФайл: {}", question, file),
+                crate::tr!(
+                    "Содержимое файла {}:\n{}\n\n{}",
+                    file,
+                    l.get_attachment_text(),
+                    question
                 ),
             )
         };
@@ -260,19 +261,20 @@ pub(super) fn wire(
                     let clean = intelligence::sanitize_ai_stream(&raw);
                     if clean != shown {
                         shown = clean.clone();
-                        let _ = weak.upgrade_in_event_loop(move |a| set_answer(&a, |_| clean));
+                        let _ = weak.upgrade_in_event_loop(move |a| reveal::write(&a, clean, None));
                     }
                 })
                 .await
             };
             let result = tokio::select! {
                 result = work => result,
-                _ = stop.notified() => Err("Ответ остановлен".to_string()),
+                _ = stop.notified() => Err(String::new()),
             };
             let answer = intelligence::sanitize_ai_response(&raw);
+            let partial = answer.clone();
             let result = result.and_then(|()| {
                 if answer.is_empty() {
-                    Err("Модель вернула пустой ответ".into())
+                    Err(crate::lang::t("Модель вернула пустой ответ").into())
                 } else {
                     Ok(answer.clone())
                 }
@@ -291,16 +293,14 @@ pub(super) fn wire(
                 let l = app.global::<Live>();
                 l.set_busy(false);
                 match result {
-                    Ok(answer) => set_answer(&app, |_| answer),
+                    Ok(answer) => reveal::write(&app, answer, Some(reveal::DONE)),
+                    // Stopped by the user: nothing went wrong.
+                    Err(e) if e.is_empty() => {
+                        reveal::write(&app, partial, Some(reveal::STOPPED));
+                    }
                     Err(e) => {
                         l.set_chat_state(e.into());
-                        set_answer(&app, |body| {
-                            if body.is_empty() {
-                                "Ответа нет".into()
-                            } else {
-                                format!("{body}\n\n(ответ не закончен)")
-                            }
-                        });
+                        reveal::write(&app, partial, Some(reveal::FAILED));
                     }
                 }
             });
@@ -327,7 +327,7 @@ pub(super) fn wire(
             let result = tokio::select! {
                 result = work => result,
                 _ = stop.notified() => {
-                    Err("Загрузка остановлена, скачанная часть сохранится".to_string())
+                    Err(crate::lang::t("Загрузка остановлена, скачанная часть сохранится").to_string())
                 }
             };
             refresh.notify_one();
@@ -335,7 +335,7 @@ pub(super) fn wire(
                 let l = app.global::<Live>();
                 l.set_busy(false);
                 l.set_pulling(false);
-                toast(&app, result.map(|()| "Модель Qwen готова".into()));
+                toast(&app, result.map(|()| crate::lang::t("Модель Qwen готова").into()));
             });
         });
     });

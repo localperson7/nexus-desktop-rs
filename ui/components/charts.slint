@@ -1,11 +1,14 @@
-import { Theme } from "../theme.slint";
+import { Ease, Theme } from "../theme.slint";
 import { Telemetry } from "../live.slint";
 
 component Series inherits Rectangle {
     in property <int> index;
     in property <bool> leads;
+    property <float> heavy: root.leads ? 1 : 0;
+    animate heavy { duration: Theme.normal; easing: Ease.out; }
     // The viewbox equals the size in pixels: without it Path stretches the line to its own bounds.
-    if root.leads: Path {
+    if root.heavy > 0: Path {
+        opacity: root.heavy;
         width: 100%; height: 100%;
         viewbox-width: self.width / 1px;
         viewbox-height: self.height / 1px;
@@ -18,7 +21,8 @@ component Series inherits Rectangle {
         viewbox-width: self.width / 1px;
         viewbox-height: self.height / 1px;
         stroke: root.leads ? Theme.text-1 : Theme.text-3.with-alpha(0.75);
-        stroke-width: root.leads ? 2.5px : 1px;
+        animate stroke { duration: Theme.normal; }
+        stroke-width: 1px + 1.5px * root.heavy;
         stroke-line-join: round;
         commands: Telemetry.plot(root.index, false, self.width, self.height, Telemetry.tick);
         clip: true;
@@ -29,6 +33,8 @@ component EndLabel inherits Text {
     in property <bool> leads;
     vertical-alignment: center;
     color: root.leads ? Theme.text-1 : Theme.text-3;
+    animate color { duration: Theme.fast; }
+    animate y { duration: Theme.normal; easing: Ease.out; }
     font-size: Theme.fs-s;
     font-weight: root.leads ? 700 : 400;
 }
@@ -46,7 +52,7 @@ export component HistoryChart inherits Rectangle {
         width: parent.width - root.names;
         height: parent.height - Theme.fs-s * 2.8;
         accessible-role: image;
-        accessible-label: "График нагрузки за " + Telemetry.span;
+        accessible-label: @tr("График нагрузки за {}", Telemetry.span);
         for i in 5: Rectangle {
             y: i * (parent.height - 1px) / 4;
             height: 1px;
@@ -87,10 +93,10 @@ export component HistoryChart inherits Rectangle {
         property <length> first: self.rest(root.lead == 0 ? Telemetry.cpu : root.lead == 1 ? Telemetry.gpu : Telemetry.ram);
         property <length> second: self.apart(self.rest(root.lead == 2 ? Telemetry.cpu : Telemetry.ram), self.first);
         property <length> last: root.lead == 1 ? self.third(self.rest(Telemetry.cpu), self.first, self.second) : self.third(self.rest(Telemetry.gpu), self.first, self.second);
-        EndLabel { x: 0; y: root.lead == 0 ? parent.first : root.lead == 1 ? parent.last : parent.second; height: parent.step; text: "Процессор"; leads: root.lead == 0; visible: Telemetry.cpu >= 0; }
-        EndLabel { x: 0; y: root.lead == 1 ? parent.first : parent.last; height: parent.step; text: "Видеокарта"; leads: root.lead == 1; visible: Telemetry.gpu >= 0; }
-        EndLabel { x: 0; y: root.lead == 2 ? parent.first : parent.second; height: parent.step; text: "Память"; leads: root.lead == 2; visible: Telemetry.ram >= 0; }
+        EndLabel { x: 0; y: root.lead == 0 ? parent.first : root.lead == 1 ? parent.last : parent.second; height: parent.step; text: @tr("Процессор"); leads: root.lead == 0; visible: Telemetry.cpu >= 0; }
+        EndLabel { x: 0; y: root.lead == 1 ? parent.first : parent.last; height: parent.step; text: @tr("Видеокарта"); leads: root.lead == 1; visible: Telemetry.gpu >= 0; }
+        EndLabel { x: 0; y: root.lead == 2 ? parent.first : parent.second; height: parent.step; text: @tr("Память"); leads: root.lead == 2; visible: Telemetry.ram >= 0; }
     }
-    Text { x: 0; y: parent.height - self.height; text: Telemetry.span + " назад"; color: Theme.text-3; font-size: Theme.fs-s; }
-    Text { x: field.width - self.width; y: parent.height - self.height; text: "сейчас"; color: Theme.text-3; font-size: Theme.fs-s; }
+    Text { x: 0; y: parent.height - self.height; text: @tr("{} назад", Telemetry.span); color: Theme.text-3; font-size: Theme.fs-s; }
+    Text { x: field.width - self.width; y: parent.height - self.height; text: @tr("сейчас"); color: Theme.text-3; font-size: Theme.fs-s; }
 }

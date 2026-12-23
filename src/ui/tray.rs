@@ -30,7 +30,7 @@ async fn panel_ready() -> bool {
 /// Shows the window, or brings it to the front when it is already open.
 pub(super) fn open(app: &AppWindow, rt: &Handle) {
     if let Err(e) = app.show() {
-        eprintln!("Не удалось открыть окно: {e}");
+        eprintln!("{}", crate::tr!("Не удалось открыть окно: {}", e));
     }
     rt.spawn(async {
         // A new window needs a moment to appear in Hyprland.
@@ -43,6 +43,15 @@ fn quit() {
     let _ = slint::quit_event_loop();
 }
 
+fn label(tray: &Tray) {
+    tray.set_open_text(crate::lang::t("Открыть NEXUS").into());
+    tray.set_quit_text(crate::lang::t("Выйти").into());
+}
+
+pub(super) fn respeak() {
+    ICON.with_borrow(|icon| icon.as_ref().map(label));
+}
+
 pub(super) fn remove() {
     ICON.with(|icon| icon.borrow_mut().take());
 }
@@ -50,6 +59,7 @@ pub(super) fn remove() {
 fn create(app: &AppWindow, rt: &Handle) -> Result<(), slint::PlatformError> {
     let tray = Tray::new()?;
     let (weak, handle) = (app.as_weak(), rt.clone());
+    label(&tray);
     let show = move || {
         if let Some(app) = weak.upgrade() {
             open(&app, &handle);
@@ -74,7 +84,7 @@ async fn keep_icon(app: slint::Weak<AppWindow>, rt: Handle, mut wanted: watch::R
                 let handle = rt.clone();
                 let made = app.upgrade_in_event_loop(move |a| {
                     if let Err(e) = create(&a, &handle) {
-                        eprintln!("Значок в трее не создан: {e}");
+                        eprintln!("{}", crate::tr!("Значок в трее не создан: {}", e));
                     }
                 });
                 if made.is_err() {
@@ -136,9 +146,9 @@ pub(super) fn wire(
     });
     let handle = rt.clone();
     l.on_explain_tray(move || {
-        handle.spawn(crate::automations::notify(
+        handle.spawn(crate::automations::notify(crate::lang::t(
             "NEXUS остался в трее, сочетания клавиш работают. Закрыть совсем: меню значка, «Выйти»",
-        ));
+        )));
     });
 
     let (weak, handle) = (app.as_weak(), rt.clone());

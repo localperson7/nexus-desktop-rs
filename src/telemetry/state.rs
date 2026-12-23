@@ -17,11 +17,11 @@ pub enum State {
 impl State {
     pub fn word(self) -> &'static str {
         match self {
-            Self::Unknown => "НЕТ ДАННЫХ",
-            Self::Rest => "ПОКОЙ",
-            Self::Work => "РАБОТА",
-            Self::Load => "НАГРУЗКА",
-            Self::Hot => "ПЕРЕГРЕВ",
+            Self::Unknown => crate::lang::t("НЕТ ДАННЫХ"),
+            Self::Rest => crate::lang::t("ПОКОЙ"),
+            Self::Work => crate::lang::t("РАБОТА"),
+            Self::Load => crate::lang::t("НАГРУЗКА"),
+            Self::Hot => crate::lang::t("ПЕРЕГРЕВ"),
         }
     }
 }
@@ -61,8 +61,8 @@ impl Readings {
 
     fn busiest(&self) -> Option<(&'static str, f32)> {
         [
-            ("Процессор загружен", self.cpu),
-            ("Видеокарта загружена", self.gpu),
+            (crate::lang::t("Процессор загружен"), self.cpu),
+            (crate::lang::t("Видеокарта загружена"), self.gpu),
         ]
         .into_iter()
         .filter_map(|(name, v)| Some((name, v?)))
@@ -73,7 +73,10 @@ impl Readings {
 /// The next state and the reason for it.
 pub fn judge(before: State, now: &Readings) -> (State, String) {
     let Some((name, load)) = now.busiest() else {
-        return (State::Unknown, "Датчики пока не ответили".into());
+        return (
+            State::Unknown,
+            crate::lang::t("Датчики пока не ответили").into(),
+        );
     };
     // The threshold drops by `slack` for a state that is already on screen.
     let holds = |state, value: Option<f32>, limit: f32, slack: f32| {
@@ -89,14 +92,23 @@ pub fn judge(before: State, now: &Readings) -> (State, String) {
     let ram = now.ram.unwrap_or(0.0);
     if hot(now.cpu_heat, 92.0) {
         let t = now.cpu_heat.unwrap_or_default();
-        return (State::Hot, format!("Процессор нагрет до {t:.0} °C"));
+        return (
+            State::Hot,
+            crate::tr!("Процессор нагрет до {} °C", format_args!("{t:.0}")),
+        );
     }
     if hot(now.gpu_heat, 86.0) {
         let t = now.gpu_heat.unwrap_or_default();
-        return (State::Hot, format!("Видеокарта нагрета до {t:.0} °C"));
+        return (
+            State::Hot,
+            crate::tr!("Видеокарта нагрета до {} °C", format_args!("{t:.0}")),
+        );
     }
     if holds(State::Load, now.ram, 92.0, 4.0) {
-        return (State::Load, format!("Память почти заполнена: {ram:.0}%"));
+        return (
+            State::Load,
+            crate::tr!("Память почти заполнена: {}%", format_args!("{ram:.0}")),
+        );
     }
     let state = if holds(State::Load, Some(load), 70.0, 12.0) {
         State::Load
@@ -105,7 +117,10 @@ pub fn judge(before: State, now: &Readings) -> (State, String) {
     } else {
         State::Rest
     };
-    (state, format!("{name} на {load:.0}%"))
+    (
+        state,
+        crate::tr!("{} на {}%", name, format_args!("{load:.0}")),
+    )
 }
 
 #[cfg(test)]

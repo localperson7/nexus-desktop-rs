@@ -1,8 +1,19 @@
-export struct Stream { id: int, name: string, volume: int, muted: bool }
-export struct Preset {
-    name: string, description: string, icon: string, volume: int, quiet: bool, reduced: bool, custom: bool,
+// A strip of the mixer: a program, or one of its sounds when the program has several.
+export struct Voice {
+    id: int, name: string, note: string, volume: int, muted: bool,
+    // How many sounds it stands for, whether they are shown beside it, and whether it is one of them.
+    many: int, open: bool, part: bool,
+    // It has fallen silent and is on its way out.
+    gone: bool,
 }
-export struct Entry { user: bool, body: string }
+export struct Preset {
+    // `name` is how the settings know it, `title` is what is shown.
+    name: string, title: string, description: string, icon: string, volume: int, quiet: bool, reduced: bool, custom: bool,
+}
+// `state`: 0 finished, 1 waiting for the first word, 2 being written, 3 stopped, 4 failed.
+// While an answer is written, its last paragraph stands apart: `draft` is settled, `near` and
+// `far` go a few words further and are still coming to light.
+export struct Entry { user: bool, body: string, state: int, draft: string, near: string, far: string }
 export struct Channel { ids: [int], devices: [string], index: int, volume: int, muted: bool }
 export struct FileRow { name: string, path: string, size: string }
 export struct Core { label: string, usage: float }
@@ -14,7 +25,7 @@ export struct Tool { name: string, purpose: string, found: bool }
 export global Telemetry {
     in property <bool> ready;
     in property <float> cpu: -1;
-    in property <string> cpu-model: "Процессор";
+    in property <string> cpu-model;
     in property <string> cpu-cores-text;
     in property <string> cpu-temp: "—";
     in property <string> cpu-freq: "—";
@@ -37,10 +48,10 @@ export global Telemetry {
     in property <string> uptime: "—";
     in property <string> clock;
     // One word for the whole computer, chosen from the readings with some patience.
-    in property <string> state: "НЕТ ДАННЫХ";
+    in property <string> state;
     in property <string> state-note;
     in property <string> self-memory: "—";
-    in property <string> span: "1 мин";
+    in property <string> span;
     // Bumped once per sample; the plot depends on it.
     in property <int> tick;
     // Series 0 CPU, 1 GPU, 2 RAM; `area` closes the shape down to the baseline.
@@ -94,6 +105,7 @@ export global Live {
     // Profiles
     in-out property <[Preset]> profiles;
     in-out property <string> active-profile;
+    in-out property <string> profile-title;
     // Its place in the list.
     in-out property <int> active-index;
     in-out property <string> profile-error;
@@ -148,7 +160,7 @@ export global Live {
     in-out property <Channel> output: { index: -1, volume: -1 };
     in-out property <Channel> input: { index: -1, volume: -1 };
     in-out property <string> audio-state;
-    in-out property <[Stream]> streams;
+    in-out property <[Voice]> voices;
     in-out property <string> mixer;
     in-out property <bool> mic-mode;
     in-out property <float> vu-left;
@@ -158,7 +170,9 @@ export global Live {
     in-out property <bool> vu-active;
     callback audio(bool, int, int);
     callback set-mic-mode(bool);
-    callback mix(int, string, int);
+    // -1 turns the sound off or on. A strip of several sounds changes all of them.
+    callback mix(Voice, int);
+    callback open-voice(string);
 
     // Player
     in-out property <string> player;
@@ -171,7 +185,7 @@ export global Live {
 
     // Assistant
     in-out property <bool> ollama;
-    in-out property <string> ollama-text: "Проверка Ollama…";
+    in-out property <string> ollama-text;
     in-out property <[string]> models;
     in-out property <int> model-index: -1;
     in-out property <string> model-name;
@@ -206,6 +220,14 @@ export global Live {
     // Settings
     in-out property <string> user-name;
     in-out property <int> startup;
+    // 0 Russian, 1 English
+    in-out property <int> language;
+    callback set-language(int);
+    callback respeak();
+    in property <string> russian: "Русский";
+    in property <string> english: "English";
+    // What the user asked for; `Theme.energy` is this, coloured by the profile.
+    in-out property <float> energy: 100;
     in-out property <bool> keep-in-tray: true;
     callback tray-changed();
     callback to-tray();

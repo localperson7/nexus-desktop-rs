@@ -3,6 +3,7 @@ pub mod audio;
 pub mod config;
 pub mod hypr;
 pub mod intelligence;
+pub mod lang;
 pub mod media;
 pub mod smart_layout;
 pub mod telemetry;

@@ -6,6 +6,9 @@
 in vec2 vUv;
 out vec4 frag;
 
+uniform int uPass;       // 0 finds where the body begins for every tile, 1 draws it
+uniform sampler2D uTiles;
+
 uniform vec2 uRes;
 uniform vec4 uStage;     // centre in pixels from the bottom left, half size in pixels, floor on/off
 uniform vec4 uForm;      // from, to, progress of the change, agitation of the change
@@ -15,8 +18,13 @@ uniform float uBars[32];
 uniform float uT;        // seconds, stands still when the matter rests
 uniform float uDark;
 uniform float uLife;     // strength of every liquid detail: spikes, arms, drops
-uniform vec4 uMouse;     // position in form units, pull, unused
-uniform vec4 uPulse;     // position in form units, age in seconds
+uniform vec4 uMouse;     // position in form units, pull of the magnet, how hard it is pressed
+uniform vec2 uFlow;      // how fast the magnet moves
+uniform vec4 uGrab;      // where the skin was taken, how far it has been pulled
+uniform vec4 uRings[4];  // waves on the skin: position, age in seconds, strength
+uniform vec4 uDrops[10]; // free drops: position, radius
+uniform int uDropCount;
+uniform vec4 uMood;      // joy, dismay, beat of the profile, light travelling around
 uniform vec2 uTilt;
 uniform vec2 uJit;       // sub-pixel offset used while a still picture is being refined
 uniform vec2 uCost;      // march steps, strength of reflections between the bodies
@@ -37,7 +45,15 @@ float smin(float a, float b, float k) {
 float ramp(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
 vec2 ramp(vec2 a, vec2 b, vec2 x) { return vec2(ramp(a.x, b.x, x.x), ramp(a.y, b.y, x.y)); }
 
-vec4 lattice(vec3 p, float n) {
+// Strength of the magnet at the point being looked at; set once in `solid`.
+float gNear = 0.;
+
+vec4 seat(float i, float n) {
+  float ph = 2. * PI * fract(i * PHI), z = 1. - (2. * i + 1.) / n, st = sqrt(max(0., 1. - z * z));
+  return vec4(cos(ph) * st, sin(ph) * st, z, i);
+}
+// The four candidates around a direction. The nearest one is among them.
+void around(vec3 p, float n, out vec4 c[4]) {
   float phi = min(atan(p.y, p.x + 1e-6), PI), ct = p.z;
   float k = max(2., floor(log(n * PI * sqrt(5.) * max(1. - ct * ct, 1e-4)) / log(PHI * PHI)));
   float fk = pow(PHI, k) / sqrt(5.);
@@ -45,40 +61,45 @@ vec4 lattice(vec3 p, float n) {
   vec2 ka = 2. * F / n;
   vec2 kb = 2. * PI * (fract((F + 1.) * (PHI - 1.)) - (PHI - 1.));
   mat2 iB = mat2(ka.y, -ka.x, kb.y, -kb.x) / (ka.y * kb.x - ka.x * kb.y);
-  vec2 c = floor(iB * vec2(phi, ct - 1. + 1. / n));
-  float best = 8.;
-  vec4 r = vec4(0., 0., 1., 0.);
-  for (int s = 0; s < 4; s++) {
-    vec2 uv = vec2(s & 1, s >> 1);
-    float i = clamp(dot(F, uv + c), 0., n - 1.);
-    float ph = 2. * PI * fract(i * PHI);
-    float z = 1. - (2. * i + 1.) / n;
-    float st = sqrt(max(0., 1. - z * z));
-    vec3 q = vec3(cos(ph) * st, sin(ph) * st, z);
-    float d = dot(q - p, q - p);
-    if (d < best) { best = d; r = vec4(q, i); }
-  }
+  vec2 g = floor(iB * vec2(phi, ct - 1. + 1. / n));
+  for (int s = 0; s < 4; s++) c[s] = seat(clamp(dot(F, vec2(s & 1, s >> 1) + g), 0., n - 1.), n);
+}
+vec4 lattice(vec3 p, float n) {
+  vec4 c[4];
+  around(p, n, c);
+  vec4 r = c[0];
+  for (int s = 1; s < 4; s++) if (dot(c[s].xyz, p) > dot(r.xyz, p)) r = c[s];
   return r;
 }
 
-// A magnetised drop: a sphere with a concave cone standing on every lattice point.
+// A magnetised drop: calm skin between needles that stand on every lattice point. All needles
+// around are joined, so there is no seam between two of them.
 float urchin(vec3 p, float R, float H, float n, vec3 field) {
   float l = length(p), d = l - R;
-  H *= uLife;
+  H = H * uLife * (1. + uMood.x) + .20 * gNear * R / .4;
   if (H < .006) return d;
-  if (d > H * 1.5 + .12) return d - H * 1.45;
-  vec4 f = lattice(p / max(l, 1e-4), n);
-  float w = sqrt(4. * PI / n) * .56 * R * ramp(0., .10, H);
-  float along = dot(p, f.xyz);
-  float side = length(p - f.xyz * along);
-  float h = H * (.62 + .30 * hash(f.w) + .08 * sin(uT * 1.6 + f.w * 1.7)) * (.55 + .90 * ramp(-.4, 1., dot(f.xyz, field)));
-  along -= R * .985;
-  float t = clamp(along / h, 0., 1.);
-  float cone = along > h ? length(vec2(side, along - h)) : (side - w * pow(1. - t, 2.3) - .045 * w) * .62;
-  return smin(d, cone, max(w * .60, .002));
+  if (d > H * 1.7 + .12) return d - H * 1.65;
+  vec4 c[4];
+  around(p / max(l, 1e-4), n, c);
+  float w = sqrt(4. * PI / n) * .52 * R * ramp(0., .10, H), needles = 9.;
+  for (int i = 0; i < 4; i++) {
+    vec3 f = c[i].xyz;
+    if (i > 0 && c[i].w == c[i - 1].w) continue;
+    float along = dot(p, f) - R * .97;
+    if (along < -.5 * R) continue;
+    float own = hash(c[i].w);
+    float h = H * (.50 + .55 * own * own + .10 * sin(uT * 1.6 + c[i].w * 1.7)) * (.45 + 1.10 * ramp(-.5, 1., dot(f, field)));
+    float t = clamp(along / h, 0., 1.);
+    // A needle leans after the magnet, its tip more than its foot.
+    vec3 q = p - f * (along + R * .97) - vec3(uFlow * .16, 0.) * t * t * h * 3.;
+    float side = length(q);
+    float cone = along > h ? length(vec2(side, along - h)) : (side - w * pow(1. - t, 2.7) - .02 * w * (1. - t)) * .60;
+    needles = smin(needles, cone, w * .22);
+  }
+  return smin(d, needles, max(w * .85, .002));
 }
 
-// Arms thrown out of a body: wide at the root, a thread in the middle, a drop at the end.
+// Arms thrown out of a body: a wide foot, a thread, and a round drop that is about to leave.
 float splash(vec3 p, float R, float L, float n, float seed, float share, vec3 gust) {
   L *= uLife;
   float l = length(p);
@@ -89,20 +110,22 @@ float splash(vec3 p, float R, float L, float n, float seed, float share, vec3 gu
   float far = max(.05, sqrt(4. * PI / n) * .34 * l);
   float lee = dot(f.xyz, gust);
   if (hash(id) > share * ramp(-.35, .75, lee) * 1.5) return far;
-  float reach = L * (.35 + 1.25 * pow(hash(id + 3.1), 1.6)) * (.6 + .5 * max(lee, 0.));
+  // Every arm stretches and draws back in its own time.
+  float live = .84 + .16 * sin(uT * (.35 + .4 * hash(id + 8.8)) + id);
+  float reach = L * (.35 + 1.25 * pow(hash(id + 3.1), 1.6)) * (.6 + .5 * max(lee, 0.)) * live;
   float along = dot(p, f.xyz) - R;
   vec3 e = normalize(cross(f.xyz, vec3(.31, .87, .39))), g = cross(f.xyz, e);
-  float s = along / max(reach, .01);
-  float bend = (hash(id + 5.7) - .5) * .55 * reach;
-  vec3 q = p - e * bend * s * s - g * bend * .7 * sin(s * 3.1);
+  float s = clamp(along / max(reach, .01), 0., 1.2);
+  float bend = (hash(id + 5.7) - .5) * .30 * reach;
+  vec3 q = p - (e * bend + g * bend * .6 + vec3(uFlow * .05, 0.)) * s * s;
   float side = length(q - f.xyz * dot(q, f.xyz));
-  float thread = side - .0055 - .064 * exp(-max(along, 0.) * 11.) - .010 * ramp(.55, 1., s);
+  float slim = 1. - ramp(0., 1., s);
+  float thread = side - .0028 - .010 * slim - min(.070, reach * .32) * exp(-max(along, 0.) * 13.) * slim;
   thread = max(thread, along - reach);
-  float rb = .017 + .040 * hash(id + 9.3) * hash(id + 2.2);
+  float rb = .012 + .030 * hash(id + 9.3) * hash(id + 2.2);
   vec3 b = q - f.xyz * (R + reach);
-  float ax = dot(b, f.xyz);
-  float drop = length(b - f.xyz * ax * (ax < 0. ? .45 : 0.)) - rb;
-  return min(smin(thread, drop, .035) * .7, far);
+  float drop = length(b) - rb;
+  return min(smin(thread, drop, .030) * .7, far);
 }
 
 // Loose drops hanging around a body.
@@ -112,7 +135,7 @@ float mist(vec3 p, float R, float spread, float n, float seed) {
   vec4 f = lattice(p / max(l, 1e-4), n);
   float id = f.w + seed * 31.;
   float far = max(.05, sqrt(4. * PI / n) * .36 * l);
-  if (hash(id) > .52 * uLife) return far;
+  if (hash(id) > .40 * uLife) return far;
   float sz = .006 + .030 * pow(hash(id + 1.3), 5.);
   float at = R + spread * (.15 + .85 * hash(id + 4.4)) + .02 * sin(uT * .8 + id);
   return min(length(p - f.xyz * at) - sz, far);
@@ -384,23 +407,29 @@ float knob(vec3 p, vec4 a) {
   return loose(d, mist(w - vec3(-.1, .1, 0.), .85, .34, 80., 11.));
 }
 
-// Profiles -----------------------------------------------------------------------------------------
-float star(vec3 p, vec4 a) { // Игровой: everything on alert
-  p.xz *= rot(uT * .08 + .3);
-  float d = urchin(p, .40, .82, 64., normalize(vec3(uMouse.xy * uMouse.z, 1.)));
-  d = smin(d, urchin(p.yzx, .43, .16, 300., vec3(0., 0., 1.)), .03);
-  return loose(d, mist(p, .75, .50, 90., 2.));
+// Profiles. Each one has a character of its own, and moves like it. ------------------------------
+float star(vec3 p, vec4 a) { // Игровой: gathered, on alert; the needles strike in a quick beat
+  float beat = pow(max(0., sin(uT * 2.7)), 5.) + .55 * pow(max(0., sin(uT * 2.7 + 5.5)), 7.);
+  p.xz *= rot(uT * .24 + .3);
+  p.xy *= rot(.16 * sin(uT * .8));
+  vec3 aim = normalize(vec3(cos(uT * 1.1) + uMouse.x * uMouse.z * 2., .8 * sin(uT * .83) + uMouse.y * uMouse.z * 2., .55));
+  float d = urchin(p, .42 - .035 * beat, .46 + .34 * beat, 78., aim);
+  d = smin(d, urchin(p.yzx, .44, .10 + .10 * beat, 260., aim.yzx), .03);
+  return loose(d, mist(p, .72 + .14 * beat, .45, 90., 2.));
 }
-float slabs(vec3 p, vec4 a) { // Рабочий: three plates in order, joined by threads
+// Turns in quarters, each with a soft start and an exact stop.
+float clockwork(float t) { float f = fract(t); return (floor(t) + ramp(0., 1., clamp(f * 2.6, 0., 1.))) * PI * .5; }
+float slabs(vec3 p, vec4 a) { // Рабочий: three plates in order, joined by threads, turning one after another
   p.y -= .02;
-  p.xz *= rot(.785 + .03 * sin(uT * .5));
+  p.xz *= rot(.785);
   float d = 9.;
   for (int i = 0; i < 3; i++) {
     float f = float(i), y = .56 - .56 * f;
-    vec3 q = p - vec3(0., y + .010 * sin(uT * .9 + f * 1.4), 0.);
+    vec3 q = p - vec3(0., y, 0.);
+    q.xz *= rot(clockwork(uT * .16 - f * .10));
     float b = .50 + .10 * f;
-    float wave = .030 * uLife * ripple(q * vec3(2.4, 1., 2.4) + f * 3.) * ramp(-.02, .06, q.y);
-    d = min(d, slab(q, vec3(b, .062, b), .020) * .9 - wave);
+    float skin = .022 * uLife * ripple(q * vec3(2.4, 1., 2.4) + f * 3.) * ramp(-.02, .06, q.y);
+    d = min(d, slab(q, vec3(b, .062, b), .020) * .9 - skin);
   }
   vec2 g = p.xz, c = (floor(g / .20) + .5) * .20;
   c = clamp(c, vec2(-.42), vec2(.42));
@@ -408,7 +437,9 @@ float slabs(vec3 p, vec4 a) { // Рабочий: three plates in order, joined b
   if (p.y < .60 && p.y > -.62 && hash(id) < .62) {
     float yy = fract((p.y - .56) / .56 + 1.) * 2. - 1.;
     vec2 o = c + .05 * vec2(hash(id + 1.) - .5, hash(id + 2.) - .5);
-    float th = length(g - o) - mix(.0045, .055, pow(abs(yy), 5.));
+    // A bead runs down every thread at an even pace.
+    float bead = .020 * exp(-pow((fract(p.y * .9 + uT * .22 + hash(id + 5.)) - .5) * 16., 2.)) * (1. - pow(abs(yy), 6.));
+    float th = length(g - o) - mix(.0045, .055, pow(abs(yy), 5.)) - bead;
     d = smin(d, max(th * .5, abs(p.y) - .56), .05);
     // The next cell may hold another thread: never step far beyond this one.
     vec2 e = abs(g - c);
@@ -417,51 +448,103 @@ float slabs(vec3 p, vec4 a) { // Рабочий: three plates in order, joined b
     vec2 e = abs(g - c);
     d = min(d, abs(.10 - max(e.x, e.y)) + .045);
   } else d = min(d, .12 + max(0., d));
-  d = smin(d, splash(p - vec3(0., .56, 0.), .20, .62, 40., 21., .55, vec3(.12, .98, .1)) + .5 * max(0., .60 - p.y), .04);
   return d;
 }
-float moon(vec3 p, vec4 a) { // Ночной: a crescent asleep above still liquid
-  vec3 q = p - vec3(0., .14 + .015 * sin(uT * .7), 0.);
-  q.xy *= rot(.42);
+float moon(vec3 p, vec4 a) { // Ночной: a crescent asleep above still liquid; now and then it lets go of one drop
+  float air = sin(uT * .55);
+  vec3 q = p - vec3(0., .14 + .022 * air, 0.);
+  q.xy *= rot(.42 + .03 * sin(uT * .33));
   q.xz *= rot(.30);
   float d = -smin(-(length(q) - .72), length(q - vec3(.34, .06, .30)) - .62, .05);
-  d = smin(d, puddle(p, vec3(0., -1.02, 0.), vec3(1.05, .060, .62)), .10);
-  vec3 f = p - vec3(.05, -.80 + .10 * sin(uT * .7), .1);
-  return min(d, length(f * vec3(1., .72, 1.)) - .045);
+  float t = fract(uT * .085), fall = clamp((t - .55) / .13, 0., 1.);
+  float grow = ramp(.10, .50, t) * (1. - step(1., fall));
+  vec3 lip = vec3(.05, -.60 + .022 * air, .1);
+  vec3 f = p - lip - vec3(0., -.05 * grow - .40 * fall * fall, 0.);
+  d = smin(d, length(f * vec3(1., 1. - .25 * grow * (1. - fall), 1.)) - .052 * grow, .10 * (1. - fall) + .01);
+  // The still surface answers with one ring.
+  float age = (t - .68) * 11.8, rr = length((p.xz - vec2(.05, .1)) * vec2(1., 1.6));
+  float ring = t > .68 ? .030 * exp(-age * .8) * sin(clamp((rr - age * .42) * 22., -PI, PI)) * exp(-rr * 1.2) : 0.;
+  return smin(d, puddle(p - vec3(0., ring, 0.), vec3(0., -1.02, 0.), vec3(1.05, .060, .62)), .06);
 }
-float focus(vec3 p, vec4 a) { // Фокус: a ring and the one thing inside it
+float focus(vec3 p, vec4 a) { // Фокус: a ring whose needles all point at the one thing inside
   vec3 q = p;
-  q.xz *= rot(-.48 + .04 * sin(uT * .4));
-  q.yz *= rot(.12);
-  float r = length(q.xy);
-  float d = length(vec2(r - .80, q.z)) - .085 - .012 * ripple(q * 3.);
-  d = smin(d, slab(vec3(r - .80, q.z, 0.), vec3(.05, .15, .1), .02), .05);
+  q.xz *= rot(-.48 + .10 * sin(uT * .24));
+  q.yz *= rot(.12 + .05 * sin(uT * .19));
+  float r = length(q.xy), an = atan(q.y, q.x);
+  float d = length(vec2(r - .82, q.z)) - .080 - .010 * ripple(q * 3.);
+  float n = 44., id = floor(an / (2. * PI) * n) + .5, m = id / n * 2. * PI;
+  vec2 dir = vec2(cos(m), sin(m));
+  vec2 g = vec2(dot(q.xy, dir), dot(q.xy, vec2(-dir.y, dir.x)));
+  // A slow wave walks around the ring.
+  float h = uLife * (.07 + .24 * pow(.5 + .5 * sin(m * 2. - uT * .55), 3.)) + .12 * gNear;
+  float along = .77 - g.x, t = clamp(along / h, 0., 1.);
+  float cone = along > h ? length(vec3(g.y, q.z, along - h)) : (length(vec2(g.y, q.z)) - .056 * pow(1. - t, 2.4)) * .6;
+  d = smin(d, max(cone, -along - .05), .045);
   vec3 b = q;
-  b.xy *= rot(.785);
-  d = min(d, slab(b, vec3(.17, .17, .17), .012));
-  return d;
+  b.xy *= rot(.785 + uT * .11);
+  b.xz *= rot(uT * .17);
+  return min(d, slab(b, vec3(.17), .012));
 }
-float wave(vec3 p, vec4 a) { // Стрим: a standing wave of bars turned into liquid
-  p.xz *= rot(-.42);
+float wave(vec3 p, vec4 a) { // Медиа: a standing row of bars that a rhythm walks through
+  p.xz *= rot(-.42 + .05 * sin(uT * .5));
   float w = .165, i = clamp(round(p.x / w), -7., 7.);
   float d = 9.;
   for (int k = -1; k <= 1; k++) {
     float j = clamp(i + float(k), -7., 7.);
-    float e = exp(-j * j * .045) * (.30 + .62 * abs(sin(j * 1.35 + .7) * cos(j * .6)));
-    e *= .90 + .10 * sin(uT * 1.4 + j * .9);
+    float e = .5 + .5 * sin(j * .82 - uT * 2.5);
+    e = exp(-j * j * .038) * (.16 + .52 * e * e + .22 * abs(sin(j * 1.35 + uT * 1.25)));
     vec3 q = p - vec3(j * w, 0., 0.);
     q.y -= clamp(q.y, -e, e);
     d = smin(d, length(q * vec3(1., 1., .75)) - .054, .045);
   }
   d = smin(d, length(p.yz) - .030 + .02 * ramp(1.0, 1.25, abs(p.x)), .10);
   d = max(d, abs(p.x) - 1.32);
-  return loose(d, mist(p, .9, .6, 90., 13.));
+  return loose(d * .85, mist(p, .9, .6, 90., 13.));
 }
 float own(vec3 p, vec4 a) { // A profile made by the user: a drop with its own arrangement of arms
-  p.xz *= rot(uT * .06 + a.x * 6.);
-  float d = length(p * vec3(1., .94, 1.)) - .46 - .03 * ripple(p * 3. + a.x * 5.);
+  p.xz *= rot(uT * .16 + a.x * 6.);
+  float d = length(p * vec3(1., .94 + .05 * sin(uT * .9), 1.)) - .46 - .045 * ripple(p * 3. + a.x * 5.);
   d = smin(d, splash(p, .44, .75, 50., a.x * 7. + 1., .5, normalize(vec3(sin(a.x * 9.), .8, .5))), .06);
   return loose(d, mist(p, .7, .7, 110., a.x * 3.));
+}
+
+// A wave as tall as the letters it takes away and lays down. a.x is how fast it travels.
+float tide(vec3 p, vec4 a) {
+  float v = a.x, fast = min(abs(v), 1.);
+  // Its ends hang back, and so does everything behind the crest.
+  p.x += v * .34 * p.y * p.y;
+  float back = max(0., -p.x * sign(v)) * fast;
+  vec3 q = p;
+  q.x *= 1. - .52 * back / (back + .30);
+  q.z *= 1. + .4 * back;
+  q *= vec3(2.10, .86, 1.70);
+  float d = urchin(q, .43 + .015 * ripple(p * 5.), .20 + .22 * fast, 170., normalize(vec3(-v * 1.6, .25, .8))) / 2.1;
+  // Drops of ink it has not taken in yet.
+  float far = 9.;
+  for (int i = 0; i < 5; i++) {
+    float f = float(i), t = fract(uT * (.55 + .11 * f) + f * .37);
+    vec3 c = vec3(-sign(v) * (.30 + .80 * t), (hash(f + 3.) - .5) * 1.05, .15 * sin(f * 4.));
+    far = min(far, length(p - c) - .050 * (1. - t) * fast * (.6 + .4 * hash(f)));
+  }
+  return smin(d, far, .07);
+}
+
+// A thought: three drops chase each other along an eight, join where the ways cross and part again.
+float thought(vec3 p, vec4 a) {
+  float d = 9.;
+  for (int i = 0; i < 3; i++) {
+    float t = uT * 1.75 + float(i) * 2.0943951;
+    vec3 c = vec3(.66 * sin(t), .30 * sin(2. * t), .22 * cos(t));
+    vec2 go = normalize(vec2(.66 * cos(t), .60 * cos(2. * t)) + 1e-4);
+    float fast = length(vec2(.66 * cos(t), .60 * cos(2. * t)));
+    vec3 q = p - c;
+    // Drawn out along the way while it runs, round where it turns.
+    float along = dot(q.xy, go), across = dot(q.xy, vec2(-go.y, go.x));
+    float k = 1. + .42 * fast;
+    float r = .215 + .022 * sin(t * 1.3 + float(i));
+    d = smin(d, (length(vec3(along / k, across * sqrt(k), q.z * sqrt(k))) - r) * .72, .17);
+  }
+  return d - .005 * ripple(p * 5.);
 }
 
 float shape(int id, vec3 p, vec4 a, vec4 b) {
@@ -481,37 +564,78 @@ float shape(int id, vec3 p, vec4 a, vec4 b) {
     case 10: return moon(p, a);
     case 11: return focus(p, a);
     case 12: return wave(p, a);
+    case 14: return tide(p, a);
+    case 15: return thought(p, a);
     default: return own(p, a);
   }
 }
 
+// Needles a magnet raises on skin that is calm by itself.
+float crests(vec3 p) {
+  if (gNear < .015) return 0.;
+  vec2 s = vec2(1., 1.7320508) * .104;
+  vec2 g0 = p.xy - s * floor(p.xy / s + .5), g1 = p.xy - s * (floor(p.xy / s) + .5);
+  vec2 g = dot(g0, g0) < dot(g1, g1) ? g0 : g1, c = p.xy - g;
+  vec2 m = c - uMouse.xy;
+  float own = hash(c.x * 7.1 + c.y * 13.7), up = 0.;
+  float h = uLife * uMouse.z * (.13 + .06 * uMouse.w) * exp(-dot(m, m) * 11.) * (.65 + .6 * own);
+  return h * pow(max(0., 1. - length(g) / .052), 2.4);
+}
+
 float solid(vec3 p) {
-  // The matter swells towards the pointer. The space is bent, not the skin: thin crests stay sharp.
+  float slow = 1.;
+  // Skin that was taken follows the hand and springs back when it is let go.
+  float pull = length(uGrab.zw);
+  if (pull > .002) {
+    vec2 g = p.xy - uGrab.xy - uGrab.zw * .8;
+    p.xy -= uGrab.zw * exp(-dot(g, g) * 2.1);
+    slow /= 1. + pull * 1.1;
+  }
+  gNear = 0.;
   if (uMouse.z > .01) {
     vec2 m = p.xy - uMouse.xy;
-    p.xy -= m * .15 * uMouse.z * exp(-dot(m, m) * 5.);
+    float at = exp(-dot(m, m) * 5.);
+    gNear = uMouse.z * at * (1. + .5 * uMouse.w);
+    // The matter swells towards the magnet and is swept along by it. The space is bent, not the
+    // skin: thin needles stay sharp.
+    p.xy -= m * (.13 + .10 * uMouse.w) * uMouse.z * at + uFlow * .10 * exp(-dot(m, m) * 1.8);
+    slow /= 1. + .25 * length(uFlow);
   }
-  float to = shape(int(uForm.y), p, uA[1], uB[1]);
-  float d = to;
+  float swell = 0.;
+  for (int i = 0; i < 4; i++) {
+    if (uRings[i].w < .001) continue;
+    float hd = length(p.xy - uRings[i].xy) - uRings[i].z * 2.3;
+    float e = uRings[i].w * exp(-hd * hd * 26.) * exp(-uRings[i].z * 2.4);
+    swell += .040 * e;
+    gNear += .8 * e;
+  }
+  // Dismay draws the whole body together.
+  float shut = 1. + .16 * uMood.y;
+  p *= shut;
+  int form = int(uForm.y);
+  float d = shape(form, p, uA[1], uB[1]);
   if (uForm.z < 1.) {
     // The change sweeps through the body: every part passes through a shared drop on its way.
     float from = shape(int(uForm.x), p, uA[0], uB[0]);
     float lag = .16 * sin(p.x * 2.1 + p.y * 1.3) + .10 * sin(p.y * 4.3 - p.x * 1.9);
     float t = ramp(0., 1., clamp(uForm.z * 1.5 - .25 + lag * uForm.w, 0., 1.));
-    float drop = length(p - vec3(0., .02, 0.)) - .50 - .07 * ripple(p * 2.2) * uForm.w;
     float heat = 4. * t * (1. - t);
-    d = mix(mix(from, to, t), drop, .55 * heat) - .02 * heat;
-    d *= .72;
+    float drop = length(p * vec3(1. - .12 * heat, 1., 1.) - vec3(0., .02, 0.)) - .50 - .10 * ripple(p * 2.2 + uForm.z * 2.) * uForm.w;
+    d = mix(mix(from, d, t), drop, .60 * heat) - .02 * heat;
+    slow *= .72;
+  } else if (gNear > .015 && form != 0 && form != 3 && form != 8 && form != 11 && form < 14 && d < .3) {
+    d -= crests(p);
+    slow *= .72;
   }
-  if (uPulse.w > 0.) {
-    float hd = length(p.xy - uPulse.xy) - uPulse.w * 2.6;
-    d -= .035 * exp(-hd * hd * 40.) * exp(-uPulse.w * 3.2);
+  for (int i = 0; i < uDropCount; i++) {
+    float r = uDrops[i].w;
+    d = smin(d, length(p - uDrops[i].xyz) - r, .02 + min(r * 1.7, .12));
   }
-  return d;
+  return (d - swell) * slow / shut;
 }
 // The same with a cheap answer far away from the body.
 float map(vec3 p) {
-  float far = length(p * vec3(.86, 1., 1.)) - 1.72;
+  float far = length(p * vec3(.86, 1., 1.)) - 1.80;
   return far > .30 ? far : solid(p);
 }
 
@@ -539,6 +663,7 @@ float box(vec3 r, vec3 c, vec3 u, vec3 v, vec2 h, float s) {
   return e.x * e.y * step(0., k);
 }
 vec3 studio(vec3 r, float s) {
+  r.xz *= rot(uMood.w);
   vec3 light = mix(vec3(.020, .028, .034), vec3(.604, .658, .694), pow(ramp(-.10, 1., r.y), 2.6));
   light = mix(light, vec3(.36, .39, .42), .75 * ramp(-.25, -.95, r.y));
   vec3 dark = mix(vec3(.0006, .0010, .0012), vec3(.0040, .0050, .0055), ramp(-.35, .9, r.y));
@@ -548,39 +673,46 @@ vec3 studio(vec3 r, float s) {
   c += mix(vec3(.035), vec3(.070, .078, .092), uDark) * pow(max(dot(r, vec3(.90, -.10, .42)), 0.), 4.);
   // a horizon keeps lower halves readable
   c += mix(vec3(.05), vec3(.030, .032, .036), uDark) * exp(-49. * (r.y + .06) * (r.y + .06));
-  c += vec3(1.) * 3.1 * box(r, vec3(-.532, .726, .436), vec3(.633, 0., .774), vec3(.357, .674, -.647), vec2(.66, .20), .025 + s);
-  c += vec3(.831, .930, 1.) * 2.0 * box(r, vec3(.951, .12, .3), vec3(-.301, 0., .954), vec3(0., 1., 0.), vec2(.10, 1.2), .02 + s);
-  c += vec3(1., .930, .847) * 1.35 * box(r, vec3(-.993, -.052, -.104), vec3(-.104, 0., .994), vec3(0., 1., 0.), vec2(.20, .9), .05 + s);
-  c += vec3(.791, .888, 1.) * .60 * box(r, vec3(.197, -.936, .295), vec3(1., 0., 0.), vec3(0., .3, .954), vec2(.8, .22), .10 + s);
-  c += vec3(1.) * 1.25 * box(r, vec3(.42, .80, -.43), vec3(.715, 0., .699), vec3(-.559, .6, .572), vec2(.9, .10), .03 + s);
+  c += vec3(1.) * 4.6 * box(r, vec3(-.532, .726, .436), vec3(.633, 0., .774), vec3(.357, .674, -.647), vec2(.66, .20), .025 + s);
+  c += vec3(.831, .930, 1.) * 3.0 * box(r, vec3(.951, .12, .3), vec3(-.301, 0., .954), vec3(0., 1., 0.), vec2(.10, 1.2), .02 + s);
+  c += vec3(1., .930, .847) * 2.0 * box(r, vec3(-.993, -.052, -.104), vec3(-.104, 0., .994), vec3(0., 1., 0.), vec2(.20, .9), .05 + s);
+  c += vec3(.791, .888, 1.) * .85 * box(r, vec3(.197, -.936, .295), vec3(1., 0., 0.), vec3(0., .3, .954), vec2(.8, .22), .10 + s);
+  c += vec3(1.) * 1.9 * box(r, vec3(.42, .80, -.43), vec3(.715, 0., .699), vec3(-.559, .6, .572), vec2(.9, .10), .03 + s);
   return c;
 }
-// Colours of the film, in linear light: violet, blue, green, gold, rose.
-vec3 film(float x) {
-  x = fract(x) * 5.;
-  vec3 c[6] = vec3[6](vec3(.198, .147, .672), vec3(.078, .275, .694), vec3(.159, .546, .352), vec3(.745, .456, .107), vec3(.694, .159, .275), vec3(.198, .147, .672));
-  int i = min(int(x), 4);
-  return mix(c[i], c[i + 1], ramp(0., 1., fract(x)));
-}
+// Interference in the thinnest skin. Three wavelengths, so close that it never becomes a rainbow.
+vec3 film(float x) { return .62 + .38 * cos(2. * PI * (x * vec3(1., 1.10, 1.22) + vec3(0., .08, .20))); }
 
+// Where a ray meets the body, or where it passes it most closely, and how closely in pixels.
 struct Hit { float t; float near; };
 Hit march(vec3 ro, vec3 rd, float t, float tmax, int steps, float px) {
   Hit h = Hit(-1., 1e3);
   for (int i = 0; i < steps; i++) {
-    float d = map(ro + rd * t);
-    h.near = min(h.near, d / (px * t));
-    if (d < px * t * .35) { h.t = t; break; }
-    t += clamp(d * .86, .0012, .5);
-    if (t > tmax) break;
+    float d = map(ro + rd * t), near = d / (px * t);
+    if (near < h.near) h = Hit(t, near);
+    if (near < .30 || t > tmax) break;
+    t += clamp(d * .92, .0008, .5);
   }
   return h;
 }
 
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 
+const float TILE = 8.;
+vec4 pack(float t) { // 0..16 in three bytes
+  vec3 e = fract(t / 16. * vec3(1., 255., 65025.));
+  e.xy -= e.yz / 255.;
+  return vec4(e, 1.);
+}
+float unpack(vec4 e) { return dot(e.xyz, vec3(1., 1. / 255., 1. / 65025.)) * 16.; }
+
+// Bright spots are kept small while pictures are averaged, or they would sparkle.
+vec4 keep(vec3 c, float alpha) { return vec4(c / (1. + max(c.r, max(c.g, c.b))) * alpha, alpha); }
+
 void main() {
   float half_ = uStage.z;
-  vec2 q = (gl_FragCoord.xy + uJit - uStage.xy) / half_;
+  vec2 at = uPass == 0 ? floor(gl_FragCoord.xy) * TILE + TILE * .5 : gl_FragCoord.xy + uJit;
+  vec2 q = (at - uStage.xy) / half_;
   float zoom = 6.2;
   vec3 ro = vec3(0., .10, zoom);
   vec3 rd = normalize(vec3(q, -zoom));
@@ -589,92 +721,94 @@ void main() {
   rd.yz *= rot(-pitch);
   float px = 1. / (half_ * zoom);
 
-  // Everything lives inside this slab in front of the camera.
-  // Outside the body the colour of its edge, so averaged samples leave no dark rim.
-  vec3 c = mix(vec3(.10), vec3(.05), uDark);
-  float alpha = 0.;
-  float tFloor = rd.y < -1e-4 ? (FLOOR_Y - ro.y) / rd.y : 1e5;
+  // Everything lives inside this ball in front of the camera.
+  float bx = dot(ro, rd), cc = dot(ro, ro) - 2.2 * 2.2, disc_ = bx * bx - cc;
   bool ground = uStage.w > .01;
+  float tFloor = rd.y < -1e-4 ? (FLOOR_Y - ro.y) / rd.y : 1e5;
+  float t0 = max(0., -bx - sqrt(max(disc_, 0.))), t1 = -bx + sqrt(max(disc_, 0.));
+  if (ground) t1 = min(t1, tFloor + (uPass == 0 ? .3 : 0.));
 
-  float bx = dot(ro, rd), cc = dot(ro, ro) - 2.15 * 2.15, disc_ = bx * bx - cc;
-  Hit h = Hit(-1., 1e3);
-  float t0 = 0., t1 = 0.;
-  if (disc_ > 0.) {
-    t0 = max(0., -bx - sqrt(disc_)); t1 = -bx + sqrt(disc_);
-    if (ground) t1 = min(t1, tFloor);
-    h = march(ro, rd, t0, t1, int(uCost.x), px);
+  if (uPass == 0) {
+    // A cone as wide as the tile walks until it touches something.
+    float wide = px * (TILE * .7072 + 2.), t = t0;
+    if (disc_ > -.6) {
+      for (int i = 0; i < 56; i++) {
+        float d = map(ro + rd * t);
+        if (d < wide * t || t > t1) break;
+        t += max(d * .9 - wide * t * .5, .004);
+      }
+    } else t = 15.9;
+    frag = pack(t > t1 ? 15.9 : clamp(t - .01, 0., 15.));
+    return;
   }
 
-  if (h.t > 0.) {
+  t0 = unpack(texelFetch(uTiles, ivec2(gl_FragCoord.xy / TILE), 0));
+  Hit h = Hit(-1., 1e3);
+  if (t0 < 15.5) h = march(ro, rd, t0, t1, int(uCost.x), px);
+
+  vec3 c = vec3(0.);
+  float alpha = 0., cover = h.t > 0. ? ramp(1.05, .25, h.near) : 0.;
+  if (cover > 0.) {
     vec3 p = ro + rd * h.t;
-    alpha = 1.;
-    float foot = px * length(p - ro);
-    vec3 n = normalAt(p, max(.0012, foot * 1.1));
+    float foot = px * h.t;
+    vec3 n = normalAt(p, max(.0010, foot * .9));
     // How much the skin bends within a few pixels. A bent mirror spreads what it reflects; without
-    // this, thin spikes sparkle with single white pixels.
-    float bend = length(normalAt(p, max(.004, foot * 3.6)) - n);
-    n = normalize(mix(current(n, p, .13), n, clamp(bend * 2., 0., .6)));
+    // this, thin needles sparkle with single white pixels.
+    float bend = length(normalAt(p, max(.0035, foot * 2.8)) - n);
+    n = normalize(mix(current(n, p, .085), n, clamp(bend * 2., 0., .7)));
     float nv = clamp(dot(n, -rd), 0., 1.);
     float occ = 0., w = 1.;
-    for (int i = 1; i <= 4; i++) { float s = .035 * float(i * i); occ += w * max(0., s - map(p + n * s)) / s; w *= .72; }
-    float ao = clamp(1. - .42 * occ, .12, 1.);
+    for (int i = 1; i <= 3; i++) { float s = .045 * float(i * i); occ += w * max(0., s - map(p + n * s)) / s; w *= .72; }
+    float ao = clamp(1. - .52 * occ, .10, 1.);
     vec3 r = reflect(rd, n);
-    float F = mix(.24, .30, uDark) + .74 * pow(1. - nv, 4.2);
-    // Interference shows where the skin is thin: grazing angles and tight curvature.
-    float thin = pow(1. - nv, 1.7);
-    vec3 skin = film(nv * 1.7 + p.y * .55 + p.x * .35 + .0499747 * uT);
-    vec3 tint = mix(vec3(1.), .30 + 2.1 * skin, .85 * thin);
-    vec3 thr = F * tint * mix(.35, 1., ao);
-    vec3 e = studio(r, .014 + .30 * bend);
+    float edge = pow(1. - nv, 3.), F = .045 + .955 * pow(1. - nv, 5.);
+    vec3 e = studio(r, .012 + .34 * bend);
     if (ground && r.y < 0.) { // the floor, seen in the body
       float tf = (FLOOR_Y - p.y) / r.y;
       e = mix(e, mix(vec3(.42, .45, .48) * ramp(0., 1.2, tf), vec3(.012, .013, .015), uDark), exp(-tf * .55) * .7);
     }
     // Bodies see each other, but only where the skin is calm enough to hold a picture.
-    float calm = ramp(.16, .04, bend) * uCost.y;
+    float calm = ramp(.14, .03, bend) * uCost.y;
     if (calm > .02) {
-      Hit g = march(p + n * .03, r, .02, 2.2, 30, .004);
-      if (g.t > 0.) {
-        vec3 q = p + n * .03 + r * g.t, m = normalAt(q, .006);
-        float k = .26 + .74 * pow(1. - clamp(dot(m, -r), 0., 1.), 4.);
-        e = mix(e, k * studio(reflect(r, m), .09), calm * ramp(.02, .22, g.t));
+      Hit g = march(p + n * .03, r, .02, 1.7, 20, .006);
+      if (g.near < 1.) {
+        // A soft picture of the neighbour: its needles are far smaller than what the skin resolves.
+        vec3 m = normalAt(p + n * .03 + r * g.t, .035);
+        float k = .10 + .90 * pow(1. - clamp(dot(m, -r), 0., 1.), 4.);
+        e = mix(e, k * studio(reflect(r, m), .28), min(calm, 1.) * ramp(1., .3, g.near) * ramp(.02, .25, g.t));
       }
     }
-    c = thr * (vec3(.05) * ao * mix(.18, .10, uDark) + e);
-    c += skin * thin * .035 * ao;
+    vec3 tint = film(1.15 * (1. - nv) + edge * .9 + p.y * .16 + p.x * .10 + .0159155 * uT);
+    c = e * (F + mix(.17, .20, uDark)) * mix(vec3(1.), tint * 1.7, .16 + .50 * edge) * mix(.28, 1., ao);
+    c += vec3(.0060, .0068, .0078) * ao;
     // Against fog the body needs a lit edge, or black on black letters it has no volume.
-    c += vec3(.80, .88, .95) * (1. - uDark) * (.016 * ao + .17 * pow(1. - nv, 3.));
-    c = pow(aces(c * .95), vec3(1. / 2.2));
-  } else {
-    // Edges: the closest pass of the ray decides how much of the pixel is covered.
-    if (ground && tFloor < 60.) {
-      vec3 p = ro + rd * tFloor;
-      float r = length(p.xz * vec2(.62, 1.));
-      float fade = ramp(2.3, .2, r) * uStage.w;
-      if (fade > .004) {
-        float occ = 0., w = .52;
-        for (int i = 0; i < 5; i++) { float s = .05 + .17 * float(i); occ += w * clamp(1. - solid(p + vec3(0., s, 0.)) / (s * 1.15 + .03), 0., 1.); w *= .74; }
-        float shade = clamp(occ * .60, 0., .90) * fade * ramp(2.2, 1.2, r);
-        vec3 r3 = reflect(rd, vec3(0., 1., 0.));
-        Hit g = Hit(-1., 9.);
-        if (uDark > .02 && uCost.y > .5) g = march(p, r3, .02, 2.8, 28, .006);
-        float mirror = 0.;
-        vec3 e = vec3(0.);
-        if (g.t > 0.) {
-          vec3 m = p + r3 * g.t, n = normalAt(m, .004);
-          float F = .22 + .8 * pow(1. - clamp(dot(n, -r3), 0., 1.), 5.);
-          e = pow(aces(studio(reflect(r3, n), .10) * F), vec3(1. / 2.2));
-          mirror = exp(-g.t * 1.25) * fade;
-        }
-        float k = mix(.16, .46, uDark) * mirror;
-        alpha = max(shade * mix(.55, .85, uDark), k);
-        c = e * k / max(alpha, 1e-3);
-      }
-    }
-    float cover = ramp(1.15, .35, h.near);
-    c = mix(c, mix(vec3(.10), vec3(.05), uDark), cover);
-    alpha = mix(alpha, 1., cover);
+    c += mix(vec3(.80, .88, .95) * .13, vec3(.62, .72, .82) * .050, uDark) * edge * ao * (1. + 5. * ramp(170., 50., uStage.z));
+    alpha = 1.;
   }
-  // Straight alpha: the texture is sampled by the interface renderer.
-  frag = vec4(c, alpha);
+  vec4 body = keep(c, cover * alpha), under = vec4(0.);
+  if (cover < 1. && ground && tFloor < 60.) {
+    vec3 p = ro + rd * tFloor;
+    float r = length(p.xz * vec2(.62, 1.));
+    float fade = ramp(2.3, .2, r) * uStage.w;
+    if (fade > .004) {
+      float occ = 0., w = .52;
+      for (int i = 0; i < 4; i++) { float s = .05 + .21 * float(i); occ += w * clamp(1. - solid(p + vec3(0., s, 0.)) / (s * 1.15 + .03), 0., 1.); w *= .74; }
+      float shade = clamp(occ * .62, 0., .90) * fade * ramp(2.2, 1.2, r);
+      vec3 r3 = reflect(rd, vec3(0., 1., 0.));
+      vec3 e = vec3(0.);
+      float mirror = 0.;
+      if (uDark > .02 && uCost.y > .5) {
+        Hit g = march(p, r3, .02, 2.4, 22, .008);
+        if (g.near < 1.) {
+          vec3 m = p + r3 * g.t, n = normalAt(m, .005);
+          e = studio(reflect(r3, n), .10) * (.20 + .8 * pow(1. - clamp(dot(n, -r3), 0., 1.), 5.));
+          mirror = exp(-g.t * 1.25) * fade * .46 * uDark;
+        }
+      }
+      float a = max(shade * mix(.55, .85, uDark), mirror);
+      under = keep(e * mirror / max(a, 1e-3), a);
+    }
+  }
+  // Colour multiplied by coverage: this is what can be averaged.
+  frag = body + under * (1. - body.a);
 }

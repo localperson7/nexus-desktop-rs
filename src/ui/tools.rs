@@ -53,7 +53,10 @@ impl Shutdown {
             (profile, awake, hotkeys),
             (Ok(Ok(())), Ok(Ok(())), Ok(Ok(())))
         ) {
-            eprintln!("Не удалось подтвердить возврат системных настроек");
+            eprintln!(
+                "{}",
+                crate::tr!("Не удалось подтвердить возврат системных настроек")
+            );
         }
     }
 }
@@ -106,9 +109,9 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             let rules = next.options.automation.clone();
             let l = app.global::<Live>();
             let result = if rules.layout && automations::parse(&rules.rules).is_none() {
-                Err("Правила записываются так: kitty=0,telegram=1".to_string())
+                Err(crate::lang::t("Правила записываются так: kitty=0,telegram=1").to_string())
             } else {
-                next.save().map_err(|e| format!("Не сохранено: {e}"))
+                next.save().map_err(|e| crate::tr!("Не сохранено: {}", e))
             };
             if let Err(e) = result {
                 show_rules(&l, &cfg.options.automation);
@@ -168,7 +171,10 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         let Some(app) = weak.upgrade() else { return };
         let (email, password) = (email.trim().to_string(), password.replace(' ', ""));
         if !email.contains('@') || password.is_empty() {
-            toast(&app, Err("Введите адрес Gmail и пароль приложения".into()));
+            toast(
+                &app,
+                Err(crate::lang::t("Введите адрес Gmail и пароль приложения").into()),
+            );
             return;
         }
         if save(&|r| {
@@ -178,7 +184,10 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         }) {
             // Check at once even if nothing changed and the watcher is backing off.
             recheck.send_modify(|_| {});
-            toast(&app, Ok("Сохранено, проверяю вход в почту…".into()));
+            toast(
+                &app,
+                Ok(crate::lang::t("Сохранено, проверяю вход в почту…").into()),
+            );
         }
     });
     let weak = app.as_weak();
@@ -190,7 +199,7 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             r.gmail_app_password.clear();
         }) && let Some(app) = weak.upgrade()
         {
-            toast(&app, Ok(removed("Адрес и пароль удалены")));
+            toast(&app, Ok(removed(crate::lang::t("Адрес и пароль удалены"))));
         }
     });
 
@@ -207,7 +216,7 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         let line = key.bind_line(&bind_exe);
         report(&handle, &weak, async move {
             automations::copy_text(&line, false).await?;
-            Ok("Строка для конфигурации Hyprland скопирована".into())
+            Ok(crate::lang::t("Строка для конфигурации Hyprland скопирована").into())
         });
     });
 
@@ -375,12 +384,12 @@ fn profile_effects(
             let sound = crate::profiles::dispatch(&Linux, volume, unmute).await;
             let blur = crate::profiles::blur(&Linux, no_blur, &mut saved).await;
             let result = match (sound, blur) {
-                (Ok(a), Ok(b)) => Ok([format!("Профиль «{name}»"), a, b]
+                (Ok(a), Ok(b)) => Ok([crate::tr!("Профиль «{}»", name), a, b]
                     .into_iter()
                     .filter(|s| !s.is_empty())
                     .collect::<Vec<_>>()
                     .join(" · ")),
-                (Err(e), _) | (_, Err(e)) => Err(format!("Профиль «{name}»: {e}")),
+                (Err(e), _) | (_, Err(e)) => Err(crate::tr!("Профиль «{}»: {}", name, e)),
             };
             let _ = weak.upgrade_in_event_loop(move |a| toast(&a, result));
         }
@@ -398,9 +407,9 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
         report(&handle, &weak, async move {
             automations::clipboard(url).await?;
             Ok(if url {
-                "Ссылка очищена от меток"
+                crate::lang::t("Ссылка очищена от меток")
             } else {
-                "Раскладка в буфере исправлена, вставьте текст"
+                crate::lang::t("Раскладка в буфере исправлена, вставьте текст")
             }
             .into())
         });
@@ -425,7 +434,7 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
                 }
                 g.set_picked_hex(shown.into());
             });
-            Ok(format!("Цвет {hex} скопирован"))
+            Ok(crate::tr!("Цвет {} скопирован", hex))
         });
     });
 
@@ -435,7 +444,7 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
         let code = app.global::<Live>().get_otp_code().to_string();
         report(&handle, &weak, async move {
             automations::copy_text(&code, true).await?;
-            Ok("Код скопирован".into())
+            Ok(crate::lang::t("Код скопирован").into())
         });
     });
     let weak = app.as_weak();
@@ -577,7 +586,7 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             let opened = if std::path::Path::new(dir).is_dir() {
                 Linux.launch("xdg-open", &[dir]).await
             } else {
-                Err(format!("Папки больше нет: {dir}"))
+                Err(crate::tr!("Папки больше нет: {}", dir))
             };
             if let Err(e) = opened {
                 let _ = w.upgrade_in_event_loop(move |a| toast(&a, Err(e)));
@@ -673,14 +682,18 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
                         .into(),
                     path: path.into(),
                 };
-                let rows = std::iter::once(row).chain(old.iter()).take(8);
-                let rows: ModelRc<FileRow> = Rc::new(VecModel::from_iter(rows)).into();
-                if download {
-                    l.set_downloads(rows);
+                // Put in front of the others, so only the new line has to arrive.
+                if let Some(rows) = old.as_any().downcast_ref::<VecModel<FileRow>>() {
+                    rows.insert(0, row);
+                    while rows.row_count() > 8 {
+                        rows.remove(8);
+                    }
+                } else if download {
+                    l.set_downloads(model([row]));
                 } else {
-                    l.set_conversions(rows);
+                    l.set_conversions(model([row]));
                 }
-                toast(&a, Ok("Файл готов".into()));
+                toast(&a, Ok(crate::lang::t("Файл готов").into()));
             });
         });
     });
@@ -749,7 +762,10 @@ fn publish_code(
             let g = a.global::<Live>();
             g.set_otp_code(shown.into());
             g.set_otp_source(source.into());
-            toast(&a, copied.map(|()| "Код входа скопирован на минуту".into()));
+            toast(
+                &a,
+                copied.map(|()| crate::lang::t("Код входа скопирован на минуту").into()),
+            );
         });
         tokio::time::sleep(Duration::from_secs(60)).await;
         automations::forget_copied(&code).await;
@@ -790,7 +806,8 @@ async fn watch_mail(
                 last = Some(news.last);
                 if std::mem::take(&mut just_saved) {
                     let _ = app.upgrade_in_event_loop(|a| {
-                        let text = "Вход выполнен, почта проверяется раз в 30 секунд";
+                        let text =
+                            crate::lang::t("Вход выполнен, почта проверяется раз в 30 секунд");
                         toast(&a, Ok(text.into()));
                     });
                 }
@@ -804,7 +821,7 @@ async fn watch_mail(
             }
             Err(e) => {
                 failures += 1;
-                offline = e == automations::mail::OFFLINE;
+                offline = e == crate::lang::t(automations::mail::OFFLINE);
                 // Codes that came while the network was down are stale by now.
                 if offline {
                     last = None;

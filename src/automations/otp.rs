@@ -231,7 +231,7 @@ pub async fn watch_dbus_notifications(
                             }
                             last_code = code.clone();
                             last_at = std::time::Instant::now();
-                            on_code(code, if app.is_empty() { "Уведомление".into() } else { app });
+                            on_code(code, if app.is_empty() { crate::lang::t("Уведомление").into() } else { app });
                         }
                         Ok(None) | Err(_) => {
                             // The helper quit by itself: do not restart it in a tight loop.

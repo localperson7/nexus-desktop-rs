@@ -1,8 +1,8 @@
-import { Channel, Core, Entry, FileRow, Live, Preset, Process, Storage, Stream, Telemetry, Tool } from "live.slint";
+import { Channel, Core, Entry, FileRow, Live, Preset, Process, Storage, Telemetry, Tool, Voice } from "live.slint";
 import { Ease, Scene, Stage, Theme } from "theme.slint";
 import { LineIcon } from "components/line_icon.slint";
 import { NexusLogo } from "components/nexus_logo.slint";
-import { Display, FocusRing, IconButton, Label, Note, Press, TextAction } from "components/kit.slint";
+import { Digits, Display, FocusRing, Headline, IconButton, Label, Note, Press, TextAction, Word } from "components/kit.slint";
 import { HomePage } from "pages/home_page.slint";
 import { AudioPage } from "pages/audio_page.slint";
 import { MonitorPage } from "pages/monitor_page.slint";
@@ -13,7 +13,7 @@ import { MediaPage } from "pages/media_page.slint";
 import { SettingsPage } from "pages/settings_page.slint";
 import { ProfilesPage } from "pages/profiles_page.slint";
 
-export { Channel, Core, Entry, FileRow, Live, Preset, Process, Stage, Storage, Stream, Telemetry, Theme, Tool }
+export { Channel, Core, Entry, FileRow, Live, Preset, Process, Stage, Storage, Telemetry, Theme, Tool, Voice }
 
 struct Section { page: int, title: string }
 
@@ -36,14 +36,12 @@ component NavItem inherits Press {
     changed span => { root.tell(); }
     init => { root.tell(); }
     FocusRing { shown: root.focused; }
-    words := Text {
+    words := Word {
         height: 100%;
+        width: self.preferred-width;
         text: root.title;
-        vertical-alignment: center;
-        font-size: Theme.fs-m;
-        font-weight: 700;
-        color: root.active || root.hovered ? Theme.text-1 : Theme.text-2;
-        animate color { duration: Theme.fast; }
+        ink: root.active || root.hovered ? Theme.text-1 : Theme.text-2;
+        animate ink { duration: Theme.fast; }
     }
 }
 
@@ -51,14 +49,16 @@ component NavItem inherits Press {
 export component Tray inherits SystemTrayIcon {
     callback open();
     callback quit();
+    in property <string> open-text;
+    in property <string> quit-text;
     icon: @image-url("../packaging/nexus-desktop.svg");
     title: "NEXUS Desktop";
     tooltip: "NEXUS Desktop";
     clicked => { root.open(); }
     Menu {
-        MenuItem { title: "Открыть NEXUS"; activated => { root.open(); } }
+        MenuItem { title: root.open-text; activated => { root.open(); } }
         MenuSeparator { }
-        MenuItem { title: "Выйти"; activated => { root.quit(); } }
+        MenuItem { title: root.quit-text; activated => { root.quit(); } }
     }
 }
 
@@ -77,15 +77,15 @@ export component AppWindow inherits Window {
     in-out property <int> active-page;
     // Page numbers are stored in the settings file; only the order here is free to change.
     property <[Section]> sections: [
-        { page: 0, title: "Пульт" },
-        { page: 2, title: "Монитор" },
-        { page: 1, title: "Звук" },
-        { page: 3, title: "Интеллект" },
-        { page: 4, title: "Автоматика" },
-        { page: 8, title: "Профили" },
-        { page: 5, title: "Конвертер" },
-        { page: 6, title: "Видео" },
-        { page: 7, title: "Настройки" },
+        { page: 0, title: @tr("Пульт") },
+        { page: 2, title: @tr("Монитор") },
+        { page: 1, title: @tr("Звук") },
+        { page: 3, title: @tr("Интеллект") },
+        { page: 4, title: @tr("Автоматика") },
+        { page: 8, title: @tr("Профили") },
+        { page: 5, title: @tr("Конвертер") },
+        { page: 6, title: @tr("Видео") },
+        { page: 7, title: @tr("Настройки") },
     ];
 
     property <float> fit: min(root.width / 1280px, root.height / 720px);
@@ -99,31 +99,47 @@ export component AppWindow inherits Window {
         : root.active-page == 2 ? monitor.scene : root.active-page == 3 ? intelligence.scene
         : root.active-page == 4 ? automations.scene : root.active-page == 5 ? converter.scene
         : root.active-page == 6 ? media.scene : root.active-page == 7 ? settings.scene : profiles.scene;
+    // While the headline is rewritten, the matter is at work there.
+    property <bool> writing: title.phase != 0;
     function stage() {
-        Stage.center-x = root.scene.cx / 1px;
-        Stage.center-y = root.scene.cy / 1px;
-        Stage.half = root.scene.half / 1px;
-        Stage.floor = root.scene.floor;
-        Stage.form = root.scene.form;
+        Stage.center-x = (root.writing ? title.goal-x : root.scene.cx) / 1px;
+        Stage.center-y = (root.writing ? title.goal-y : root.scene.cy) / 1px;
+        Stage.half = (root.writing ? title.tall * 0.86 : root.scene.half) / 1px;
+        Stage.floor = root.writing ? 0 : root.scene.floor;
+        Stage.form = root.writing ? 14 : root.scene.form;
         Stage.a = root.scene.a;
         Stage.b = root.scene.b;
         Stage.c = root.scene.c;
         Stage.d = root.scene.d;
     }
     changed scene => { root.stage(); }
+    property <int> chapter: title.phase;
+    changed chapter => { root.stage(); }
     init => { Theme.scale = root.wanted-scale; root.stage(); }
 
-    // One layer behind the matter: the largest word of the open page.
-    for page in 9: Display {
-        property <Scene> s: root.active-page == page ? root.scene : { size: 100px, room: 100px };
-        visible: root.active-page == page && self.s.word != "";
-        on: root.active-page == page;
-        x: self.s.x;
-        y: self.s.y;
-        width: self.s.room;
-        room: self.s.room;
-        size: self.s.size;
-        text: self.s.word;
+    // One layer behind the matter: the largest word of the open page, or its largest number.
+    title := Headline {
+        page: root.active-page;
+        visible: self.text != "" && !root.scene.digits;
+        on: true;
+        x: root.scene.x;
+        y: root.scene.y;
+        width: root.scene.room;
+        room: root.scene.room;
+        size: max(1px, root.scene.size);
+        text: root.scene.word;
+        reserve: root.scene.reserve;
+        turn: root.scene.turn;
+    }
+    Digits {
+        visible: root.scene.digits;
+        on: root.scene.digits;
+        x: root.scene.x;
+        y: root.scene.y;
+        size: max(1px, root.scene.size);
+        room: root.scene.room;
+        value: root.scene.number;
+        held: root.scene.held;
     }
     Display {
         visible: self.text != "";
@@ -131,8 +147,9 @@ export component AppWindow inherits Window {
         x: root.width - Theme.margin - self.width;
         y: root.scene.y;
         width: self.text-width;
-        size: root.scene.size;
+        size: max(1px, root.scene.size);
         text: root.scene.end;
+        reserve: root.scene.reserve;
     }
 
     Image {
@@ -146,7 +163,7 @@ export component AppWindow inherits Window {
         changed mouse-x => { Stage.pointer-x = self.mouse-x / 1px; }
         changed mouse-y => { Stage.pointer-y = self.mouse-y / 1px; }
         changed has-hover => { Stage.pointer-in = self.has-hover; }
-        changed pressed => { if (self.pressed) { Stage.pressed = true; shortcuts.focus(); } }
+        changed pressed => { Stage.held = self.pressed; if (self.pressed) { shortcuts.focus(); } }
     }
 
     // Holds the focus until a control takes it, so shortcuts work right after start.
@@ -184,7 +201,7 @@ export component AppWindow inherits Window {
                 row := Rectangle {
                     horizontal-stretch: 1;
                     accessible-role: tab-list;
-                    accessible-label: "Разделы";
+                    accessible-label: @tr("Разделы");
                     tabs := HorizontalLayout {
                         alignment: start;
                         spacing: clamp((root.width - Theme.u * 246) / 9, Theme.u * 4, Theme.u * 9);
@@ -211,16 +228,16 @@ export component AppWindow inherits Window {
                 if root.width > 1240px && !Live.paused && !Live.alert: Note { text: Telemetry.clock; wrap: no-wrap; }
                 HorizontalLayout {
                     spacing: Theme.u;
-                    if Live.alert && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "alert"; active: true; label: "Видеокарта загружена на 95% и больше"; clicked => { root.active-page = 2; } } }
-                    if Live.paused && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "play"; active: true; label: "Датчики на паузе. Продолжить опрос"; clicked => { Live.toggle-monitoring(); } } }
-                    if Live.alert && root.width > 1120px: TextAction { text: "Видеокарта 95%"; icon: "alert"; label: "Видеокарта загружена на 95% и больше. Открыть монитор"; clicked => { root.active-page = 2; } }
-                    if Live.paused && root.width > 1120px: TextAction { text: "Датчики на паузе"; icon: "play"; label: "Датчики на паузе. Продолжить опрос"; clicked => { Live.toggle-monitoring(); } }
+                    if Live.alert && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "alert"; active: true; label: @tr("Видеокарта загружена на 95% и больше"); clicked => { root.active-page = 2; } } }
+                    if Live.paused && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "play"; active: true; label: @tr("Датчики на паузе. Продолжить опрос"); clicked => { Live.toggle-monitoring(); } } }
+                    if Live.alert && root.width > 1120px: TextAction { text: @tr("Видеокарта 95%"); icon: "alert"; label: @tr("Видеокарта загружена на 95% и больше. Открыть монитор"); clicked => { root.active-page = 2; } }
+                    if Live.paused && root.width > 1120px: TextAction { text: @tr("Датчики на паузе"); icon: "play"; label: @tr("Датчики на паузе. Продолжить опрос"); clicked => { Live.toggle-monitoring(); } }
                     if (Live.paused || Live.alert) && root.width > 1120px: Rectangle { width: Theme.u * 3; }
                     VerticalLayout {
                         alignment: center;
                         IconButton {
                             icon: Theme.light ? "moon" : "sun";
-                            label: Theme.light ? "Тёмное оформление" : "Светлое оформление";
+                            label: Theme.light ? @tr("Тёмное оформление") : @tr("Светлое оформление");
                             enabled: Live.active-profile != "Ночной";
                             clicked => { Theme.mode = Theme.light ? 0 : 1; Live.save(); }
                         }

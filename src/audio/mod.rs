@@ -13,7 +13,7 @@ pub(crate) fn volume(raw: &str) -> Result<(i32, bool)> {
         .and_then(|s| s.split_whitespace().next())
         .and_then(|s| s.parse::<f32>().ok())
         .filter(|v| v.is_finite() && *v >= 0.)
-        .ok_or("Не удалось прочитать громкость")?;
+        .ok_or(crate::lang::t("Не удалось прочитать громкость"))?;
     Ok(((100. * v).round() as i32, raw.contains("[MUTED]")))
 }
 #[derive(Default, Debug)]
@@ -96,7 +96,7 @@ pub(crate) async fn change(r: &impl Runner, input: bool, action: Change) -> Resu
         Change::Default(id, name) => {
             let current = devices(&r.run("wpctl", &["status"]).await?);
             if !current[usize::from(input)].devices.contains(&(id, name)) {
-                return Err("Список устройств изменился".into());
+                return Err(crate::lang::t("Список устройств изменился").into());
             }
             r.run("wpctl", &["set-default", &id.to_string()]).await?
         }
@@ -158,17 +158,30 @@ mod tests {
     }
 }
 
-pub(crate) fn streams(raw: &str) -> Result<Vec<(i32, String, i32, bool)>> {
+/// One sound a program is playing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Sound {
+    pub id: i32,
+    pub program: String,
+    /// What it is, as the program says; empty when that adds nothing.
+    pub title: String,
+    pub volume: i32,
+    pub muted: bool,
+}
+
+pub(crate) fn streams(raw: &str) -> Result<Vec<Sound>> {
     let rows: Vec<serde_json::Value> =
-        serde_json::from_str(raw).map_err(|_| "Ошибка данных pactl")?;
+        serde_json::from_str(raw).map_err(|_| crate::lang::t("Ошибка данных pactl"))?;
     Ok(rows
         .iter()
         .filter_map(|v| {
             let props = &v["properties"];
+            let title = props["media.name"].as_str().unwrap_or_default().trim();
             let name = props["application.name"]
                 .as_str()
-                .or_else(|| props["media.name"].as_str())
-                .unwrap_or("Аудиопоток");
+                .filter(|name| !name.trim().is_empty())
+                .or((!title.is_empty()).then_some(title))
+                .unwrap_or(crate::lang::t("Аудиопоток"));
             let level = v["volume"]
                 .as_object()?
                 .values()
@@ -180,33 +193,41 @@ pub(crate) fn streams(raw: &str) -> Result<Vec<(i32, String, i32, bool)>> {
                         .ok()
                 })
                 .max()?;
-            Some((
-                i32::try_from(v["index"].as_i64()?).ok()?,
-                name.into(),
-                level,
-                v["mute"].as_bool()?,
-            ))
+            Some(Sound {
+                id: i32::try_from(v["index"].as_i64()?).ok()?,
+                program: name.into(),
+                title: if title == name { "" } else { title }.into(),
+                volume: level,
+                muted: v["mute"].as_bool()?,
+            })
         })
         .collect())
 }
-pub(crate) async fn list(r: &impl Runner) -> Result<Vec<(i32, String, i32, bool)>> {
+pub(crate) async fn list(r: &impl Runner) -> Result<Vec<Sound>> {
     streams(
         &r.run("pactl", &["-f", "json", "list", "sink-inputs"])
             .await?,
     )
 }
+/// Changes one sound of a program, or with a negative `id` all of them. A negative volume turns
+/// the sound off, or on again when nothing of it is heard.
 pub(crate) async fn mix(r: &impl Runner, id: i32, name: &str, v: i32) -> Result<()> {
-    if !list(r).await?.iter().any(|s| s.0 == id && s.1 == name) {
-        return Err("Поток завершён".into());
+    let mut all = list(r).await?;
+    all.retain(|s| s.program == name && (id < 0 || s.id == id));
+    if all.is_empty() {
+        return Err(crate::lang::t("Поток завершён").into());
     }
     let (cmd, value) = if v < 0 {
-        ("set-sink-input-mute", "toggle".into())
+        let silent = all.iter().all(|s| s.muted);
+        ("set-sink-input-mute", if silent { "0" } else { "1" }.into())
     } else {
         ("set-sink-input-volume", format!("{}%", v.min(100)))
     };
-    r.run("pactl", &[cmd, &id.to_string(), &value])
-        .await
-        .map(drop)
+    for sound in all {
+        r.run("pactl", &[cmd, &sound.id.to_string(), &value])
+            .await?;
+    }
+    Ok(())
 }
 /// Computes real stereo RMS levels (normalized 0.0..=1.0 across -60..0 dBFS) and formatted dBFS labels
 /// from interleaved 16-bit signed little-endian stereo PCM bytes. Returns (0.0, 0.0) on silence.
@@ -340,11 +361,28 @@ fn stereo_rms_levels_silence_and_signal() {
 
 #[tokio::test]
 async fn mock_mixer() {
-    let raw = r#"[{"index":45,"properties":{"application.name":"VLC"},"volume":{"mono":{"value_percent":"52%"}},"mute":false}]"#;
-    assert_eq!(streams(raw).unwrap(), [(45, "VLC".into(), 52, false)]);
+    let raw = r#"[{"index":45,"properties":{"application.name":"VLC","media.name":"Фильм"},"volume":{"mono":{"value_percent":"52%"}},"mute":false},
+        {"index":46,"properties":{"application.name":"VLC","media.name":"VLC"},"volume":{"mono":{"value_percent":"30%"}},"mute":true}]"#;
+    let sounds = streams(raw).unwrap();
+    assert_eq!(
+        sounds[0],
+        Sound {
+            id: 45,
+            program: "VLC".into(),
+            title: "Фильм".into(),
+            volume: 52,
+            muted: false
+        }
+    );
+    assert_eq!(sounds[1].title, "");
     let r = crate::actions::tests::Mock(std::sync::Mutex::new(vec![
         ("pactl -f json list sink-inputs", raw),
-        ("pactl set-sink-input-mute 45 toggle", ""),
+        ("pactl set-sink-input-mute 45 1", ""),
+        ("pactl -f json list sink-inputs", raw),
+        ("pactl set-sink-input-volume 45 70%", ""),
+        ("pactl set-sink-input-volume 46 70%", ""),
     ]));
     mix(&r, 45, "VLC", -1).await.unwrap();
+    mix(&r, -1, "VLC", 70).await.unwrap();
+    assert!(r.0.lock().unwrap().is_empty());
 }

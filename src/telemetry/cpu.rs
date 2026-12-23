@@ -29,7 +29,7 @@ impl CpuSnapshot {
             .first()
             .map(|c| c.brand().trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "Процессор".to_string());
+            .unwrap_or_else(|| crate::lang::t("Процессор").to_string());
 
         let total_usage_percent = if baseline_ready && logical_cores > 0 {
             let val = system.global_cpu_usage();

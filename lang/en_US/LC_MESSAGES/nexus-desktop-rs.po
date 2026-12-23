@@ -1,0 +1,1892 @@
+# English of NEXUS Desktop. The source language is Russian: `msgid` is the sentence as it stands in
+# `ui/*.slint` (`@tr`) or `src/*.rs` (`lang::t`, `tr!`). One line for each, no plural forms.
+msgid ""
+msgstr ""
+"Language: en_US\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Пульт"
+msgstr "Desk"
+
+msgid "Монитор"
+msgstr "Monitor"
+
+msgid "Звук"
+msgstr "Sound"
+
+msgid "Интеллект"
+msgstr "Assistant"
+
+msgid "Автоматика"
+msgstr "Shortcuts"
+
+msgid "Профили"
+msgstr "Profiles"
+
+msgid "Конвертер"
+msgstr "Converter"
+
+msgid "Видео"
+msgstr "Video"
+
+msgid "Настройки"
+msgstr "Settings"
+
+msgid "Разделы"
+msgstr "Sections"
+
+msgid "Видеокарта загружена на 95% и больше"
+msgstr "The graphics card is at 95% load or more"
+
+msgid "Датчики на паузе. Продолжить опрос"
+msgstr "Sensors are paused. Resume"
+
+msgid "Видеокарта 95%"
+msgstr "Graphics card 95%"
+
+msgid "Видеокарта загружена на 95% и больше. Открыть монитор"
+msgstr "The graphics card is at 95% load or more. Open the monitor"
+
+msgid "Датчики на паузе"
+msgstr "Sensors are paused"
+
+msgid "Тёмное оформление"
+msgstr "Dark appearance"
+
+msgid "Светлое оформление"
+msgstr "Light appearance"
+
+msgid "График нагрузки за {}"
+msgstr "Load over {}"
+
+msgid "Процессор"
+msgstr "Processor"
+
+msgid "Видеокарта"
+msgstr "Graphics"
+
+msgid "Память"
+msgstr "Memory"
+
+msgid "{} назад"
+msgstr "{} ago"
+
+msgid "сейчас"
+msgstr "now"
+
+msgid "осталось {}"
+msgstr "{} left"
+
+msgid "Остановить"
+msgstr "Stop"
+
+msgid "Открыть папку: {}"
+msgstr "Open the folder: {}"
+
+msgid "Граница между исходной и готовой картинкой"
+msgstr "Edge between the original and the finished picture"
+
+msgid "Точно удалить"
+msgstr "Really delete"
+
+msgid "Уровень, {}"
+msgstr "Level, {}"
+
+msgid "{} дБ"
+msgstr "{} dB"
+
+msgid "Громкость: {}"
+msgstr "Volume: {}"
+
+msgid "Включить: {}"
+msgstr "Unmute: {}"
+
+msgid "Выключить: {}"
+msgstr "Mute: {}"
+
+msgid "Свернуть: {}"
+msgstr "Fold: {}"
+
+msgid "Звуков: {}. Показать по отдельности: {}"
+msgstr "Sounds: {}. Show one by one: {}"
+
+msgid "НЕТ"
+msgstr "NONE"
+
+msgid "ВЫКЛ"
+msgstr "MUTED"
+
+msgid "Громкость микрофона"
+msgstr "Microphone volume"
+
+msgid "Громкость выхода"
+msgstr "Output volume"
+
+msgid "Канал"
+msgstr "Channel"
+
+msgid "Выход"
+msgstr "Output"
+
+msgid "Микрофон"
+msgstr "Microphone"
+
+msgid "Включить звук"
+msgstr "Unmute"
+
+msgid "Выключить звук"
+msgstr "Mute"
+
+msgid "Устройство по умолчанию"
+msgstr "Default device"
+
+msgid "Устройств нет"
+msgstr "No devices"
+
+msgid "Л"
+msgstr "L"
+
+msgid "Левый"
+msgstr "Left"
+
+msgid "П"
+msgstr "R"
+
+msgid "Правый"
+msgstr "Right"
+
+msgid "Программы молчат"
+msgstr "Nothing is playing"
+
+msgid "Проверьте, запущен ли PipeWire"
+msgstr "Check that PipeWire is running"
+
+msgid "Средний уровень (RMS), деление — 5 дБ"
+msgstr "Average level (RMS), 5 dB per mark"
+
+msgid "Нет сигнала. Если звук играет, проверьте, установлен ли parec из libpulse."
+msgstr "No signal. If sound is playing, check that parec from libpulse is installed."
+
+msgid "Скопировать строку для файла настроек Hyprland, не для терминала: {}"
+msgstr "Copy the line for the Hyprland settings file, not for a terminal: {}"
+
+msgid "ЧИСТО"
+msgstr "CLEAN"
+
+msgid "КАК ЕСТЬ"
+msgstr "AS IS"
+
+msgid "КОД ЕСТЬ"
+msgstr "GOT CODE"
+
+msgid "ЖДЁТ КОД"
+msgstr "WAITING"
+
+msgid "БЕЗ КОДОВ"
+msgstr "NO CODES"
+
+msgid "НЕ СПИТ"
+msgstr "AWAKE"
+
+msgid "ПО ПРАВИЛУ"
+msgstr "BY RULE"
+
+msgid "КАК ВСЕГДА"
+msgstr "AS USUAL"
+
+msgid "СЕЙЧАС"
+msgstr "NOW"
+
+msgid "РАЗОВО"
+msgstr "ONCE"
+
+msgid "Группы"
+msgstr "Groups"
+
+msgid "Клавиши"
+msgstr "Keys"
+
+msgid "Буфер"
+msgstr "Clipboard"
+
+msgid "Коды"
+msgstr "Codes"
+
+msgid "Экран"
+msgstr "Screen"
+
+msgid "Система"
+msgstr "System"
+
+msgid "Исправить раскладку"
+msgstr "Fix the layout"
+
+msgid "ghbdtn станет «привет»"
+msgstr "ghbdtn becomes “привет”"
+
+msgid "Исправить последнее слово"
+msgstr "Fix the last word"
+
+msgid "Текст с экрана"
+msgstr "Text from the screen"
+
+msgid "Цвет с экрана"
+msgstr "Colour from the screen"
+
+msgid "Очищать ссылки"
+msgstr "Clean links"
+
+msgid "Рекламные метки исчезают сразу после копирования"
+msgstr "Tracking tags vanish right after copying"
+
+msgid "Исправить раскладку в буфере"
+msgstr "Fix the layout in the clipboard"
+
+msgid "Исправить"
+msgstr "Fix"
+
+msgid "Оставить только текст"
+msgstr "Keep only the text"
+
+msgid "Без шрифтов, цветов и HTML"
+msgstr "Without fonts, colours and HTML"
+
+msgid "Очистить"
+msgstr "Clean"
+
+msgid "Очистить оформление в буфере"
+msgstr "Clean the formatting in the clipboard"
+
+msgid "{}. Код исчезнет через минуту"
+msgstr "{}. The code disappears in a minute"
+
+msgid "Скопировать код"
+msgstr "Copy the code"
+
+msgid "Скрыть код"
+msgstr "Hide the code"
+
+msgid "Коды из уведомлений"
+msgstr "Codes from notifications"
+
+msgid "Код останется в буфере на минуту и не попадёт в историю"
+msgstr "The code stays in the clipboard for a minute and is kept out of its history"
+
+msgid "Коды из Gmail"
+msgstr "Codes from Gmail"
+
+msgid "Нужен пароль приложения Google"
+msgstr "Needs a Google app password"
+
+msgid "Свернуть"
+msgstr "Fold"
+
+msgid "Настроить"
+msgstr "Set up"
+
+msgid "Копировать коды из Gmail"
+msgstr "Copy codes from Gmail"
+
+msgid "Адрес Gmail"
+msgstr "Gmail address"
+
+msgid "Пароль приложения, 16 букв"
+msgstr "App password, 16 letters"
+
+msgid "Письма только читаются. Пароль хранится на этом компьютере в файле настроек, доступном только вам."
+msgstr "Mail is only read. The password stays on this computer, in a settings file only you can open."
+
+msgid "Подключить"
+msgstr "Connect"
+
+msgid "Удалить адрес и пароль"
+msgstr "Delete the address and password"
+
+msgid "Не гасить экран"
+msgstr "Keep the screen on"
+
+msgid "Предупреждать о нагрузке видеокарты"
+msgstr "Warn about graphics card load"
+
+msgid "Когда загрузка 95% и выше"
+msgstr "At 95% load and above"
+
+msgid "Своя раскладка для программ"
+msgstr "A layout for each program"
+
+msgid "Правила раскладки"
+msgstr "Layout rules"
+
+msgid "Сохранить"
+msgstr "Save"
+
+msgid "Класс окна и номер раскладки: 0 первая, 1 вторая"
+msgstr "Window class and layout number: 0 is the first, 1 the second"
+
+msgid "Последний цвет с экрана"
+msgstr "Last colour from the screen"
+
+msgid "Выбрать"
+msgstr "Pick"
+
+msgid "Выбрать цвет с экрана"
+msgstr "Pick a colour from the screen"
+
+msgid "Обновления пакетов"
+msgstr "Package updates"
+
+msgid "Только проверка, ничего не устанавливается"
+msgstr "Only checks, installs nothing"
+
+msgid "Проверить"
+msgstr "Check"
+
+msgid "Проверить обновления пакетов"
+msgstr "Check package updates"
+
+msgid "Кэш миниатюр"
+msgstr "Thumbnail cache"
+
+msgid "Файловый менеджер создаст их заново"
+msgstr "The file manager will make them again"
+
+msgid "Очистить кэш миниатюр"
+msgstr "Clear the thumbnail cache"
+
+msgid "Терминал"
+msgstr "Terminal"
+
+msgid "Открыть"
+msgstr "Open"
+
+msgid "Открыть терминал"
+msgstr "Open a terminal"
+
+msgid "Папка загрузок"
+msgstr "Downloads folder"
+
+msgid "Открыть загрузки"
+msgstr "Open downloads"
+
+msgid "Работают, пока NEXUS запущен. Строка для Hyprland действует и без него."
+msgstr "They work while NEXUS is running. The Hyprland line works without it."
+
+msgid "Содержимое буфера не сохраняется и никуда не отправляется"
+msgstr "The clipboard is not stored or sent anywhere"
+
+msgid "NEXUS ищет в сообщениях только код и не хранит текст"
+msgstr "NEXUS looks only for the code and does not keep the text"
+
+msgid "Действуют, пока NEXUS запущен или свёрнут в трей"
+msgstr "They work while NEXUS is running or in the tray"
+
+msgid "Картинка"
+msgstr "Picture"
+
+msgid "ФАЙЛ"
+msgstr "FILE"
+
+msgid "Качество"
+msgstr "Quality"
+
+msgid "Высокое"
+msgstr "High"
+
+msgid "Среднее"
+msgstr "Medium"
+
+msgid "Меньше файл"
+msgstr "Smaller file"
+
+msgid "{} сохраняет без потерь"
+msgstr "{} is lossless"
+
+msgid "Преобразование"
+msgstr "Converting"
+
+msgid "Было {}"
+msgstr "Was {}"
+
+msgid "Стало {}"
+msgstr "Now {}"
+
+msgid "Готовые файлы"
+msgstr "Finished files"
+
+msgid "Другой файл"
+msgstr "Another file"
+
+msgid "Нужен ffmpeg: sudo pacman -S ffmpeg"
+msgstr "Needs ffmpeg: sudo pacman -S ffmpeg"
+
+msgid "Начнётся после загрузки видео"
+msgstr "Starts after the video download"
+
+msgid "{} → {}, папка {}"
+msgstr "{} → {}, folder {}"
+
+msgid "Выбрать файл"
+msgstr "Choose a file"
+
+msgid "Преобразовать"
+msgstr "Convert"
+
+msgid "нет данных"
+msgstr "no data"
+
+msgid "НАГРУЗКА"
+msgstr "LOAD"
+
+msgid "Нет датчика NVIDIA"
+msgstr "No NVIDIA sensor"
+
+msgid "Диск"
+msgstr "Disk"
+
+msgid "Датчики не опрашиваются"
+msgstr "Sensors are not being read"
+
+msgid "Работает"
+msgstr "Up for"
+
+msgid "NEXUS занимает"
+msgstr "NEXUS uses"
+
+msgid "Снимок области"
+msgstr "Capture an area"
+
+msgid "Заблокировать"
+msgstr "Lock"
+
+msgid "Заблокировать экран"
+msgstr "Lock the screen"
+
+msgid "Загрузки"
+msgstr "Downloads"
+
+msgid "Сменить профиль, сейчас {}"
+msgstr "Change the profile, now {}"
+
+msgid "Ответа нет"
+msgstr "No answer"
+
+msgid "Думает"
+msgstr "Thinking"
+
+msgid "Остановлено"
+msgstr "Stopped"
+
+msgid "Ответ не закончен"
+msgstr "The answer is not finished"
+
+msgid "СПРОСИТЕ"
+msgstr "ASK"
+
+msgid "ДУМАЕТ"
+msgstr "THINKING"
+
+msgid "ПИШЕТ"
+msgstr "WRITING"
+
+msgid "БЕСЕДА"
+msgstr "TALK"
+
+msgid "О компьютере или о приложенном журнале"
+msgstr "About this computer or an attached log"
+
+msgid "Ответит {}. Вопрос уйдёт на {}"
+msgstr "{} will answer. The question goes to {}"
+
+msgid "облачная модель"
+msgstr "the cloud model"
+
+msgid "Вопросы не покидают этот компьютер"
+msgstr "Questions never leave this computer"
+
+msgid "Что нагружает компьютер"
+msgstr "What is loading the computer"
+
+msgid "Температуры"
+msgstr "Temperatures"
+
+msgid "Сводка"
+msgstr "Summary"
+
+msgid "Вы"
+msgstr "You"
+
+msgid "Файл: {}"
+msgstr "File: {}"
+
+msgid "Убрать файл"
+msgstr "Remove the file"
+
+msgid "Вопрос"
+msgstr "Question"
+
+msgid "Ваш вопрос"
+msgstr "Your question"
+
+msgid "Прикрепить текстовый файл"
+msgstr "Attach a text file"
+
+msgid "Остановить ответ"
+msgstr "Stop the answer"
+
+msgid "Отправить"
+msgstr "Send"
+
+msgid "Кто отвечает"
+msgstr "Who answers"
+
+msgid "Этот компьютер"
+msgstr "This computer"
+
+msgid "Облако"
+msgstr "Cloud"
+
+msgid "Обновить список моделей"
+msgstr "Refresh the list of models"
+
+msgid "Модель"
+msgstr "Model"
+
+msgid "Скачать Qwen 3 (2,5 ГБ)"
+msgstr "Download Qwen 3 (2.5 GB)"
+
+msgid "Загрузка модели"
+msgstr "Downloading the model"
+
+msgid "Остановить загрузку"
+msgstr "Stop the download"
+
+msgid "Установите Ollama и запустите: systemctl start ollama"
+msgstr "Install Ollama and run: systemctl start ollama"
+
+msgid "Адрес сервера"
+msgstr "Server address"
+
+msgid "Название модели"
+msgstr "Model name"
+
+msgid "Ключ API"
+msgstr "API key"
+
+msgid "Сохранён, можно заменить"
+msgstr "Saved, can be replaced"
+
+msgid "Вставьте ключ"
+msgstr "Paste the key"
+
+msgid "Удалить ключ"
+msgstr "Delete the key"
+
+msgid "Что видит помощник"
+msgstr "What the assistant sees"
+
+msgid "Показания датчиков"
+msgstr "Sensor readings"
+
+msgid "Названия процессов"
+msgstr "Process names"
+
+msgid "Помощник видит только ваши сообщения и файлы"
+msgstr "The assistant sees only your messages and files"
+
+msgid "Показания датчиков уходят в облако вместе с каждым вопросом"
+msgstr "Sensor readings go to the cloud with every question"
+
+msgid "Показания датчиков остаются на этом компьютере"
+msgstr "Sensor readings stay on this computer"
+
+msgid "Очистить беседу"
+msgstr "Clear the conversation"
+
+msgid "Точно очистить"
+msgstr "Really clear"
+
+msgid "КАЧАЮ"
+msgstr "LOADING"
+
+msgid "СМОТРЮ"
+msgstr "LOOKING"
+
+msgid "НАШЛОСЬ"
+msgstr "FOUND"
+
+msgid "ССЫЛКА"
+msgstr "LINK"
+
+msgid "Ссылка на видео"
+msgstr "Link to a video"
+
+msgid "Проверить ссылку"
+msgstr "Check the link"
+
+msgid "Что сохранить"
+msgstr "What to save"
+
+msgid "Обложка"
+msgstr "Cover"
+
+msgid "Формат"
+msgstr "Format"
+
+msgid "Лучшее"
+msgstr "Best"
+
+msgid "До 1080p"
+msgstr "Up to 1080p"
+
+msgid "До 720p"
+msgstr "Up to 720p"
+
+msgid "До 480p"
+msgstr "Up to 480p"
+
+msgid "MP3, лучшее"
+msgstr "MP3, best"
+
+msgid "MP3, 320 кбит/с"
+msgstr "MP3, 320 kbit/s"
+
+msgid "Папка"
+msgstr "Folder"
+
+msgid "Папка для загрузок"
+msgstr "Folder for downloads"
+
+msgid "Выбрать папку"
+msgstr "Choose a folder"
+
+msgid "Загрузка"
+msgstr "Download"
+
+msgid "Скачать"
+msgstr "Download"
+
+msgid "Нужен yt-dlp: sudo pacman -S yt-dlp"
+msgstr "Needs yt-dlp: sudo pacman -S yt-dlp"
+
+msgid "Начнётся после преобразования файла"
+msgstr "Starts after the file is converted"
+
+msgid "Предыдущий трек"
+msgstr "Previous track"
+
+msgid "Пауза"
+msgstr "Pause"
+
+msgid "Воспроизвести"
+msgstr "Play"
+
+msgid "Следующий трек"
+msgstr "Next track"
+
+msgid "Ничего не играет"
+msgstr "Nothing is playing"
+
+msgid "Видеопамять"
+msgstr "Video memory"
+
+msgid "Откроет график видеокарты"
+msgstr "Opens the graphics card chart"
+
+msgid "Процессы"
+msgstr "Processes"
+
+msgid "ЦП"
+msgstr "CPU"
+
+msgid "Список появится через секунду"
+msgstr "The list appears in a second"
+
+msgid "Диски"
+msgstr "Disks"
+
+msgid "Ещё дисков: {}"
+msgstr "More disks: {}"
+
+msgid "Продолжить"
+msgstr "Resume"
+
+msgid "Продолжить опрос датчиков"
+msgstr "Resume the sensors"
+
+msgid "Остановить опрос датчиков"
+msgstr "Stop the sensors"
+
+msgid "Громкость прежняя"
+msgstr "Volume unchanged"
+
+msgid "Громкость {}%"
+msgstr "Volume {}%"
+
+msgid "без предупреждений"
+msgstr "no warnings"
+
+msgid "без анимаций"
+msgstr "no motion"
+
+msgid "Удалить"
+msgstr "Delete"
+
+msgid "профиль {}"
+msgstr "profile {}"
+
+msgid "СТРИМ / МЕДИА"
+msgstr "STREAM / MEDIA"
+
+msgid "Название"
+msgstr "Name"
+
+msgid "Описание, если нужно"
+msgstr "Description, optional"
+
+msgid "Менять громкость"
+msgstr "Change the volume"
+
+msgid "Громкость не менять"
+msgstr "Leave the volume"
+
+msgid "Громкость профиля"
+msgstr "Profile volume"
+
+msgid "Без предупреждений NEXUS"
+msgstr "No NEXUS warnings"
+
+msgid "Без предупреждений"
+msgstr "No warnings"
+
+msgid "Без анимаций"
+msgstr "No motion"
+
+msgid "Создать и включить"
+msgstr "Create and turn on"
+
+msgid "Переключать автоматически"
+msgstr "Switch automatically"
+
+msgid "«Игровой», когда открыта игра из Steam"
+msgstr "“Gaming” while a Steam game is open"
+
+msgid "«Ночной» после 23:00"
+msgstr "“Night” after 23:00"
+
+msgid "В «Игровом» отключать размытие Hyprland"
+msgstr "In “Gaming”, turn off the Hyprland blur"
+
+msgid "В «Стрим / Медиа» включать микрофон"
+msgstr "In “Stream / Media”, turn on the microphone"
+
+msgid "Отмена"
+msgstr "Cancel"
+
+msgid "Новый профиль"
+msgstr "New profile"
+
+msgid "тёмная сцена"
+msgstr "dark scene"
+
+msgid "СВЕТ"
+msgstr "LIGHT"
+
+msgid "ТЕНЬ"
+msgstr "SHADOW"
+
+msgid "ЗАСТЫЛА"
+msgstr "FROZEN"
+
+msgid "ДРЕМЛЕТ"
+msgstr "DOZING"
+
+msgid "ЖИВЁТ"
+msgstr "ALIVE"
+
+msgid "БУРЛИТ"
+msgstr "WILD"
+
+msgid "В ТРЕЕ"
+msgstr "IN TRAY"
+
+msgid "В ОКНЕ"
+msgstr "WINDOW"
+
+msgid "НЕ ВСЁ"
+msgstr "SOME"
+
+msgid "ВСЁ ЕСТЬ"
+msgstr "ALL SET"
+
+msgid "Группы настроек"
+msgstr "Groups of settings"
+
+msgid "Вид"
+msgstr "Look"
+
+msgid "Материя"
+msgstr "Matter"
+
+msgid "Работа"
+msgstr "Work"
+
+msgid "Программы"
+msgstr "Programs"
+
+msgid "Оформление"
+msgstr "Appearance"
+
+msgid "«Ночной» держит тёмное, пока включён"
+msgstr "“Night” keeps it dark while it is on"
+
+msgid "Тёмное"
+msgstr "Dark"
+
+msgid "Светлое"
+msgstr "Light"
+
+msgid "Системное"
+msgstr "System"
+
+msgid "Язык"
+msgstr "Language"
+
+msgid "Анимации"
+msgstr "Animations"
+
+msgid "Без них всё меняется сразу"
+msgstr "Without them everything changes at once"
+
+msgid "Сила материи"
+msgstr "Strength of the matter"
+
+msgid "Живость"
+msgstr "Liveliness"
+
+msgid "Полное разрешение"
+msgstr "Full resolution"
+
+msgid "Засыпает в покое"
+msgstr "Falls asleep at rest"
+
+msgid "Движется только в ответ"
+msgstr "Moves only in response"
+
+msgid "Качество графики"
+msgstr "Graphics quality"
+
+msgid "Высшее"
+msgstr "Highest"
+
+msgid "Обычное"
+msgstr "Normal"
+
+msgid "Экономия"
+msgstr "Economy"
+
+msgid "Кадры в секунду"
+msgstr "Frames per second"
+
+msgid "Экран обновляется {} раз"
+msgstr "The display refreshes {} times"
+
+msgid "Как экран"
+msgstr "Like the display"
+
+msgid "Начальный раздел"
+msgstr "First section"
+
+msgid "Опрос датчиков"
+msgstr "Sensor readings"
+
+msgid "2 раза в секунду"
+msgstr "Twice a second"
+
+msgid "Каждую секунду"
+msgstr "Every second"
+
+msgid "Каждые 2 секунды"
+msgstr "Every 2 seconds"
+
+msgid "Каждые 5 секунд"
+msgstr "Every 5 seconds"
+
+msgid "Оставаться в трее"
+msgstr "Stay in the tray"
+
+msgid "Сочетания клавиш работают и без окна"
+msgstr "Shortcuts work without the window too"
+
+msgid "Ваше имя"
+msgstr "Your name"
+
+msgid "Подпись ваших вопросов в беседе"
+msgstr "Signs your questions in the conversation"
+
+msgid "Не указано"
+msgstr "Not set"
+
+msgid "Не найдено: {}"
+msgstr "Not found: {}"
+
+msgid "Не найден {}"
+msgstr "Not found: {}"
+
+msgid "Не задан домашний каталог"
+msgstr "No home directory is set"
+
+msgid "{}: превышено время ожидания"
+msgstr "{}: took too long"
+
+msgid "код {}"
+msgstr "code {}"
+
+msgid "Неверный путь"
+msgstr "Wrong path"
+
+msgid "Снимок сохранён: {}"
+msgstr "Screenshot saved: {}"
+
+msgid "отключён"
+msgstr "off"
+
+msgid "включён"
+msgstr "on"
+
+msgid "Не найден каталог загрузок"
+msgstr "No downloads folder found"
+
+msgid "Папки нет: {}"
+msgstr "No such folder: {}"
+
+msgid "Открываю папку «Загрузки»"
+msgstr "Opening the downloads folder"
+
+msgid "Не найден hyprlock"
+msgstr "Not found: hyprlock"
+
+msgid "Блокировка запрошена"
+msgstr "Locking the screen"
+
+msgid "Запущен терминал {}"
+msgstr "Started the terminal {}"
+
+msgid "Нет терминала kitty, alacritty, foot или wezterm"
+msgstr "No terminal found: kitty, alacritty, foot or wezterm"
+
+msgid "Не найден каталог кэша"
+msgstr "No cache folder found"
+
+msgid "Ошибка очистки кэша"
+msgstr "Could not clear the cache"
+
+msgid "Кэш миниатюр уже чист"
+msgstr "The thumbnail cache is already empty"
+
+msgid "Очищен кэш миниатюр: освобождено {} МБ"
+msgstr "Thumbnail cache cleared: {} MB freed"
+
+msgid "Доступно обновлений: {}"
+msgstr "Updates available: {}"
+
+msgid "checkupdates: код 2"
+msgstr "checkupdates: code 2"
+
+msgid "Система обновлена"
+msgstr "The system is up to date"
+
+msgid "Не найден"
+msgstr "Not found"
+
+msgid "Установите pacman-contrib, чтобы проверять обновления"
+msgstr "Install pacman-contrib to check for updates"
+
+msgid "Не удалось проверить обновления ({})"
+msgstr "Could not check for updates ({})"
+
+msgid "Неизвестное действие"
+msgstr "Unknown action"
+
+msgid "Не найдена папка изображений"
+msgstr "No pictures folder found"
+
+msgid "Папка недоступна: {}"
+msgstr "The folder is not available: {}"
+
+msgid "Не удалось прочитать громкость"
+msgstr "Could not read the volume"
+
+msgid "Список устройств изменился"
+msgstr "The list of devices has changed"
+
+msgid "Ошибка данных pactl"
+msgstr "Bad data from pactl"
+
+msgid "Аудиопоток"
+msgstr "Sound"
+
+msgid "Поток завершён"
+msgstr "The sound has ended"
+
+msgid "Не удалось включить TLS"
+msgstr "Could not start TLS"
+
+msgid "Не удалось проверить сертификат Gmail"
+msgstr "Could not verify the Gmail certificate"
+
+msgid "Gmail не отвечает"
+msgstr "Gmail does not answer"
+
+msgid "Письмо слишком большое"
+msgstr "The message is too large"
+
+msgid "Соединение с почтой прервано"
+msgstr "The connection to the mail server broke"
+
+msgid "Почтовый сервер отклонил запрос"
+msgstr "The mail server refused the request"
+
+msgid "Gmail не принял адрес или пароль приложения"
+msgstr "Gmail did not accept the address or the app password"
+
+msgid "Gmail не сообщил номер последнего письма"
+msgstr "Gmail did not give the number of the last message"
+
+msgid "Установите wl-clipboard"
+msgstr "Install wl-clipboard"
+
+msgid "Буфер обмена недоступен"
+msgstr "The clipboard is not available"
+
+msgid "Не удалось записать в буфер обмена"
+msgstr "Could not write to the clipboard"
+
+msgid "Установите tesseract, tesseract-data-rus и tesseract-data-eng"
+msgstr "Install tesseract, tesseract-data-rus and tesseract-data-eng"
+
+msgid "Установите tesseract-data-rus и tesseract-data-eng"
+msgstr "Install tesseract-data-rus and tesseract-data-eng"
+
+msgid "Снимок экрана не удался: grim не ответил"
+msgstr "No screenshot: grim did not answer"
+
+msgid "Установите grim"
+msgstr "Install grim"
+
+msgid "Не удалось снять область экрана"
+msgstr "Could not capture the area"
+
+msgid "В выбранной области текст не найден"
+msgstr "No text found in the area"
+
+msgid ". Для русского текста установите tesseract-data-rus"
+msgstr ". For Russian text install tesseract-data-rus"
+
+msgid "Текст скопирован, знаков: {}{}"
+msgstr "Text copied, characters: {}{}"
+
+msgid "Установите slurp"
+msgstr "Install slurp"
+
+msgid "Выбор области отменён"
+msgstr "Area selection cancelled"
+
+msgid "Не удалось запустить tesseract"
+msgstr "Could not start tesseract"
+
+msgid "Ошибка передачи изображения в tesseract"
+msgstr "Could not pass the picture to tesseract"
+
+msgid "Таймаут tesseract"
+msgstr "tesseract took too long"
+
+msgid "Ошибка tesseract"
+msgstr "tesseract failed"
+
+msgid "tesseract ({}): установите tesseract-data-rus / tesseract-data-eng"
+msgstr "tesseract ({}): install tesseract-data-rus / tesseract-data-eng"
+
+msgid "Таймаут пипетки цвета"
+msgstr "The colour picker took too long"
+
+msgid "Установите hyprpicker (pacman -S hyprpicker)"
+msgstr "Install hyprpicker (pacman -S hyprpicker)"
+
+msgid "Выбор цвета отменён"
+msgstr "Colour picking cancelled"
+
+msgid "Не удалось определить HEX-цвет"
+msgstr "Could not read the HEX colour"
+
+msgid "В буфере остался чистый текст"
+msgstr "Only plain text is left in the clipboard"
+
+msgid "В буфере нет ссылки с метками"
+msgstr "No link with tracking tags in the clipboard"
+
+msgid "В буфере нечего исправлять"
+msgstr "Nothing to fix in the clipboard"
+
+msgid "Уведомление"
+msgstr "Notification"
+
+msgid "Раскладки №{} нет в настройках Hyprland"
+msgstr "Layout {} is not in the Hyprland settings"
+
+msgid "Из ссылки удалены рекламные метки"
+msgstr "Tracking tags removed from the link"
+
+msgid "--why=Не гасить экран"
+msgstr "--why=Keep the screen on"
+
+msgid "Экран не погаснет, пока запущен NEXUS"
+msgstr "The screen stays on while NEXUS is running"
+
+msgid "Не удалось запретить гашение экрана"
+msgstr "Could not keep the screen on"
+
+msgid "Экран снова гаснет по расписанию"
+msgstr "The screen turns off on schedule again"
+
+msgid "занято"
+msgstr "in use"
+
+msgid "Имя файла"
+msgstr "File name"
+
+msgid "Слишком много копий рядом с файлом"
+msgstr "Too many copies next to the file"
+
+msgid "Не удалось открыть выбор файла: проверьте zenity или kdialog"
+msgstr "Could not open the file dialog: check zenity or kdialog"
+
+msgid "Не задан HOME"
+msgstr "HOME is not set"
+
+msgid "Укажите полный путь к папке"
+msgstr "Give the full path to the folder"
+
+msgid "неизвестная ошибка"
+msgstr "unknown error"
+
+msgid "Путь к папке не в UTF-8"
+msgstr "The folder path is not UTF-8"
+
+msgid "Файл не найден"
+msgstr "File not found"
+
+msgid "Имя файла не в UTF-8"
+msgstr "The file name is not UTF-8"
+
+msgid "Установите {}"
+msgstr "Install {}"
+
+msgid "Нет вывода"
+msgstr "No output"
+
+msgid "Не удалось сохранить файл: {}"
+msgstr "Could not save the file: {}"
+
+msgid "Нужен Hyprland 0.55 или новее (конфигурация на Lua)"
+msgstr "Needs Hyprland 0.55 or newer (Lua configuration)"
+
+msgid "нет ответа"
+msgstr "no answer"
+
+msgid "NEXUS: исправить раскладку выделенного"
+msgstr "NEXUS: fix the layout of the selection"
+
+msgid "NEXUS: исправить последнее слово"
+msgstr "NEXUS: fix the last word"
+
+msgid "NEXUS: текст с экрана"
+msgstr "NEXUS: text from the screen"
+
+msgid "NEXUS: пипетка"
+msgstr "NEXUS: colour picker"
+
+msgid "Не удалось прочитать сочетания Hyprland"
+msgstr "Could not read the Hyprland shortcuts"
+
+msgid "{} уже занято в Hyprland{}"
+msgstr "{} is already in use in Hyprland{}"
+
+msgid "Hyprland не подтвердил {}"
+msgstr "Hyprland did not confirm {}"
+
+msgid "Проверьте адрес сервера"
+msgstr "Check the server address"
+
+msgid "Укажите HTTPS-адрес без параметров и данных входа"
+msgstr "Give an HTTPS address without parameters or sign-in data"
+
+msgid "Нет ответа от API. Проверьте адрес и подключение"
+msgstr "No answer from the API. Check the address and the connection"
+
+msgid "Укажите ключ и модель"
+msgstr "Set the key and the model"
+
+msgid "Не удалось создать HTTPS-клиент"
+msgstr "Could not create the HTTPS client"
+
+msgid "Проверьте API-ключ"
+msgstr "Check the API key"
+
+msgid "Ошибка API · HTTP {}"
+msgstr "API error · HTTP {}"
+
+msgid "Ответ API оборвался"
+msgstr "The API answer broke off"
+
+msgid "Ответ API слишком большой"
+msgstr "The API answer is too large"
+
+msgid "Некорректный ответ API"
+msgstr "Bad answer from the API"
+
+msgid "Ответ без текста"
+msgstr "An answer without text"
+
+msgid "Ollama {} работает"
+msgstr "Ollama {} is running"
+
+msgid "Ollama работает"
+msgstr "Ollama is running"
+
+msgid "Ollama не запущена"
+msgstr "Ollama is not running"
+
+msgid "Слишком большой фрагмент Ollama"
+msgstr "Too large a piece from Ollama"
+
+msgid "Некорректный поток Ollama"
+msgstr "Bad stream from Ollama"
+
+msgid "Поток прерван: {}"
+msgstr "The stream broke: {}"
+
+msgid "Загрузка Qwen · {}%"
+msgstr "Downloading Qwen · {}%"
+
+msgid "Ollama прервала ответ"
+msgstr "Ollama broke off the answer"
+
+msgid "Неизвестный параметр: {}\n\n{}"
+msgstr "Unknown option: {}\n\n{}"
+
+msgid "Исправлено"
+msgstr "Corrected"
+
+msgid "NEXUS уже запущен, показываю его окно"
+msgstr "NEXUS is already running, showing its window"
+
+msgid "NEXUS уже запущен"
+msgstr "NEXUS is already running"
+
+msgid "Не удалось открыть окно: {}"
+msgstr "Could not open the window: {}"
+
+msgid "Нет такой команды"
+msgstr "No such command"
+
+msgid "Нет плеера"
+msgstr "No player"
+
+msgid "Проверьте ссылку"
+msgstr "Check the link"
+
+msgid "Нужна веб-ссылка (http/https)"
+msgstr "Needs a web link (http/https)"
+
+msgid "Сайт не ответил за 25 секунд"
+msgstr "The site did not answer in 25 seconds"
+
+msgid "Установите yt-dlp для проверки и загрузки видео"
+msgstr "Install yt-dlp to check and download videos"
+
+msgid "Некорректный ответ yt-dlp"
+msgstr "Bad answer from yt-dlp"
+
+msgid "Без названия"
+msgstr "Untitled"
+
+msgid "Источник подтверждён"
+msgstr "The source is confirmed"
+
+msgid "Для 320k выберите MP3"
+msgstr "Choose MP3 for 320k"
+
+msgid "Громкость"
+msgstr "Volume"
+
+msgid " (выкл.)"
+msgstr " (muted)"
+
+msgid "Hyprland не сообщил состояние размытия"
+msgstr "Hyprland did not report the blur"
+
+msgid "Размытие включено"
+msgstr "Blur is on"
+
+msgid "Размытие выключено"
+msgstr "Blur is off"
+
+msgid "Нет активного окна"
+msgstr "No active window"
+
+msgid "В терминалах и менеджерах паролей замена отключена"
+msgstr "Off in terminals and password managers"
+
+msgid "Программа не ответила вовремя"
+msgstr "The program did not answer in time"
+
+msgid "Исправлено: {}"
+msgstr "Corrected: {}"
+
+msgid "Нечего исправлять"
+msgstr "Nothing to correct"
+
+msgid "Окно сменилось, текст не изменён"
+msgstr "The window changed, the text was left alone"
+
+msgid "Буфер обмена занят другой программой, текст не изменён"
+msgstr "The clipboard is held by another program, the text was left alone"
+
+msgid "Слово слишком длинное, выделите его вручную"
+msgstr "The word is too long, select it by hand"
+
+msgid "Не удалось выделить последнее слово"
+msgstr "Could not select the last word"
+
+msgid "Буфер обмена не отвечает"
+msgstr "The clipboard does not answer"
+
+msgid "Не удалось прочитать буфер обмена"
+msgstr "Could not read the clipboard"
+
+msgid "В буфере обмена нет текста"
+msgstr "No text in the clipboard"
+
+msgid "Текст больше 64 КБ"
+msgstr "The text is over 64 KB"
+
+msgid "В буфере обмена не текст"
+msgstr "The clipboard does not hold text"
+
+msgid "Нет XDG_RUNTIME_DIR"
+msgstr "XDG_RUNTIME_DIR is not set"
+
+msgid "Предыдущая замена ещё выполняется"
+msgstr "The previous correction is still running"
+
+msgid "ГП недоступна"
+msgstr "GPU not available"
+
+msgid "{} / {} Вт"
+msgstr "{} / {} W"
+
+msgid "{} Вт"
+msgstr "{} W"
+
+msgid "{} ГБ"
+msgstr "{} GB"
+
+msgid "{} МБ"
+msgstr "{} MB"
+
+msgid "{} д {} ч"
+msgstr "{} d {} h"
+
+msgid "{} ч {} мин"
+msgstr "{} h {} min"
+
+msgid "января"
+msgstr "January"
+
+msgid "февраля"
+msgstr "February"
+
+msgid "марта"
+msgstr "March"
+
+msgid "апреля"
+msgstr "April"
+
+msgid "мая"
+msgstr "May"
+
+msgid "июня"
+msgstr "June"
+
+msgid "июля"
+msgstr "July"
+
+msgid "августа"
+msgstr "August"
+
+msgid "сентября"
+msgstr "September"
+
+msgid "октября"
+msgstr "October"
+
+msgid "ноября"
+msgstr "November"
+
+msgid "декабря"
+msgstr "December"
+
+msgid "{} КБ"
+msgstr "{} KB"
+
+msgid "НЕТ ДАННЫХ"
+msgstr "NO DATA"
+
+msgid "ПОКОЙ"
+msgstr "CALM"
+
+msgid "РАБОТА"
+msgstr "BUSY"
+
+msgid "ПЕРЕГРЕВ"
+msgstr "HOT"
+
+msgid "Процессор загружен"
+msgstr "The processor is busy"
+
+msgid "Видеокарта загружена"
+msgstr "The graphics card is busy"
+
+msgid "Датчики пока не ответили"
+msgstr "The sensors have not answered yet"
+
+msgid "Процессор нагрет до {} °C"
+msgstr "The processor is at {} °C"
+
+msgid "Видеокарта нагрета до {} °C"
+msgstr "The graphics card is at {} °C"
+
+msgid "Память почти заполнена: {}%"
+msgstr "Memory is almost full: {}%"
+
+msgid "{} на {}%"
+msgstr "{} at {}%"
+
+msgid "{}, моделей пока нет"
+msgstr "{}, no models yet"
+
+msgid "не переданы: пользователь не включил передачу показаний."
+msgstr "not shared: the user has not allowed it."
+
+msgid "мониторинг на паузе."
+msgstr "monitoring is paused."
+
+msgid "Система: {}\n{}"
+msgstr "System: {}\n{}"
+
+msgid "Процессор {}: {}, {}, {}"
+msgstr "Processor {}: {}, {}, {}"
+
+msgid "Видеокарта {}: {}, {}, видеопамять {}"
+msgstr "Graphics card {}: {}, {}, video memory {}"
+
+msgid "Память: {}, занято {}"
+msgstr "Memory: {}, used {}"
+
+msgid "Системный диск: {}, занято {}"
+msgstr "System disk: {}, used {}"
+
+msgid "{}: ЦП {}, память {}"
+msgstr "{}: CPU {}, memory {}"
+
+msgid "\nСамые активные процессы:\n{}"
+msgstr "\nThe most active processes:\n{}"
+
+msgid "Что нагружает ПК?"
+msgstr "What is loading the PC?"
+
+msgid "Датчики сейчас не опрашиваются."
+msgstr "The sensors are not being read now."
+
+msgid "Процессор: {}\nВидеокарта: {}"
+msgstr "Processor: {}\nGraphics card: {}"
+
+msgid "Список процессов ещё собирается, повторите через секунду."
+msgstr "The list of processes is still being gathered, ask again in a second."
+
+msgid "Укажите модель и ключ на вкладке «Облако»"
+msgstr "Set the model and the key on the “Cloud” tab"
+
+msgid "Нет локальной модели: запустите Ollama и скачайте Qwen"
+msgstr "No local model: start Ollama and download Qwen"
+
+msgid "Разбери этот файл."
+msgstr "Look through this file."
+
+msgid "{}\n\nФайл: {}"
+msgstr "{}\n\nFile: {}"
+
+msgid "Содержимое файла {}:\n{}\n\n{}"
+msgstr "Contents of the file {}:\n{}\n\n{}"
+
+msgid "Модель вернула пустой ответ"
+msgstr "The model returned an empty answer"
+
+msgid "Загрузка остановлена, скачанная часть сохранится"
+msgstr "Download stopped, the finished part is kept"
+
+msgid "Модель Qwen готова"
+msgstr "The Qwen model is ready"
+
+msgid "8 ядер, 16 потоков"
+msgstr "8 cores, 16 threads"
+
+msgid "5,2 ГГц"
+msgstr "5.2 GHz"
+
+msgid "72 Вт"
+msgstr "72 W"
+
+msgid "4,2 из 16,0 ГБ"
+msgstr "4.2 of 16.0 GB"
+
+msgid "18,1 из 31,2 ГБ"
+msgstr "18.1 of 31.2 GB"
+
+msgid "Подкачка 0,4 ГБ"
+msgstr "Swap 0.4 GB"
+
+msgid "450 из 931 ГБ"
+msgstr "450 of 931 GB"
+
+msgid "1,5 из 1,8 ТБ"
+msgstr "1.5 of 1.8 TB"
+
+msgid "4 ч 12 мин"
+msgstr "4 h 12 min"
+
+msgid "Вт, 22 декабря, 19:40"
+msgstr "Tue, 22 December, 19:40"
+
+msgid "68 МБ"
+msgstr "68 MB"
+
+msgid "Видеокарта загружена на 37%"
+msgstr "The graphics card is at 37%"
+
+msgid "1 мин"
+msgstr "1 min"
+
+msgid "Алекс"
+msgstr "Alex"
+
+msgid "Наушники USB"
+msgstr "USB headphones"
+
+msgid "Динамики монитора"
+msgstr "Monitor speakers"
+
+msgid "Ollama 0.9.2 работает"
+msgstr "Ollama 0.9.2 is running"
+
+msgid "Почему шумит вентилятор?"
+msgstr "Why is the fan loud?"
+
+msgid "Процессор загружен на 24% и нагрет до 48 °C, это обычные значения. Проверьте кривую вентилятора в BIOS. "
+msgstr "The processor is at 24% load and 48 °C, which is normal. Check the fan curve in the BIOS. "
+
+msgid "Спасибо"
+msgstr "Thanks"
+
+msgid "Уведомление, Telegram"
+msgstr "Notification, Telegram"
+
+msgid "отпуск.mov"
+msgstr "holiday.mov"
+
+msgid "отпуск.mp4"
+msgstr "holiday.mp4"
+
+msgid "/home/user/Видео"
+msgstr "/home/user/Videos"
+
+msgid "8,4 МБ"
+msgstr "8.4 MB"
+
+msgid "1,9 МБ"
+msgstr "1.9 MB"
+
+msgid "12,4 МБ/с"
+msgstr "12.4 MB/s"
+
+msgid "Утренний эфир"
+msgstr "Morning show"
+
+msgid "Не удалось сохранить снимок: в папке нет места"
+msgstr "Could not save the screenshot: the folder has no space left"
+
+msgid "Звук {}"
+msgstr "Sound {}"
+
+msgid "Не удалось сохранить: {}"
+msgstr "Could not save: {}"
+
+msgid "Звуковой сервер не отвечает"
+msgstr "The sound server does not answer"
+
+msgid "Предыдущая команда ещё выполняется"
+msgstr "The previous command is still running"
+
+msgid "Не удалось прочитать файл"
+msgstr "Could not read the file"
+
+msgid "буфер обмена и раскладка"
+msgstr "clipboard and layout"
+
+msgid "снимки и текст с экрана"
+msgstr "screenshots and text from the screen"
+
+msgid "распознавание текста"
+msgstr "text recognition"
+
+msgid "цвет с экрана"
+msgstr "colour from the screen"
+
+msgid "звук"
+msgstr "sound"
+
+msgid "конвертер"
+msgstr "converter"
+
+msgid "загрузка видео"
+msgstr "video download"
+
+msgid "управление плеером"
+msgstr "player control"
+
+msgid "русский текст с экрана"
+msgstr "Russian text from the screen"
+
+msgid "Не удалось открыть файл: {}"
+msgstr "Could not open the file: {}"
+
+msgid "Ошибка чтения файла: {}"
+msgstr "Could not read the file: {}"
+
+msgid "Бинарные файлы не поддерживаются — выберите текст или лог"
+msgstr "Binary files are not supported, choose a text or a log"
+
+msgid "Файл не в кодировке UTF-8 — выберите текстовый файл"
+msgstr "The file is not UTF-8, choose a text file"
+
+msgid "Выбранный файл пуст"
+msgstr "The file is empty"
+
+msgid "\n…[содержимое обрезано до 6000 символов]"
+msgstr "\n…[cut to 6000 characters]"
+
+msgid "{}. Копия осталась в {}"
+msgstr "{}. A copy is kept in {}"
+
+msgid "{} из {}"
+msgstr "{} of {}"
+
+msgid " ГБ"
+msgstr " GB"
+
+msgid "{} ядер, {} потоков"
+msgstr "{} cores, {} threads"
+
+msgid "{} ГГц"
+msgstr "{} GHz"
+
+msgid "Подкачка {}"
+msgstr "Swap {}"
+
+msgid "{} с"
+msgstr "{} s"
+
+msgid "{} мин"
+msgstr "{} min"
+
+msgid "Файл настроек повреждён, действуют настройки по умолчанию. При сохранении старый файл останется рядом"
+msgstr "The settings file is damaged, defaults are in use. The old file will be kept next to it when you save"
+
+msgid "Профиль «{}» работает без анимаций"
+msgstr "The profile “{}” works without motion"
+
+msgid "Для нового адреса введите ключ заново"
+msgstr "Enter the key again for the new address"
+
+msgid "Ключ и модель сохранены"
+msgstr "The key and the model are saved"
+
+msgid "Ключ удалён"
+msgstr "The key is deleted"
+
+msgid "Не удалось подтвердить возврат системных настроек"
+msgstr "Could not confirm that the system settings are back"
+
+msgid "Правила записываются так: kitty=0,telegram=1"
+msgstr "Rules look like this: kitty=0,telegram=1"
+
+msgid "Не сохранено: {}"
+msgstr "Not saved: {}"
+
+msgid "Введите адрес Gmail и пароль приложения"
+msgstr "Enter the Gmail address and the app password"
+
+msgid "Сохранено, проверяю вход в почту…"
+msgstr "Saved, signing in to the mail…"
+
+msgid "Адрес и пароль удалены"
+msgstr "The address and the password are deleted"
+
+msgid "Строка для конфигурации Hyprland скопирована"
+msgstr "The line for the Hyprland configuration is copied"
+
+msgid "Профиль «{}»"
+msgstr "Profile “{}”"
+
+msgid "Профиль «{}»: {}"
+msgstr "Profile “{}”: {}"
+
+msgid "Ссылка очищена от меток"
+msgstr "Tracking tags removed from the link"
+
+msgid "Раскладка в буфере исправлена, вставьте текст"
+msgstr "The layout in the clipboard is fixed, paste the text"
+
+msgid "Цвет {} скопирован"
+msgstr "Colour {} copied"
+
+msgid "Код скопирован"
+msgstr "Code copied"
+
+msgid "Папки больше нет: {}"
+msgstr "The folder is gone: {}"
+
+msgid "Файл готов"
+msgstr "The file is ready"
+
+msgid "Код входа скопирован на минуту"
+msgstr "The sign-in code is copied for a minute"
+
+msgid "Вход выполнен, почта проверяется раз в 30 секунд"
+msgstr "Signed in, mail is checked every 30 seconds"
+
+msgid "Открыть NEXUS"
+msgstr "Open NEXUS"
+
+msgid "Выйти"
+msgstr "Quit"
+
+msgid "Значок в трее не создан: {}"
+msgstr "No tray icon: {}"
+
+msgid "NEXUS остался в трее, сочетания клавиш работают. Закрыть совсем: меню значка, «Выйти»"
+msgstr "NEXUS stays in the tray and the shortcuts keep working. To close it, choose “Quit” in the icon's menu"
+
+msgid "Пн"
+msgstr "Mon"
+
+msgid "Вт"
+msgstr "Tue"
+
+msgid "Ср"
+msgstr "Wed"
+
+msgid "Чт"
+msgstr "Thu"
+
+msgid "Пт"
+msgstr "Fri"
+
+msgid "Сб"
+msgstr "Sat"
+
+msgid "Вс"
+msgstr "Sun"
+
+msgid "Сначала выделите текст в поле ввода"
+msgstr "Select text in a field first"
+
+msgid "Слева от курсора нет слова"
+msgstr "No word to the left of the cursor"
+
+msgid "Нет соединения с Gmail"
+msgstr "No connection to Gmail"
+
+msgid "Игровой"
+msgstr "Gaming"
+
+msgid "Ночной"
+msgstr "Night"
+
+msgid "Стрим / Медиа"
+msgstr "Stream / Media"
+
+msgid "Рабочий"
+msgstr "Work"
+
+msgid "Фокус / Код"
+msgstr "Focus / Code"
+
+msgid "Плеер"
+msgstr "Player"
+
+msgid "Браузер"
+msgstr "Browser"
+
+msgid "Игра"
+msgstr "Game"
+
+msgid "Созвон команды"
+msgstr "Team call"
+
+msgid "Лекция о свете"
+msgstr "A lecture on light"
+
+msgid "Настройки предыдущей версии"
+msgstr "Settings of the previous version"
+
+msgid "Игра и голосовая связь"
+msgstr "A game and voice chat"
+
+msgid "Задачи, документы и встречи"
+msgstr "Tasks, documents and meetings"
+
+msgid "Тихо и без ярких цветов"
+msgstr "Quiet, without bright colours"
+
+msgid "Длинные сессии без отвлечений"
+msgstr "Long sessions without distraction"
+
+msgid "Просмотр, музыка и эфир"
+msgstr "Watching, music and streaming"
+
+msgid "Имя — 1–24 знака, описание — до 100"
+msgstr "The name takes 1–24 characters, the description up to 100"
+
+msgid "Такое имя уже есть"
+msgstr "This name is taken"
+
+msgid "Встроенный профиль нельзя удалить"
+msgstr "A built-in profile cannot be deleted"
+
+msgid "Нет такого профиля"
+msgstr "No such profile"
+
+msgid "Нет каталога настроек"
+msgstr "No settings folder"
+
+msgid "Проверьте адрес и пароль приложения"
+msgstr "Check the address and the app password"
+
+msgid "файл настроек повреждён, копия уже есть: {}"
+msgstr "the settings file is damaged and there already is a copy: {}"
+
+msgid "NEXUS Desktop\n\n  nexus-desktop-rs                 открыть окно\n  nexus-desktop-rs --tray          запустить в трее, без окна\n  nexus-desktop-rs --fix-layout    исправить раскладку выделенного текста\n  nexus-desktop-rs --fix-word      исправить последнее слово перед курсором\n  nexus-desktop-rs --ocr           скопировать текст с области экрана\n  nexus-desktop-rs --color-picker  скопировать цвет с экрана\n  nexus-desktop-rs --version       показать версию"
+msgstr "NEXUS Desktop\n\n  nexus-desktop-rs                 open the window\n  nexus-desktop-rs --tray          start in the tray, without a window\n  nexus-desktop-rs --fix-layout    correct the layout of the selected text\n  nexus-desktop-rs --fix-word      correct the last word before the cursor\n  nexus-desktop-rs --ocr           copy the text from an area of the screen\n  nexus-desktop-rs --color-picker  copy a colour from the screen\n  nexus-desktop-rs --version       show the version"

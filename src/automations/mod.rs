@@ -134,16 +134,19 @@ pub async fn copy_text(text: &str, sensitive: bool) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "Установите wl-clipboard")?;
-    let mut stdin = child.stdin.take().ok_or("Буфер обмена недоступен")?;
+        .map_err(|_| crate::lang::t("Установите wl-clipboard"))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or(crate::lang::t("Буфер обмена недоступен"))?;
     stdin
         .write_all(text.as_bytes())
         .await
-        .map_err(|_| "Не удалось записать в буфер обмена")?;
+        .map_err(|_| crate::lang::t("Не удалось записать в буфер обмена"))?;
     drop(stdin);
     match tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await {
         Ok(Ok(status)) if status.success() => Ok(()),
-        _ => Err("Не удалось записать в буфер обмена".into()),
+        _ => Err(crate::lang::t("Не удалось записать в буфер обмена").into()),
     }
 }
 
@@ -167,13 +170,19 @@ pub async fn ocr_region_cli() -> Result<String, String> {
     let languages = Linux
         .run("tesseract", &["--list-langs"])
         .await
-        .map_err(|_| "Установите tesseract, tesseract-data-rus и tesseract-data-eng")?;
+        .map_err(|_| {
+            crate::lang::t("Установите tesseract, tesseract-data-rus и tesseract-data-eng")
+        })?;
     let has = |lang: &str| languages.lines().any(|l| l.trim() == lang);
     let lang = match (has("rus"), has("eng")) {
         (true, true) => "rus+eng",
         (true, false) => "rus",
         (false, true) => "eng",
-        (false, false) => return Err("Установите tesseract-data-rus и tesseract-data-eng".into()),
+        (false, false) => {
+            return Err(
+                crate::lang::t("Установите tesseract-data-rus и tesseract-data-eng").into(),
+            );
+        }
     };
     let region = select_region().await?;
     let grim = tokio::time::timeout(
@@ -187,15 +196,15 @@ pub async fn ocr_region_cli() -> Result<String, String> {
             .output(),
     )
     .await
-    .map_err(|_| "Снимок экрана не удался: grim не ответил")?
-    .map_err(|_| "Установите grim")?;
+    .map_err(|_| crate::lang::t("Снимок экрана не удался: grim не ответил"))?
+    .map_err(|_| crate::lang::t("Установите grim"))?;
     if !grim.status.success() || grim.stdout.is_empty() {
-        return Err("Не удалось снять область экрана".into());
+        return Err(crate::lang::t("Не удалось снять область экрана").into());
     }
     let text = run_tesseract_stdin(&grim.stdout, lang).await?;
     let text = text.trim();
     if text.is_empty() {
-        return Err("В выбранной области текст не найден".into());
+        return Err(crate::lang::t("В выбранной области текст не найден").into());
     }
     copy_text(text, false).await?;
     // The text itself stays out of notifications: it may be a password or a recovery code.
@@ -203,21 +212,21 @@ pub async fn ocr_region_cli() -> Result<String, String> {
     let hint = if has("rus") {
         ""
     } else {
-        ". Для русского текста установите tesseract-data-rus"
+        crate::lang::t(". Для русского текста установите tesseract-data-rus")
     };
-    Ok(format!("Текст скопирован, знаков: {count}{hint}"))
+    Ok(crate::tr!("Текст скопирован, знаков: {}{}", count, hint))
 }
 
 pub(crate) async fn select_region() -> Result<String, String> {
     let region = Linux.run("slurp", &[]).await.map_err(|e| {
-        if e.starts_with("Не найден") {
-            "Установите slurp"
+        if e.starts_with(crate::lang::t("Не найден")) {
+            crate::lang::t("Установите slurp")
         } else {
-            "Выбор области отменён"
+            crate::lang::t("Выбор области отменён")
         }
     })?;
     match region.trim() {
-        "" => Err("Выбор области отменён".into()),
+        "" => Err(crate::lang::t("Выбор области отменён").into()),
         r => Ok(r.into()),
     }
 }
@@ -230,20 +239,21 @@ async fn run_tesseract_stdin(png: &[u8], lang: &str) -> Result<String, String> {
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|_| "Не удалось запустить tesseract".to_string())?;
+        .map_err(|_| crate::lang::t("Не удалось запустить tesseract").to_string())?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(png)
             .await
-            .map_err(|_| "Ошибка передачи изображения в tesseract".to_string())?;
+            .map_err(|_| crate::lang::t("Ошибка передачи изображения в tesseract").to_string())?;
     }
     let out = tokio::time::timeout(std::time::Duration::from_secs(15), child.wait_with_output())
         .await
-        .map_err(|_| "Таймаут tesseract".to_string())?
-        .map_err(|_| "Ошибка tesseract".to_string())?;
+        .map_err(|_| crate::lang::t("Таймаут tesseract").to_string())?
+        .map_err(|_| crate::lang::t("Ошибка tesseract").to_string())?;
     if !out.status.success() {
-        return Err(format!(
-            "tesseract ({lang}): установите tesseract-data-rus / tesseract-data-eng"
+        return Err(crate::tr!(
+            "tesseract ({}): установите tesseract-data-rus / tesseract-data-eng",
+            lang
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -263,18 +273,18 @@ pub async fn pick_color_hex() -> Result<String, String> {
             .output(),
     )
     .await
-    .map_err(|_| "Таймаут пипетки цвета".to_string())?
-    .map_err(|_| "Установите hyprpicker (pacman -S hyprpicker)".to_string())?;
+    .map_err(|_| crate::lang::t("Таймаут пипетки цвета").to_string())?
+    .map_err(|_| crate::lang::t("Установите hyprpicker (pacman -S hyprpicker)").to_string())?;
 
     if !out.status.success() {
-        return Err("Выбор цвета отменён".into());
+        return Err(crate::lang::t("Выбор цвета отменён").into());
     }
     let raw = String::from_utf8_lossy(&out.stdout).trim().to_uppercase();
     if is_valid_hex_color(&raw) {
         copy_text(&raw, false).await?;
         Ok(raw)
     } else {
-        Err("Не удалось определить HEX-цвет".into())
+        Err(crate::lang::t("Не удалось определить HEX-цвет").into())
     }
 }
 
@@ -293,7 +303,7 @@ pub async fn strip_clipboard_formatting() -> Result<String, String> {
         .replace(['\u{FEFF}', '\u{200B}'], "")
         .replace("\r\n", "\n");
     copy_text(&plain, secret).await?;
-    Ok("В буфере остался чистый текст".into())
+    Ok(crate::lang::t("В буфере остался чистый текст").into())
 }
 
 pub fn clean_url(text: &str) -> Option<String> {
@@ -354,12 +364,12 @@ pub async fn clipboard(url: bool) -> Result<(), String> {
     let secret = clipboard_is_secret().await;
     let old = read_clipboard().await?;
     let new = if url {
-        clean_url(&old).ok_or("В буфере нет ссылки с метками")?
+        clean_url(&old).ok_or(crate::lang::t("В буфере нет ссылки с метками"))?
     } else {
         convert(&old)
     };
     if old == new || read_clipboard().await? != old {
-        return Err("В буфере нечего исправлять".into());
+        return Err(crate::lang::t("В буфере нечего исправлять").into());
     }
     copy_text(&new, secret).await
 }
