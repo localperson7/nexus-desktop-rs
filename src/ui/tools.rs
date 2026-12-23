@@ -411,11 +411,51 @@ fn profile_effects(
 fn one_click_tools(app: &AppWindow, rt: &Handle) {
     let l = app.global::<Live>();
     let (weak, handle) = (app.as_weak(), rt.clone());
-    l.on_clip(move |url| {
+    l.on_preview_clip(move || {
+        let Some(a) = weak.upgrade() else { return };
+        let l = a.global::<Live>();
+        l.invoke_clear_preview();
+        let id = l.get_clip_generation();
+        let app = weak.clone();
+        handle.spawn(async move {
+            let result = automations::preview().await;
+            let _ = app.upgrade_in_event_loop(move |a| {
+                let live = a.global::<Live>();
+                if live.get_clip_generation() != id {
+                    return;
+                }
+                let (old, new, url) = match result {
+                    Ok(v) => v,
+                    Err(e) => return toast(&a, Err(e)),
+                };
+                live.set_clip_original(old.into());
+                live.set_clip_result(new.into());
+                live.set_clip_url(url);
+                let w = a.as_weak();
+                slint::Timer::single_shot(Duration::from_secs(20), move || {
+                    if let Some(a) = w.upgrade() {
+                        let l = a.global::<Live>();
+                        if l.get_clip_generation() == id {
+                            l.invoke_clear_preview();
+                        }
+                    }
+                });
+            });
+        });
+    });
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_clip(move |url, preview| {
+        let Some(a) = weak.upgrade() else { return };
+        let l = a.global::<Live>();
+        if preview && l.get_clip_result().is_empty() {
+            return;
+        }
+        let expected = preview.then(|| l.get_clip_original().to_string());
+        l.invoke_clear_preview();
         let app = weak.clone();
         let rt = handle.clone();
         handle.spawn(async move {
-            let result = automations::clipboard(url).await;
+            let result = automations::clipboard(url, expected).await;
             let _ = app.upgrade_in_event_loop(move |a| {
                 let change = match result {
                     Ok(change) => change,

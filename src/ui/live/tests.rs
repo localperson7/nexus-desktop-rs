@@ -426,6 +426,11 @@ fn pages_render(app: &AppWindow) {
     settle();
     press(app, "Буфер");
     settle();
+    l.set_clip_original("ghbdtn".into());
+    l.set_clip_result("привет".into());
+    settle();
+    element(app, "Заменить в буфере");
+    shot(app, "clipboard-preview");
     l.set_otp_code("482910".into());
     l.set_otp_source("Уведомление, Telegram".into());
     l.set_picked_hex("#00E5FF".into());
@@ -434,6 +439,7 @@ fn pages_render(app: &AppWindow) {
     element(app, "Очистить оформление в буфере");
     press(app, "Код получен");
     settle();
+    assert!(l.get_clip_result().is_empty() && l.get_clip_original().is_empty());
     press(app, "Настроить");
     settle();
     shot(app, "state-automation");

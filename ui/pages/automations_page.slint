@@ -35,7 +35,8 @@ component Hotkey inherits Row {
 export component AutomationsPage inherits Page {
     property <int> tab;
     property <bool> mail-form;
-    changed tab => { groups.to-top(); }
+    changed tab => { Live.clear-preview(); groups.to-top(); }
+    changed on => { if (!root.on) { Live.clear-preview(); } }
     // The combination under the pointer, or the first one.
     property <int> seen;
     property <int> hovered: k0.seen ? 0 : k1.seen ? 1 : k2.seen ? 2 : k3.seen ? 3 : -1;
@@ -102,10 +103,35 @@ export component AutomationsPage inherits Page {
             }
             Pane {
                 on: root.tab == 1;
+                Row {
+                    title: @tr("Текст или ссылка в буфере");
+                    TextAction { text: @tr("Предпросмотр"); clicked => { Live.preview-clip(); } }
+                }
+                Fold {
+                    open: Live.clip-result != "";
+                    VerticalLayout {
+                        spacing: Theme.u * 2;
+                        Note { text: Live.clip-url ? @tr("Ссылка без меток") : @tr("Исправленная раскладка"); }
+                        Text {
+                            text: Live.clip-result;
+                            color: Theme.text-1;
+                            font-size: Theme.fs-m;
+                            wrap: word-wrap;
+                            max-lines: 4;
+                            overflow: elide;
+                        }
+                        HorizontalLayout {
+                            spacing: Theme.u * 4;
+                            TextAction { text: @tr("Отмена"); clicked => { Live.clear-preview(); } }
+                            Rectangle { horizontal-stretch: 1; }
+                            Button { text: @tr("Заменить в буфере"); clicked => { Live.clip(Live.clip-url, true); } }
+                        }
+                    }
+                }
                 SwitchRow { title: @tr("Очищать ссылки"); note: @tr("Рекламные метки исчезают сразу после копирования"); checked <=> Live.clean; toggled => { Live.automate(); } }
                 Row {
                     title: @tr("Исправить раскладку в буфере");
-                    TextAction { text: @tr("Исправить"); clicked => { Live.clip(false); } }
+                    TextAction { text: @tr("Исправить"); clicked => { Live.clip(false, false); } }
                 }
                 Row {
                     title: @tr("Оставить только текст");

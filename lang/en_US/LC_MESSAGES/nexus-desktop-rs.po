@@ -1935,3 +1935,24 @@ msgstr "Original text restored"
 
 msgid "Буфер изменился. Отмена недоступна"
 msgstr "Clipboard changed. Cannot undo"
+
+msgid "Предпросмотр"
+msgstr "Preview"
+
+msgid "Текст или ссылка в буфере"
+msgstr "Clipboard text or link"
+
+msgid "Ссылка без меток"
+msgstr "Clean link"
+
+msgid "Исправленная раскладка"
+msgstr "Corrected layout"
+
+msgid "Заменить в буфере"
+msgstr "Replace in clipboard"
+
+msgid "Нет подходящего текста или ссылки с метками"
+msgstr "No suitable text or tracking link"
+
+msgid "Буфер изменился. Повторите просмотр"
+msgstr "Clipboard changed. Preview again"

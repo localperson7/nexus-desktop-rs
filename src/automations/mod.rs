@@ -383,12 +383,55 @@ impl ClipChange {
     }
 }
 
-pub async fn clipboard(url: bool) -> Result<Option<ClipChange>, String> {
-    let secret = Linux
+async fn protected_clipboard() -> bool {
+    Linux
         .run("wl-paste", &["--list-types"])
         .await
-        .map_or(true, |t| t.contains("x-kde-passwordManagerHint"));
+        .map_or(true, |types| {
+            types.trim().is_empty() || types.contains("x-kde-passwordManagerHint")
+        })
+}
+
+fn suggestion(text: &str) -> Option<(String, bool)> {
+    if text.is_empty()
+        || text.chars().count() > 512
+        || otp::extract_otp(text).is_some()
+        || text.chars().all(|c| !c.is_alphabetic())
+    {
+        return None;
+    }
+    if let Ok(url) = reqwest::Url::parse(text) {
+        if !url.username().is_empty() || url.password().is_some() {
+            return None;
+        }
+        return clean_url(text).map(|new| (new, true));
+    }
+    let new = convert(text);
+    (new != text).then_some((new, false))
+}
+
+pub async fn preview() -> Result<(String, String, bool), String> {
+    let blocked = || crate::lang::t("Нет подходящего текста или ссылки с метками").to_owned();
+    if protected_clipboard().await {
+        return Err(blocked());
+    }
     let old = read_clipboard().await?;
+    let (new, url) = suggestion(&old).ok_or_else(blocked)?;
+    if protected_clipboard().await || read_clipboard().await? != old {
+        return Err(blocked());
+    }
+    Ok((old, new, url))
+}
+
+pub async fn clipboard(url: bool, expected: Option<String>) -> Result<Option<ClipChange>, String> {
+    let secret = protected_clipboard().await;
+    let old = read_clipboard().await?;
+    if expected
+        .as_ref()
+        .is_some_and(|value| secret || value != &old)
+    {
+        return Err(crate::lang::t("Буфер изменился. Повторите просмотр").into());
+    }
     let new = if url {
         clean_url(&old).ok_or(crate::lang::t("В буфере нет ссылки с метками"))?
     } else {
@@ -398,10 +441,12 @@ pub async fn clipboard(url: bool) -> Result<Option<ClipChange>, String> {
         return Err(crate::lang::t("В буфере нечего исправлять").into());
     }
     copy_text(&new, secret).await?;
-    Ok((!secret && !url).then_some(ClipChange {
-        before: old,
-        after: new,
-    }))
+    Ok(
+        (!secret && (!url || expected.is_some())).then_some(ClipChange {
+            before: old,
+            after: new,
+        }),
+    )
 }
 
 #[cfg(test)]
@@ -417,6 +462,24 @@ mod tests {
         assert_eq!(change.original("привет", false), Some("ghbdtn"));
         assert_eq!(change.original("привет", true), None);
         assert_eq!(change.original("новый текст", false), None);
+    }
+
+    #[test]
+    fn preview_is_local_and_bounded() {
+        assert_eq!(suggestion("Ghbdtn"), Some(("Привет".into(), false)));
+        assert_eq!(
+            suggestion("https://example.org/a?utm_source=x&id=42#p"),
+            Some(("https://example.org/a?id=42#p".into(), true))
+        );
+        for input in [
+            "123456",
+            "Your verification code is 123456",
+            "https://example.org/",
+            "https://user:pass@test.org/?utm_source=x",
+            &"a".repeat(513),
+        ] {
+            assert_eq!(suggestion(input), None);
+        }
     }
 
     #[test]

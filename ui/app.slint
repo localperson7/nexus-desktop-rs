@@ -185,6 +185,7 @@ export component AppWindow inherits Window {
         focus-on-tab-navigation: false;
         focus-on-click: false;
         capture-key-pressed(e) => {
+            if (e.text == Key.Escape && Live.clip-result != "") { Live.clear-preview(); return accept; }
             if (e.text == Key.Escape && Live.toast-open) { Live.toast-open = false; return accept; }
             if (e.text == Key.Escape && Live.editing && root.active-page == 8) { Live.editing = false; return accept; }
             if (e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && !e.modifiers.meta) {
@@ -197,7 +198,7 @@ export component AppWindow inherits Window {
             if (e.modifiers.control && e.modifiers.shift && !e.modifiers.meta && !e.modifiers.alt) {
                 if (e.text == "o" || e.text == "O" || e.text == "щ" || e.text == "Щ") { Live.run-ocr(); return accept; }
                 if (e.text == "p" || e.text == "P" || e.text == "з" || e.text == "З") { Live.run-color-picker(); return accept; }
-                if (e.text == "r" || e.text == "R" || e.text == "к" || e.text == "К") { Live.clip(false); return accept; }
+                if (e.text == "r" || e.text == "R" || e.text == "к" || e.text == "К") { Live.clip(false, false); return accept; }
             }
             return reject;
         }

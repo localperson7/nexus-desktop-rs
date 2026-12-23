@@ -90,7 +90,17 @@ export global Live {
     in-out property <bool> alert;
     callback automate();
     callback copy-bind(int);
-    callback clip(bool);
+    callback clip(bool, bool);
+    callback preview-clip();
+    in-out property <string> clip-original;
+    in-out property <string> clip-result;
+    in-out property <bool> clip-url;
+    in-out property <int> clip-generation;
+    public function clear-preview() {
+        clip-generation += 1;
+        clip-original = "";
+        clip-result = "";
+    }
     callback undo-clip();
     in-out property <bool> can-undo;
     callback strip-formatting();

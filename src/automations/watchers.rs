@@ -175,7 +175,7 @@ pub async fn watch_clipboard_clean_urls(
                 tick = lines.next_line() => {
                     match tick {
                         Ok(Some(state)) => {
-                            if state != "sensitive" && super::clipboard(true).await.is_ok() {
+                            if state != "sensitive" && super::clipboard(true, None).await.is_ok() {
                                 on_cleaned(crate::lang::t("Из ссылки удалены рекламные метки").into());
                             }
                         }
