@@ -30,7 +30,7 @@ export component AudioPage inherits Page {
     // Voices of programs stand on the right, under the driver.
     property <length> strips: root.width - root.m * 2 - root.left - Theme.u * 14;
     scene: {
-        word: !root.ready ? "—" : root.channel.muted ? "ВЫКЛ" : round(volume.value) + "",
+        word: !root.ready ? (Live.audio-state != "" ? "НЕТ" : "") : root.channel.muted ? "ВЫКЛ" : round(volume.value) + "",
         x: root.m, y: root.top + root.body * 0.20,
         size: root.body * 0.50, room: root.width * 0.46,
         cx: root.width * 0.715, cy: root.top + root.body * 0.31, half: min(root.body * 0.38, root.width * 0.22), floor: 0, form: 1,
@@ -107,7 +107,7 @@ export component AudioPage inherits Page {
             alignment: end;
             padding-bottom: Theme.u * 3;
             Label { text: Live.mixer != "" ? Live.mixer : "Программы молчат"; font-weight: 700; font-size: Theme.fs-l; }
-            Note { text: "Здесь появится регулятор каждой программы, которая заиграет."; font-size: Theme.fs-m; }
+            Note { text: Live.mixer != "" ? "Проверьте, запущен ли PipeWire" : "Здесь появится регулятор каждой программы, которая заиграет."; font-size: Theme.fs-m; }
         }
         if Live.streams.length > 0: Flickable {
             width: 100%;

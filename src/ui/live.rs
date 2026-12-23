@@ -173,11 +173,22 @@ async fn controls(
     }
 }
 
+/// The tools answer in English; the only failure they share is worth a plain sentence.
+fn audio_problem(error: &str) -> String {
+    let text = error.to_lowercase();
+    if text.contains("connect") {
+        "Звуковой сервер не отвечает".into()
+    } else {
+        error.into()
+    }
+}
+
 async fn refresh_audio(weak: &slint::Weak<AppWindow>) {
     let (devices, streams) = tokio::join!(audio::read(&Linux), audio::list(&Linux));
     let _ = weak.upgrade_in_event_loop(move |app| {
         let l = app.global::<Live>();
-        l.set_mixer(streams.as_ref().err().cloned().unwrap_or_default().into());
+        let problem = |e: Option<&String>| e.map(|e| audio_problem(e)).unwrap_or_default();
+        l.set_mixer(problem(streams.as_ref().err()).into());
         let rows = streams
             .unwrap_or_default()
             .into_iter()
@@ -188,7 +199,7 @@ async fn refresh_audio(weak: &slint::Weak<AppWindow>) {
                 muted,
             });
         update_rows(l.get_streams(), rows.collect(), |m| l.set_streams(m));
-        l.set_audio_state(devices.as_ref().err().cloned().unwrap_or_default().into());
+        l.set_audio_state(problem(devices.as_ref().err()).into());
         let [output, input] = devices.unwrap_or_default().map(channel);
         if !same_channel(&output, &l.get_output()) {
             l.set_output(output);
