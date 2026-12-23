@@ -5,18 +5,15 @@ use crate::{
     intelligence::byok,
 };
 
-/// Shows the saved options. The night profile borrows the neutral theme without saving it.
+/// Shows the saved options. The night profile borrows the dark scene without saving it.
 pub(super) fn apply(app: &AppWindow, cfg: &AppConfig) {
     let o = &cfg.options;
     let l = app.global::<Live>();
     let theme = app.global::<Theme>();
     let night = cfg.active_profile == "Ночной";
-    theme.set_preset(if night { 3 } else { o.theme.clamp(0, 3) });
-    theme.set_tint(if night { 5 } else { o.accent.clamp(0, 5) });
-    theme.set_mode(o.mode.clamp(0, 2));
-    theme.set_glow(o.glow.clamp(0, 100) as f32);
-    theme.set_radius(o.radius.clamp(0, 20) as f32);
-    theme.set_opacity(o.opacity.clamp(50, 100) as f32);
+    theme.set_mode(if night { 0 } else { o.mode.clamp(0, 2) });
+    theme.set_matter(o.matter.clamp(0, 100) as f32);
+    theme.set_quality(o.quality.clamp(0, 2));
     theme.set_reduced_motion(cfg.motion_reduced());
     l.set_user_name(o.user_name.clone().into());
     l.set_startup(o.start.clamp(0, 8));
@@ -168,13 +165,10 @@ fn read_options(app: &AppWindow, c: &mut AppConfig) {
     let night = c.active_profile == "Ночной";
     let o: &mut Options = &mut c.options;
     if !night {
-        o.theme = theme.get_preset();
-        o.accent = theme.get_tint();
+        o.mode = theme.get_mode();
     }
-    o.mode = theme.get_mode();
-    o.glow = theme.get_glow().round() as i32;
-    o.radius = theme.get_radius().round() as i32;
-    o.opacity = theme.get_opacity().round() as i32;
+    o.matter = theme.get_matter().round() as i32;
+    o.quality = theme.get_quality();
     o.user_name = l.get_user_name().trim().chars().take(40).collect();
     o.start = l.get_startup();
     o.tray = l.get_keep_in_tray();

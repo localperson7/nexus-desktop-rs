@@ -211,9 +211,12 @@ pub async fn watch_caffeine(
                     "--what=idle:sleep",
                     "--who=NEXUS Desktop",
                     "--why=Не гасить экран",
-                    "sleep",
-                    "infinity",
+                    "tail",
+                    "-f",
+                    "/dev/null",
                 ])
+                // Ends together with NEXUS even if it is killed.
+                .arg(format!("--pid={}", std::process::id()))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -291,7 +294,9 @@ pub async fn watch_hotkeys(
                 Err(e) => {
                     // Not retried here: `created` makes the exit path try the removal again.
                     applied[i] = false;
-                    on_problem(want.then_some(key), e);
+                    // Only a combination taken by someone else is switched off for good; while
+                    // Hyprland does not answer, the choice of the user stays.
+                    on_problem((want && e.contains("занято")).then_some(key), e);
                 }
             }
         }

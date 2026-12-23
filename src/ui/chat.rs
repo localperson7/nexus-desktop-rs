@@ -207,7 +207,7 @@ pub(super) fn wire(
         }
         let model_name = l.get_model_name();
         if options.cloud && !l.get_cloud_ready() {
-            return l.set_chat_state("Укажите модель и ключ в блоке «Кто отвечает»".into());
+            return l.set_chat_state("Укажите модель и ключ на вкладке «Облако»".into());
         }
         if !options.cloud && (!l.get_ollama() || l.get_model_index() < 0) {
             return l

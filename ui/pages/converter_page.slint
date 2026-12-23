@@ -1,56 +1,57 @@
-import { Theme } from "../theme.slint";
+import { Ease, Stage, Theme } from "../theme.slint";
 import { Live } from "../live.slint";
-import { LineIcon } from "../components/line_icon.slint";
 import { FileList, JobProgress } from "../components/files.slint";
-import { Button, Card, FocusRing, Label, Note, Page, Segmented, Spacer } from "../components/kit.slint";
+import { Arrive, Button, Choice, Display, Foot, FocusRing, Label, Note, Page, Press, Select, TextAction } from "../components/kit.slint";
 
-component Wedge inherits Rectangle {
-    in property <int> index;
-    in property <string> label;
-    in property <bool> selected;
-    in property <bool> hovered;
-    callback chosen();
-    property <angle> from: index * 40deg - 109deg;
-    property <angle> to: self.from + 38deg;
-    property <angle> mid: self.from + 19deg;
-    width: 100%;
-    height: 100%;
-    Path {
-        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
-        fill: root.selected ? Theme.accent : root.hovered ? Theme.hover : Theme.raised;
-        MoveTo { x: 50 + 23 * cos(root.from); y: 50 + 23 * sin(root.from); }
-        LineTo { x: 50 + 48 * cos(root.from); y: 50 + 48 * sin(root.from); }
-        ArcTo { radius-x: 48; radius-y: 48; x: 50 + 48 * cos(root.to); y: 50 + 48 * sin(root.to); sweep: true; }
-        LineTo { x: 50 + 23 * cos(root.to); y: 50 + 23 * sin(root.to); }
-        ArcTo { radius-x: 23; radius-y: 23; x: 50 + 23 * cos(root.from); y: 50 + 23 * sin(root.from); }
-        Close { }
+component Format inherits Press {
+    in property <string> text;
+    in property <bool> chosen;
+    in property <length> size;
+    out property <length> ink-width: word.text-width;
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    width: word.text-width;
+    height: word.height + Theme.u * 4;
+    FocusRing { shown: root.focused; }
+    word := Display {
+        x: 0;
+        width: 100%;
+        size: root.size;
+        text: root.text;
+        ink: root.chosen ? Theme.text-1 : root.hovered ? Theme.text-2 : Theme.text-3.with-alpha(0.75);
     }
     Rectangle {
-        width: parent.width * 0.2;
-        height: self.width;
-        x: parent.width * (0.5 + 0.355 * cos(root.mid)) - self.width / 2;
-        y: parent.height * (0.5 + 0.355 * sin(root.mid)) - self.height / 2;
-        accessible-role: radio-button;
-        accessible-label: root.label;
-        accessible-checkable: true;
-        accessible-checked: root.selected;
-        accessible-action-default => { root.chosen(); }
-        fs := FocusScope {
-            focus-on-click: false;
-            key-pressed(e) => {
-                if (e.text == " " || e.text == Key.Return) { root.chosen(); return accept; }
-                return reject;
+        x: 0;
+        y: parent.height - 3px;
+        height: 3px;
+        width: root.chosen ? parent.width : 0px;
+        background: Theme.text-1;
+        animate width { duration: root.chosen ? Theme.normal * 1.3 : 0ms; easing: Ease.out; }
+    }
+}
+
+component Picture inherits Rectangle {
+    in property <image> picture;
+    in property <string> name;
+    in property <string> size;
+    VerticalLayout {
+        spacing: Theme.u;
+        Rectangle {
+            vertical-stretch: 1;
+            Image {
+                width: 100%; height: 100%;
+                source: root.picture;
+                image-fit: contain;
+                horizontal-alignment: left;
+                vertical-alignment: bottom;
+                accessible-role: image;
+                accessible-label: root.name;
             }
         }
-        FocusRing { shown: fs.has-focus; }
-        Label {
-            width: 100%;
-            height: 100%;
-            text: root.label;
-            font-weight: 600;
-            horizontal-alignment: center;
-            color: root.selected ? Theme.on-accent : Theme.text-1;
-        }
+        Label { text: root.name + (root.size != "" ? ", " + root.size : ""); font-size: Theme.fs-s; vertical-stretch: 0; }
     }
 }
 
@@ -58,118 +59,113 @@ export component ConverterPage inherits Page {
     property <int> format;
     property <int> quality;
     property <[string]> names: ["MP4", "WebM", "GIF", "MP3", "WAV", "FLAC", "PNG", "JPG", "WebP"];
+    property <[string]> kinds: ["Видео", "Звук", "Картинка"];
     // WAV, FLAC and PNG are lossless: there is nothing to trade.
     property <bool> lossless: root.format >= 4 && root.format <= 6;
     property <string> source: Live.source;
     property <bool> working: Live.working;
+    property <bool> mine: Live.working && !Live.working-download;
     changed working => { if (!root.working) { Live.preview(root.source, root.format); } }
     changed source => { Live.preview(root.source, root.format); }
     changed format => { Live.preview(root.source, root.format); }
-    HorizontalLayout {
-        spacing: Theme.gap;
-        Card {
-            title: "Во что преобразовать";
-            horizontal-stretch: 5;
-            preferred-width: 0px;
-            Rectangle {
-                vertical-stretch: 1;
-                min-height: Theme.u * 76;
-                wheel := Rectangle {
-                    width: min(parent.width, parent.height, Theme.u * 116);
-                    height: self.width;
-                    ring := TouchArea {
-                        property <float> dx: (self.mouse-x - self.width / 2) / self.width;
-                        property <float> dy: (self.mouse-y - self.height / 2) / self.width;
-                        property <float> radius: sqrt(self.dx * self.dx + self.dy * self.dy);
-                        property <int> at: self.radius > 0.23 && self.radius < 0.48 ? floor(mod(atan2(self.dy, self.dx) / 1deg + 470, 360) / 40) : -1;
-                        mouse-cursor: self.at >= 0 ? pointer : default;
-                        clicked => { if (self.at >= 0) { root.format = self.at; } }
-                    }
-                    for name[i] in root.names: Wedge {
-                        index: i;
-                        hovered: ring.has-hover && ring.at == i;
-                        label: name;
-                        selected: root.format == i;
-                        chosen => { root.format = i; }
-                    }
-                    Rectangle {
-                        width: parent.width * 0.4;
-                        height: self.width;
-                        border-radius: self.width / 2;
-                        background: pick.has-hover ? Theme.hover : Theme.field;
-                        border-width: 2px;
-                        border-color: Live.source != "" ? Theme.accent : Theme.line-strong;
-                        animate background, border-color { duration: Theme.fast; }
-                        accessible-role: button;
-                        accessible-label: "Выбрать файл";
-                        accessible-action-default => { Live.pick(); }
-                        centre := FocusScope {
-                            focus-on-click: false;
-                            key-pressed(e) => {
-                                if (e.text == " " || e.text == Key.Return) { Live.pick(); return accept; }
-                                return reject;
-                            }
-                        }
-                        FocusRing { shown: centre.has-focus; radius: parent.width / 2; }
-                        pick := TouchArea { mouse-cursor: pointer; clicked => { Live.pick(); } }
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: Theme.u;
-                            HorizontalLayout {
-                                alignment: center;
-                                LineIcon { symbol: Live.source != "" ? "check" : "file"; size: Theme.icon * 1.4; ink: Live.source != "" ? Theme.accent : Theme.text-2; }
-                            }
-                            Label { text: Live.source != "" ? "Другой файл" : "Выбрать файл"; horizontal-alignment: center; font-weight: 500; }
+    property <length> left: max(root.width * 0.47, 450px);
+    property <length> right: root.width - root.left - root.m * 3;
+    property <bool> pictures: Live.has-source-image || Live.has-result-image;
+    scene: {
+        // The bridge of matter between the two words is the arrow.
+        word: Live.source != "" && Live.source-kind != "" ? Live.source-kind : "ФАЙЛ", end: root.names[root.format].to-uppercase(),
+        x: root.m, y: root.top + root.body * 0.095,
+        size: min(root.body * 0.40, root.width * 0.205), room: root.width * 0.40,
+        cx: root.width * 0.545, cy: root.top + root.body * 0.27,
+        half: min(root.body * 0.30, root.width * 0.138), floor: 0, form: 5,
+        a: root.mine ? 1 : Live.source != "" ? 0.55 : 0,
+        b: root.mine ? max(0.04, Live.fraction) : Live.converted ? 1 : 0,
+        c: 1, d: floor(root.format / 3) + 1,
+    };
+
+    Arrive {
+        on: root.on; order: 1;
+        x: root.m; y: root.top + root.body * 0.42;
+        width: root.left; height: root.bottom - self.y - Theme.u * 3;
+        VerticalLayout {
+            alignment: start;
+            for kind[k] in root.kinds: Rectangle {
+                height: root.body * 0.118;
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                HorizontalLayout {
+                    spacing: root.left * 0.045;
+                    Label { text: kind; width: Theme.u * 24; color: floor(root.format / 3) == k ? Theme.text-1 : Theme.text-2; font-weight: 700; }
+                    for i in 3: VerticalLayout {
+                        alignment: center;
+                        Format {
+                            size: min(root.body * 0.105, root.left * 0.115);
+                            text: root.names[k * 3 + i];
+                            chosen: root.format == k * 3 + i;
+                            clicked => { root.format = k * 3 + i; }
                         }
                     }
                 }
+            }
+            Rectangle { height: Theme.u * 3; }
+            Choice {
+                label: "Качество";
+                model: ["Высокое", "Среднее", "Меньше файл"];
+                index <=> root.quality;
+                enabled: !root.lossless;
+            }
+            Note { height: Theme.u * 9; text: root.lossless ? root.names[root.format] + " сохраняет без потерь, выбирать качество не нужно" : "Исходный файл не изменится"; }
+        }
+    }
+
+    Arrive {
+        on: root.on; order: 2;
+        x: root.width - root.m - root.right; y: root.top + root.body * 0.565;
+        width: root.right; height: root.bottom - self.y - Theme.u * 3;
+        VerticalLayout {
+            if root.mine: JobProgress { name: "Преобразование"; }
+            if root.pictures: HorizontalLayout {
+                height: root.body * 0.22;
+                vertical-stretch: 0;
+                spacing: Theme.u * 5;
+                if Live.has-source-image: Picture { horizontal-stretch: 1; preferred-width: 0px; picture: Live.source-image; name: "Было"; size: Live.source-size; }
+                if Live.has-result-image: Picture { horizontal-stretch: 1; preferred-width: 0px; picture: Live.result-image; name: "Стало"; size: Live.result-size; }
+            }
+            if root.pictures || root.mine: Rectangle { height: Theme.u * 5; }
+            FileList {
+                title: "Готовые файлы";
+                files: Live.conversions;
+                empty-note: "Здесь появятся файлы, преобразованные с момента запуска";
+            }
+        }
+    }
+
+    Foot {
+        y: root.bottom;
+        on: root.on;
+        HorizontalLayout {
+            spacing: Theme.u * 6;
+            horizontal-stretch: 1;
+            if Live.source != "": TextAction { text: "Другой файл"; icon: "file"; enabled: !root.mine; clicked => { Live.pick(); } }
+            Note {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                wrap: no-wrap;
+                overflow: elide;
+                text: !Live.has-ffmpeg ? "Нужен ffmpeg: sudo pacman -S ffmpeg"
+                    : Live.working && Live.working-download ? "Идёт загрузка видео, преобразование станет доступно после неё"
+                    : Live.source == "" ? "Подойдёт видео, звук или картинка" : Live.source-name + " станет " + Live.destination-name + " в папке " + Live.destination-folder;
             }
         }
         VerticalLayout {
-            width: Theme.u * 96;
-            spacing: Theme.gap;
-            Card {
-                title: "Преобразование в " + root.names[root.format];
-                vertical-stretch: 0;
-                VerticalLayout {
-                    spacing: Theme.u;
-                    Note { text: "Исходный файл"; }
-                    Label { text: Live.source != "" ? Live.source-name : "Не выбран"; color: Live.source != "" ? Theme.text-1 : Theme.text-3; min-width: 0px; }
+            alignment: center;
+            Button {
+                text: Live.source == "" ? "Выбрать файл" : "Преобразовать";
+                primary: true;
+                height: Theme.u * 10;
+                enabled: !Live.working && Live.has-ffmpeg;
+                clicked => {
+                    if (Live.source == "") { Live.pick(); } else { Live.start(false, Live.source, root.format, root.quality); }
                 }
-                VerticalLayout {
-                    spacing: Theme.u;
-                    Note { text: root.lossless ? "Качество: " + root.names[root.format] + " сохраняет без потерь" : "Качество"; }
-                    Segmented {
-                        label: "Качество";
-                        model: ["Высокое", "Среднее", "Меньше файл"];
-                        index <=> root.quality;
-                        enabled: !root.lossless;
-                    }
-                }
-                VerticalLayout {
-                    spacing: Theme.u;
-                    Note { text: "Результат сохранится рядом, исходник не изменится"; }
-                    Label { text: Live.source != "" ? Live.destination-name : "—"; min-width: 0px; }
-                    if Live.source != "": Note { text: Live.destination-folder; }
-                }
-                if Live.working && !Live.working-download: JobProgress { name: "Преобразование"; }
-                if !Live.working || Live.working-download: Button {
-                    text: Live.source == "" ? "Выбрать файл" : "Преобразовать";
-                    primary: true;
-                    enabled: !Live.working && Live.has-ffmpeg;
-                    clicked => {
-                        if (Live.source == "") { Live.pick(); } else { Live.start(false, Live.source, root.format, root.quality); }
-                    }
-                }
-                if Live.working && Live.working-download: Note { text: "Идёт загрузка видео, преобразование станет доступно после неё."; }
-                if !Live.has-ffmpeg: Note { text: "Установите ffmpeg: sudo pacman -S ffmpeg"; color: Theme.warn; }
-            }
-            FileList {
-                title: "Готовые файлы";
-                vertical-stretch: 1;
-                files: Live.conversions;
-                empty-title: "Пока ничего нет";
-                empty-note: "Здесь появятся файлы, преобразованные с момента запуска.";
             }
         }
     }

@@ -1,8 +1,8 @@
 import { Channel, Core, Entry, FileRow, Live, Preset, Process, Storage, Stream, Telemetry, Tool } from "live.slint";
-import { Theme } from "theme.slint";
+import { Ease, Scene, Stage, Theme } from "theme.slint";
 import { LineIcon } from "components/line_icon.slint";
 import { NexusLogo } from "components/nexus_logo.slint";
-import { FocusRing, IconButton, Label, PageFrame } from "components/kit.slint";
+import { Display, FocusRing, IconButton, Label, Note, Press, TextAction } from "components/kit.slint";
 import { HomePage } from "pages/home_page.slint";
 import { AudioPage } from "pages/audio_page.slint";
 import { MonitorPage } from "pages/monitor_page.slint";
@@ -13,45 +13,37 @@ import { MediaPage } from "pages/media_page.slint";
 import { SettingsPage } from "pages/settings_page.slint";
 import { ProfilesPage } from "pages/profiles_page.slint";
 
-export { Channel, Core, Entry, FileRow, Live, Preset, Process, Storage, Stream, Telemetry, Theme, Tool }
+export { Channel, Core, Entry, FileRow, Live, Preset, Process, Stage, Storage, Stream, Telemetry, Theme, Tool }
 
-struct Section { page: int, icon: string, title: string }
+struct Section { page: int, title: string }
 
-component NavItem inherits Rectangle {
-    in property <Section> section;
+component NavItem inherits Press {
+    in property <string> title;
     in property <bool> active;
-    callback clicked();
+    callback placed(length, length);
+    out property <length> span: words.preferred-width;
     accessible-role: tab;
-    accessible-label: root.section.title;
+    accessible-label: root.title;
     accessible-item-selected: root.active;
     accessible-action-default => { root.clicked(); }
-    border-radius: Theme.r-s;
-    background: !root.active && ta.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.fast; }
-    fs := FocusScope {
-        focus-on-click: false;
-        key-pressed(e) => {
-            if (e.text == " " || e.text == Key.Return) { root.clicked(); return accept; }
-            return reject;
-        }
-    }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    FocusRing { shown: fs.has-focus; }
-    HorizontalLayout {
-        padding-left: Theme.u * 3;
-        padding-right: Theme.u * 2;
-        spacing: Theme.u * 2.5;
-        VerticalLayout {
-            alignment: center;
-            LineIcon { symbol: root.section.icon; ink: root.active ? Theme.accent : ta.has-hover ? Theme.text-1 : Theme.text-2; }
-        }
-        Label {
-            horizontal-stretch: 1;
-            min-width: 0px;
-            text: root.section.title;
-            font-weight: root.active ? 600 : 400;
-            color: root.active || ta.has-hover ? Theme.text-1 : Theme.text-2;
-        }
+    width: words.preferred-width;
+    horizontal-stretch: 0;
+    // The page is told where its word stands, so the line above can flow to it.
+    property <length> at: root.x;
+    function tell() { if (root.active) { root.placed(root.x, root.span); } }
+    changed active => { root.tell(); }
+    changed at => { root.tell(); }
+    changed span => { root.tell(); }
+    init => { root.tell(); }
+    FocusRing { shown: root.focused; }
+    words := Text {
+        height: 100%;
+        text: root.title;
+        vertical-alignment: center;
+        font-size: Theme.fs-m;
+        font-weight: 700;
+        color: root.active || root.hovered ? Theme.text-1 : Theme.text-2;
+        animate color { duration: Theme.fast; }
     }
 }
 
@@ -72,52 +64,102 @@ export component Tray inherits SystemTrayIcon {
 
 export component AppWindow inherits Window {
     title: "NEXUS Desktop";
-    background: Theme.bg;
+    // With OpenGL the room is painted by the renderer, dithered and under everything.
+    background: Stage.room ? transparent : Theme.room;
     preferred-width: 1280px;
     preferred-height: 780px;
     min-width: 960px;
     min-height: 640px;
+    default-font-family: Theme.sans;
     default-font-size: Theme.fs-m;
     forward-focus: shortcuts;
 
     in-out property <int> active-page;
     // Page numbers are stored in the settings file; only the order here is free to change.
     property <[Section]> sections: [
-        { page: 0, icon: "grid", title: "Панель управления" },
-        { page: 2, icon: "monitor", title: "Монитор системы" },
-        { page: 1, icon: "sound", title: "Аудиостудия" },
-        { page: 3, icon: "chat", title: "NEXUS Интеллект" },
-        { page: 4, icon: "flow", title: "Автоматизации" },
-        { page: 8, icon: "layers", title: "Профили" },
-        { page: 5, icon: "convert", title: "Конвертер" },
-        { page: 6, icon: "media", title: "Видео" },
-        { page: 7, icon: "settings", title: "Настройки" },
+        { page: 0, title: "Пульт" },
+        { page: 2, title: "Монитор" },
+        { page: 1, title: "Звук" },
+        { page: 3, title: "Интеллект" },
+        { page: 4, title: "Автоматика" },
+        { page: 8, title: "Профили" },
+        { page: 5, title: "Конвертер" },
+        { page: 6, title: "Видео" },
+        { page: 7, title: "Настройки" },
     ];
-    property <[int]> place: [0, 2, 1, 3, 4, 6, 7, 8, 5];
-    property <length> nav: Theme.u * 10;
 
     property <float> fit: min(root.width / 1280px, root.height / 720px);
     property <float> wanted-scale: clamp(1 + (root.fit - 1) * 0.5, 0.9, 1.6);
     changed wanted-scale => { Theme.scale = root.wanted-scale; }
-    init => { Theme.scale = root.wanted-scale; }
     changed active-page => { Live.page(root.active-page); }
+    property <int> unfocus: Stage.unfocus;
+    changed unfocus => { shortcuts.focus(); }
 
-    Rectangle {
-        x: parent.width * 0.35;
-        y: -self.height * 0.55;
-        width: parent.width * 0.8;
-        height: self.width * 0.8;
-        background: @radial-gradient(circle, Theme.ambient-glow 0%, transparent 70%);
-        visible: Theme.glow > 0;
+    property <Scene> scene: root.active-page == 0 ? home.scene : root.active-page == 1 ? audio.scene
+        : root.active-page == 2 ? monitor.scene : root.active-page == 3 ? intelligence.scene
+        : root.active-page == 4 ? automations.scene : root.active-page == 5 ? converter.scene
+        : root.active-page == 6 ? media.scene : root.active-page == 7 ? settings.scene : profiles.scene;
+    function stage() {
+        Stage.center-x = root.scene.cx / 1px;
+        Stage.center-y = root.scene.cy / 1px;
+        Stage.half = root.scene.half / 1px;
+        Stage.floor = root.scene.floor;
+        Stage.form = root.scene.form;
+        Stage.a = root.scene.a;
+        Stage.b = root.scene.b;
+        Stage.c = root.scene.c;
+        Stage.d = root.scene.d;
+    }
+    changed scene => { root.stage(); }
+    init => { Theme.scale = root.wanted-scale; root.stage(); }
+
+    // One layer behind the matter: the largest word of the open page.
+    for page in 9: Display {
+        property <Scene> s: root.active-page == page ? root.scene : { size: 100px, room: 100px };
+        visible: root.active-page == page && self.s.word != "";
+        on: root.active-page == page;
+        x: self.s.x;
+        y: self.s.y;
+        width: self.s.room;
+        room: self.s.room;
+        size: self.s.size;
+        text: self.s.word;
+    }
+    Display {
+        visible: self.text != "";
+        on: self.text != "";
+        x: root.width - Theme.margin - self.width;
+        y: root.scene.y;
+        width: self.text-width;
+        size: root.scene.size;
+        text: root.scene.end;
+    }
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: Stage.matter;
+        opacity: Stage.live ? 1 : 0;
+        accessible-role: none;
+    }
+    feel := TouchArea {
+        changed mouse-x => { Stage.pointer-x = self.mouse-x / 1px; }
+        changed mouse-y => { Stage.pointer-y = self.mouse-y / 1px; }
+        changed has-hover => { Stage.pointer-in = self.has-hover; }
+        changed pressed => { if (self.pressed) { Stage.pressed = true; shortcuts.focus(); } }
     }
 
     // Holds the focus until a control takes it, so shortcuts work right after start.
     shortcuts := FocusScope {
         focus-on-tab-navigation: false;
+        focus-on-click: false;
         capture-key-pressed(e) => {
+            if (e.text == Key.Escape && Live.toast-open) { Live.toast-open = false; return accept; }
+            if (e.text == Key.Escape && Live.editing && root.active-page == 8) { Live.editing = false; return accept; }
             if (e.modifiers.control && !e.modifiers.shift && !e.modifiers.alt && !e.modifiers.meta) {
                 if (e.text.is-float() && e.text.to-float() >= 1 && e.text.to-float() <= 9) {
                     root.active-page = root.sections[e.text.to-float() - 1].page;
+                    self.focus();
                     return accept;
                 }
             }
@@ -128,124 +170,105 @@ export component AppWindow inherits Window {
             }
             return reject;
         }
-        HorizontalLayout {
-            Rectangle {
-                width: Theme.u * 54;
-                background: Theme.panel;
-                animate background { duration: Theme.normal; }
-                Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+        nav := Rectangle {
+            y: 0;
+            height: Theme.nav;
+            HorizontalLayout {
+                padding-left: Theme.margin;
+                padding-right: Theme.margin - Theme.u * 2;
+                spacing: Theme.u * 7;
                 VerticalLayout {
-                    padding: Theme.u * 3;
-                    padding-top: Theme.u * 5;
-                    spacing: Theme.u * 5;
-                    HorizontalLayout {
-                        padding-left: Theme.u * 2;
-                        spacing: Theme.u * 2.5;
-                        vertical-stretch: 0;
-                        NexusLogo { size: Theme.u * 7; }
-                        Text {
-                            text: "NEXUS";
-                            color: Theme.text-1;
-                            font-size: Theme.u * 5;
-                            font-weight: 600;
-                            letter-spacing: 2px;
-                            vertical-alignment: center;
+                    alignment: center;
+                    NexusLogo { size: Theme.u * 6.5; }
+                }
+                row := Rectangle {
+                    horizontal-stretch: 1;
+                    accessible-role: tab-list;
+                    accessible-label: "Разделы";
+                    tabs := HorizontalLayout {
+                        alignment: start;
+                        spacing: clamp((root.width - Theme.u * 246) / 9, Theme.u * 4, Theme.u * 9);
+                        for s in root.sections: NavItem {
+                            title: s.title;
+                            active: root.active-page == s.page;
+                            clicked => { root.active-page = s.page; if (!self.focused) { shortcuts.focus(); } }
+                            placed(x, w) => { mark.near = x; mark.far = x + w; }
                         }
                     }
-                    Rectangle {
-                        vertical-stretch: 1;
-                        accessible-role: tab-list;
-                        accessible-label: "Разделы";
-                        Rectangle {
-                            y: root.place[root.active-page] * (root.nav + 2px);
-                            height: root.nav;
-                            border-radius: Theme.r-s;
-                            background: Theme.accent-soft;
-                            animate y { duration: Theme.normal; easing: ease-out; }
-                        }
-                        for s[i] in root.sections: NavItem {
-                            y: i * (root.nav + 2px);
-                            height: root.nav;
-                            section: s;
-                            active: root.active-page == s.page;
-                            clicked => { root.active-page = s.page; }
-                        }
+                    // Both ends of the line travel at their own pace.
+                    mark := Rectangle {
+                        property <length> near;
+                        property <length> far;
+                        animate near { duration: Theme.travel * 0.7; easing: Ease.out; }
+                        animate far { duration: Theme.travel; easing: Ease.out; }
+                        x: min(self.near, self.far);
+                        y: parent.height - 3px;
+                        width: max(2px, abs(self.far - self.near));
+                        height: 3px;
+                        background: Theme.text-1;
                     }
                 }
-            }
-            Rectangle {
-                horizontal-stretch: 1;
-                VerticalLayout {
-                    width: min(parent.width, Theme.u * 370);
-                    padding: Theme.u * 5;
-                    padding-top: Theme.u * 4;
-                    spacing: Theme.u * 3;
-                    HorizontalLayout {
-                        height: Theme.u * 9;
-                        spacing: Theme.gap;
-                        Text {
-                            horizontal-stretch: 1;
-                            text: root.active-page == 0 && Live.user-name != "" ? "Здравствуйте, " + Live.user-name : root.sections[root.place[root.active-page]].title;
-                            color: Theme.text-1;
-                            font-size: Theme.fs-xl;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            overflow: elide;
-                        }
-                        if Live.alert: Label { text: "Видеокарта загружена на 95% и больше"; color: Theme.warn; font-size: Theme.fs-s; }
-                        if Live.paused: Label { text: "Мониторинг на паузе"; color: Theme.warn; font-size: Theme.fs-s; }
-                        Label { text: Telemetry.clock; color: Theme.text-2; font-size: Theme.fs-s; }
+                if root.width > 1240px && !Live.paused && !Live.alert: Note { text: Telemetry.clock; wrap: no-wrap; }
+                HorizontalLayout {
+                    spacing: Theme.u;
+                    if Live.alert && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "alert"; active: true; label: "Видеокарта загружена на 95% и больше"; clicked => { root.active-page = 2; } } }
+                    if Live.paused && root.width <= 1120px: VerticalLayout { alignment: center; IconButton { icon: "play"; active: true; label: "Датчики на паузе. Продолжить опрос"; clicked => { Live.toggle-monitoring(); } } }
+                    if Live.alert && root.width > 1120px: TextAction { text: "Видеокарта 95%"; icon: "alert"; label: "Видеокарта загружена на 95% и больше. Открыть монитор"; clicked => { root.active-page = 2; } }
+                    if Live.paused && root.width > 1120px: TextAction { text: "Датчики на паузе"; icon: "play"; label: "Датчики на паузе. Продолжить опрос"; clicked => { Live.toggle-monitoring(); } }
+                    if (Live.paused || Live.alert) && root.width > 1120px: Rectangle { width: Theme.u * 3; }
+                    VerticalLayout {
+                        alignment: center;
                         IconButton {
                             icon: Theme.light ? "moon" : "sun";
                             label: Theme.light ? "Тёмное оформление" : "Светлое оформление";
+                            enabled: Live.active-profile != "Ночной";
                             clicked => { Theme.mode = Theme.light ? 0 : 1; Live.save(); }
                         }
                     }
-                    Rectangle {
-                        vertical-stretch: 1;
-                        PageFrame { selected: root.active-page == 0; HomePage { open(n) => { root.active-page = n; } } }
-                        PageFrame { selected: root.active-page == 1; AudioPage { } }
-                        PageFrame { selected: root.active-page == 2; MonitorPage { } }
-                        PageFrame { selected: root.active-page == 3; IntelligencePage { } }
-                        PageFrame { selected: root.active-page == 4; AutomationsPage { } }
-                        PageFrame { selected: root.active-page == 5; ConverterPage { } }
-                        PageFrame { selected: root.active-page == 6; MediaPage { } }
-                        PageFrame { selected: root.active-page == 7; SettingsPage { } }
-                        PageFrame { selected: root.active-page == 8; ProfilesPage { } }
-                    }
                 }
             }
+            Rectangle { x: Theme.margin / 2; y: parent.height - 1px; width: parent.width - Theme.margin; height: 1px; background: Theme.line-strong; }
         }
+        home := HomePage { on: root.active-page == 0; open(n) => { root.active-page = n; } }
+        audio := AudioPage { on: root.active-page == 1; }
+        monitor := MonitorPage { on: root.active-page == 2; }
+        intelligence := IntelligencePage { on: root.active-page == 3; }
+        automations := AutomationsPage { on: root.active-page == 4; }
+        converter := ConverterPage { on: root.active-page == 5; }
+        media := MediaPage { on: root.active-page == 6; }
+        settings := SettingsPage { on: root.active-page == 7; }
+        profiles := ProfilesPage { on: root.active-page == 8; }
     }
 
     // One message at a time; a newer one replaces the older. Rust starts the countdown.
     message := Rectangle {
         property <float> shown: Live.toast-open ? 1 : 0;
-        animate shown { duration: Theme.normal; easing: ease-out; }
-        x: (parent.width - self.width) / 2 + Theme.u * 27;
-        // Over the empty middle of the header, where it hides no controls.
-        y: Theme.u * 4 - 8px * (1 - self.shown);
-        width: min(Theme.u * 150, words.preferred-width + Theme.u * 18);
-        height: words.preferred-height + Theme.u * 5;
+        animate shown { duration: Theme.normal; easing: Ease.out; }
+        // Under the sections, over the title: hides no controls.
+        x: (root.width - self.width) / 2;
+        y: Theme.nav + Theme.u * 3 - Theme.u * 4 * (1 - self.shown);
+        width: min(root.width - 2 * Theme.margin, min(Theme.u * 170, words.preferred-width + Theme.u * 21));
+        height: words.preferred-height + Theme.u * 8;
         visible: self.shown > 0.01;
         opacity: self.shown;
-        background: Theme.popup;
-        border-radius: Theme.r-s;
-        border-width: 1px;
-        border-color: Live.toast-error ? Theme.danger : Theme.line-strong;
-        drop-shadow-blur: 16px;
-        drop-shadow-color: #00000050;
+        background: Theme.solid;
+        border-radius: Theme.r;
         accessible-role: text;
         accessible-label: Live.toast;
+        // A gap in the colour of the room cuts it out of the huge word behind.
+        Rectangle { x: -Theme.u * 1.5; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.x; background: Theme.popup; }
+        Rectangle { background: Theme.solid; }
         accessible-live-region: Live.toast-error ? assertive : polite;
-        LineIcon { x: Theme.u * 4; symbol: Live.toast-error ? "alert" : "check"; ink: Live.toast-error ? Theme.danger : Theme.ok; }
+        LineIcon { x: Theme.u * 5; symbol: Live.toast-error ? "alert" : "check"; ink: Theme.on-solid; size: Theme.icon * 1.1; }
         words := Text {
-            x: Theme.u * 11;
-            width: parent.width - Theme.u * 18;
+            x: Theme.u * 14;
+            width: parent.width - Theme.u * 20;
             text: Live.toast;
-            color: Theme.text-1;
+            color: Theme.on-solid;
             font-size: Theme.fs-m;
+            font-weight: 700;
             wrap: word-wrap;
+            accessible-role: none;
         }
         TouchArea { clicked => { Live.toast-open = false; } }
     }

@@ -2895,6 +2895,7 @@ name = "nexus-desktop-rs"
 version = "0.2.0"
 dependencies = [
  "chrono",
+ "glow",
  "http",
  "i-slint-backend-testing",
  "libc",

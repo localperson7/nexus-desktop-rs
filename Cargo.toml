@@ -9,6 +9,10 @@ edition = "2024"
 description = "NEXUS Desktop — Native Rust + Slint System Control Center for Linux/Wayland"
 license = "MIT"
 
+[features]
+# Shows invented readings and takes commands from standard input, see `src/ui/demo.rs`.
+demo = []
+
 [dependencies]
 slint = { version = "1.19.1", default-features = true }
 tokio = { version = "1.54", features = ["rt-multi-thread", "time", "sync", "macros", "process", "io-util", "net", "signal"] }
@@ -20,6 +24,7 @@ serde_json = "1"
 regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 libc = "0.2"
+glow = "0.18"
 native-tls = "0.2"
 tokio-native-tls = "0.3"
 

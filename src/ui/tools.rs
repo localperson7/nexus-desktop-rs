@@ -7,6 +7,7 @@ use crate::{
     hypr::Hotkey,
 };
 use slint::Model;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::{runtime::Handle, sync::watch, task::JoinHandle};
 
 /// Background work that has to undo system changes before the process exits.
@@ -447,9 +448,33 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
 
 fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) -> Jobs {
     let l = app.global::<Live>();
-    let weak = app.as_weak();
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    let seen = RefCell::new((slint::SharedString::new(), -1));
+    // Number of the task on screen: a late result of an earlier one is not shown as its own.
+    let task = Arc::new(AtomicU64::new(0));
+    let current = task.clone();
     l.on_preview(move |source, format| {
         if let Some(app) = weak.upgrade() {
+            let before = seen.replace((source.clone(), format));
+            if before != (source.clone(), format) {
+                // Another task: what was made before is no longer its result.
+                let l = app.global::<Live>();
+                current.fetch_add(1, Ordering::Relaxed);
+                l.set_converted(false);
+                l.set_has_result_image(false);
+                if before.0 != source {
+                    l.set_has_source_image(false);
+                    let kind = std::path::Path::new(source.as_str())
+                        .extension()
+                        .map(|e| e.to_string_lossy().to_uppercase())
+                        .filter(|e| e.chars().count() <= 5)
+                        .unwrap_or_default();
+                    l.set_source_kind(kind.into());
+                    if !source.is_empty() {
+                        show_picture(&handle, &weak, source.to_string(), None);
+                    }
+                }
+            }
             let path = converter::output(std::path::Path::new(source.as_str()), format as usize)
                 .map(|p| p.display().to_string())
                 .unwrap_or_default();
@@ -492,6 +517,7 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             return;
         }
         l.set_media_probing(true);
+        l.set_media_probed(url.clone());
         l.set_media_preview_title("".into());
         l.set_media_preview_meta("".into());
         let w = weak.clone();
@@ -500,6 +526,9 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             let _ = w.upgrade_in_event_loop(move |a| {
                 let l = a.global::<Live>();
                 l.set_media_probing(false);
+                if l.get_media_probed() != url {
+                    return; // The link was edited: the answer is about another video.
+                }
                 match result {
                     Ok(info) => {
                         l.set_media_preview_title(info.title.into());
@@ -584,7 +613,13 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
                 }
             }
         }
-        let (w, jobs) = (weak.clone(), jobs.clone());
+        let (w, jobs, rt) = (weak.clone(), jobs.clone(), handle.clone());
+        let mine = (!download).then(|| {
+            let number = task.fetch_add(1, Ordering::Relaxed) + 1;
+            l.set_converted(false);
+            l.set_has_result_image(false);
+            (task.clone(), number)
+        });
         handle.spawn(async move {
             let running = jobs.running.lock().await;
             let progress = |fraction, speed: Option<String>, eta: Option<String>| {
@@ -615,6 +650,12 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
                     Ok(path) => path,
                     Err(e) => return toast(&a, Err(e)),
                 };
+                if let Some((task, number)) = mine
+                    && task.load(Ordering::Relaxed) == number
+                {
+                    l.set_converted(true);
+                    show_picture(&rt, &a.as_weak(), path.clone(), Some((task, number)));
+                }
                 let old = if download {
                     l.get_downloads()
                 } else {
@@ -644,6 +685,47 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         });
     });
     all
+}
+
+/// Shows the source or, with the number of its task, the result of a conversion.
+fn show_picture(
+    rt: &Handle,
+    app: &slint::Weak<AppWindow>,
+    path: String,
+    result: Option<(Arc<AtomicU64>, u64)>,
+) {
+    let app = app.clone();
+    rt.spawn(async move {
+        let file = std::path::PathBuf::from(&path);
+        let Some(t) = converter::thumbnail(&file).await else {
+            return;
+        };
+        let size = std::fs::metadata(&file)
+            .map(|m| crate::telemetry::format_size(m.len()))
+            .unwrap_or_default();
+        let _ = app.upgrade_in_event_loop(move |a| {
+            let l = a.global::<Live>();
+            // Another file or format may have been chosen meanwhile.
+            let wanted = match &result {
+                Some((task, number)) => task.load(Ordering::Relaxed) == *number,
+                None => l.get_source() == path.as_str(),
+            };
+            if !wanted {
+                return;
+            }
+            let pixels = slint::SharedPixelBuffer::clone_from_slice(&t.rgba, t.width, t.height);
+            let image = slint::Image::from_rgba8(pixels);
+            if result.is_some() {
+                l.set_result_image(image);
+                l.set_result_size(size.into());
+                l.set_has_result_image(true);
+            } else {
+                l.set_source_image(image);
+                l.set_source_size(size.into());
+                l.set_has_source_image(true);
+            }
+        });
+    });
 }
 
 fn parse_hex_rgb(hex: &str) -> Option<(u8, u8, u8)> {
@@ -691,6 +773,7 @@ async fn watch_mail(
     // started are stale and must not replace the clipboard.
     let mut last: Option<u32> = None;
     let mut failures = 0u32;
+    let mut offline;
     let mut just_saved = false;
     loop {
         let Some((email, password)) = account.borrow_and_update().clone() else {
@@ -703,7 +786,7 @@ async fn watch_mail(
         };
         match automations::mail::unread_since(&email, &password, last).await {
             Ok(news) => {
-                failures = 0;
+                (failures, offline) = (0, false);
                 last = Some(news.last);
                 if std::mem::take(&mut just_saved) {
                     let _ = app.upgrade_in_event_loop(|a| {
@@ -721,13 +804,20 @@ async fn watch_mail(
             }
             Err(e) => {
                 failures += 1;
+                offline = e == automations::mail::OFFLINE;
+                // Codes that came while the network was down are stale by now.
+                if offline {
+                    last = None;
+                }
                 if failures == 1 {
                     let _ = app.upgrade_in_event_loop(move |a| toast(&a, Err(e)));
                 }
             }
         }
         // Back off after errors so a wrong password does not lock the account.
-        let pause = Duration::from_secs(30 * (1 << failures.min(5)));
+        // A missing network is no reason to wait long: it comes back at any moment.
+        let steps = if offline { 0 } else { failures.min(5) };
+        let pause = Duration::from_secs(30 * (1 << steps));
         tokio::select! {
             res = account.changed() => {
                 if res.is_err() { break; }

@@ -3,6 +3,7 @@ pub mod gpu;
 pub mod memory;
 pub mod plot;
 pub mod processes;
+pub mod state;
 pub mod storage;
 
 use cpu::CpuSnapshot;
@@ -77,13 +78,17 @@ pub fn format_opt_mib(value: Option<f64>) -> String {
 }
 
 pub fn os_kernel_label() -> String {
-    let os = System::long_os_version()
-        .ok()
-        .or_else(|| System::name().ok())
-        .unwrap_or_else(|| "Linux".to_string());
-    match System::kernel_version().ok() {
-        Some(k) if !k.trim().is_empty() => format!("{os} · Linux {k}"),
-        _ => os,
+    let os = System::name().unwrap_or_else(|_| "Linux".to_string());
+    let kernel = System::kernel_version().unwrap_or_default();
+    short_os(&os, &kernel)
+}
+
+/// "CachyOS Linux" and "7.3.9-2-cachyos" become "CachyOS · Linux 7.3.9".
+fn short_os(os: &str, kernel: &str) -> String {
+    let name = os.strip_suffix(" Linux").unwrap_or(os);
+    match kernel.split('-').next().unwrap_or_default() {
+        "" => name.to_string(),
+        k => format!("{name} · Linux {k}"),
     }
 }
 
@@ -339,6 +344,13 @@ pub fn spawn_telemetry_loop<F>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn system_name_fits_its_line() {
+        let name = short_os("CachyOS Linux", "7.3.9-2-cachyos");
+        assert_eq!(name, "CachyOS · Linux 7.3.9");
+        assert_eq!(short_os("Fedora", ""), "Fedora");
+    }
 
     #[test]
     fn numbers_use_a_comma() {

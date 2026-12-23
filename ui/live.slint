@@ -36,6 +36,9 @@ export global Telemetry {
     in property <string> os;
     in property <string> uptime: "—";
     in property <string> clock;
+    // One word for the whole computer, chosen from the readings with some patience.
+    in property <string> state: "НЕТ ДАННЫХ";
+    in property <string> state-note;
     in property <string> self-memory: "—";
     in property <string> span: "1 мин";
     // Bumped once per sample; the plot depends on it.
@@ -91,6 +94,8 @@ export global Live {
     // Profiles
     in-out property <[Preset]> profiles;
     in-out property <string> active-profile;
+    // Its place in the list.
+    in-out property <int> active-index;
     in-out property <string> profile-error;
     in-out property <bool> editing;
     in-out property <bool> quiet;
@@ -116,8 +121,21 @@ export global Live {
     in-out property <string> media-speed;
     in-out property <string> media-eta;
     in-out property <bool> media-probing;
+    // The link being checked; emptied when it is edited.
+    in-out property <string> media-probed;
     in-out property <[FileRow]> downloads;
     in-out property <[FileRow]> conversions;
+    // Picture files can be looked at before and after.
+    in-out property <image> source-image;
+    in-out property <bool> has-source-image;
+    in-out property <image> result-image;
+    in-out property <bool> has-result-image;
+    // Extension of the chosen file, for the headline.
+    in-out property <string> source-kind;
+    // The chosen file has just been converted.
+    in-out property <bool> converted;
+    in-out property <string> source-size;
+    in-out property <string> result-size;
     callback start(bool, string, int, int);
     callback cancel-job();
     callback probe-media(string);
@@ -196,6 +214,8 @@ export global Live {
     in-out property <string> config-path;
     in-out property <string> version;
     in-out property <[Tool]> tools;
+    // How many of them are not installed.
+    in-out property <int> tools-missing;
     in-out property <bool> paused;
     callback save();
     callback set-reduced-motion(bool);

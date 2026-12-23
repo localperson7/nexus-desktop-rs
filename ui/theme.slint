@@ -1,92 +1,119 @@
 import { Palette } from "std-widgets.slint";
+import "fonts/NexusDisplay-Black.ttf";
+import "fonts/NexusText-Regular.ttf";
+import "fonts/NexusText-Bold.ttf";
+
+// INK & FOG. One matter, one room, two scenes of light. The interface is only ink and fog; colour
+// belongs to the thin film on the matter and never appears here.
+export global Ink {
+    out property <color> ink-950: #0b0c0e;
+    out property <color> ink-900: #14161a;
+    out property <color> ink-800: #1d2024;
+    out property <color> ink-600: #3a3f45;
+    out property <color> ink-500: #4c5258;
+    out property <color> fog-500: #8d949a;
+    out property <color> fog-400: #a9b0b5;
+    out property <color> fog-300: #c9cdd0;
+    out property <color> fog-200: #d8dbdd;
+    out property <color> fog-100: #e9ecee;
+    out property <color> fog-50: #f5f7f8;
+}
 
 export global Theme {
     in-out property <bool> reduced-motion;
     // Set by the window from its size: 0.9 at 960x640, 1.0 at 1280x720, 1.5 at 2560x1440.
     in-out property <float> scale: 1.0;
-
-    // 0 Crimson, 1 Violet, 2 Ocean, 3 Monochrome
-    in-out property <int> preset: 2;
-    // 0 blue, 1 red, 2 purple, 3 cyan, 4 green, 5 neutral
-    in-out property <int> tint;
     // 0 dark, 1 light, 2 system
     in-out property <int> mode;
-    in-out property <float> glow: 40;
-    in-out property <float> radius: 12;
-    in-out property <float> opacity: 90;
+    // Strength of the liquid detail, percent.
+    in-out property <float> matter: 80;
+    // 0 maximum, 1 balanced, 2 economical
+    in-out property <int> quality: 1;
 
     out property <bool> light: mode == 1 || (mode == 2 && Palette.color-scheme == ColorScheme.light);
 
-    property <int> p: clamp(preset, 0, 3);
-    property <int> t: clamp(tint, 0, 5);
-    property <float> panel-alpha: clamp(opacity / 100, 0.5, 1.0);
+    out property <color> text-1: light ? Ink.ink-950 : Ink.fog-100;
+    out property <color> text-2: light ? Ink.ink-600 : Ink.fog-400;
+    // Quiet text still reaches 4.5:1 on the darkest and the lightest part of the room.
+    out property <color> text-3: light ? #454b51 : #9aa1a7;
+    out property <color> surface: light ? #e9ecee.with-alpha(0.74) : #1d2024.with-alpha(0.72);
+    out property <color> popup: light ? Ink.fog-100 : Ink.ink-800;
+    out property <color> line: light ? Ink.ink-950.with-alpha(0.20) : Ink.fog-100.with-alpha(0.20);
+    out property <color> line-strong: light ? Ink.ink-950.with-alpha(0.62) : Ink.fog-100.with-alpha(0.55);
+    out property <color> hover: light ? Ink.ink-950.with-alpha(0.07) : Ink.fog-100.with-alpha(0.08);
+    out property <color> solid: light ? Ink.ink-950 : Ink.fog-100;
+    out property <color> on-solid: light ? Ink.fog-100 : Ink.ink-950;
+    // The room without the GPU.
+    out property <brush> room: light
+        ? @radial-gradient(circle, #e9ebec 0%, #d5d8da 45%, #a9b0b5 100%)
+        : @radial-gradient(circle, #33373d 0%, #17191d 55%, #0b0c0e 100%);
 
-    // Neutrals carry the hue of the theme.
-    property <[color]> dark-bg: [#120B0E, #0F0C19, #0B1118, #0F1012];
-    property <[color]> dark-panel: [#1F1419, #1A162A, #151D28, #1A1B1F];
-    property <[color]> dark-raised: [#2C1D24, #262040, #202B3A, #26282D];
-    property <[color]> dark-hover: [#3A2830, #332B54, #2B394C, #33363D];
-    property <[color]> light-bg: [#F6EFF0, #F1EFF8, #ECF1F6, #F0F0F1];
-    property <[color]> light-raised: [#F3E8EA, #EAE6F6, #E3EBF3, #E8E8EA];
-    property <[color]> light-hover: [#EADADD, #DDD6F0, #D3DFEB, #DBDBDE];
-    property <[color]> ambient: [#EF4444, #A855F7, #0EA5E9, #94A3B8];
-
-    out property <color> bg: light ? light-bg[p] : dark-bg[p];
-    out property <color> panel: light ? #FFFFFF.with-alpha(panel-alpha) : dark-panel[p].with-alpha(panel-alpha);
-    out property <color> popup: light ? #FFFFFF : dark-panel[p];
-    out property <color> raised: light ? light-raised[p] : dark-raised[p];
-    out property <color> hover: light ? light-hover[p] : dark-hover[p];
-    out property <color> field: light ? light-bg[p] : dark-bg[p];
-    out property <color> line: light ? #0F172A1F : #FFFFFF17;
-    out property <color> line-strong: light ? #0F172A52 : #FFFFFF3D;
-    // Outlines of controls, at least 3:1 against panels.
-    out property <color> control-line: light ? #0F172A8C : #FFFFFF66;
-    out property <color> ambient-glow: ambient[p].with-alpha((light ? 0.16 : 0.34) * clamp(glow / 100, 0, 1));
-
-    out property <color> text-1: light ? #111827 : #F1F4F8;
-    out property <color> text-2: light ? #465264 : #A9B4C3;
-    out property <color> text-3: light ? #5A6679 : #8C98A9;
-
-    // Dark and light variants of each accent keep at least 4.5:1 against panels and `on-accent`.
-    property <[color]> accent-dark: [#4A9EF5, #F4686B, #B983F9, #2CC7CC, #3CC97A, #DDE3EB];
-    property <[color]> accent-light: [#1766B8, #C22F35, #7A36D1, #0B7278, #14733A, #37424F];
-    property <[color]> gpu-dark: [#35D3B4, #F5BE4B, #4DBBF0, #F5BE4B, #58B7F5, #7FA9D6];
-    property <[color]> gpu-light: [#0B7A66, #A65B08, #0B6A9C, #A65B08, #1766B8, #386A9E];
-    property <[color]> ram-dark: [#C594F8, #A99BF7, #F083B6, #B69CF9, #F2B84E, #D0A878];
-    property <[color]> ram-light: [#7D35C4, #6146CC, #B32A6B, #6A45CC, #9C5806, #85602A];
-
-    out property <[color]> accents: light ? accent-light : accent-dark;
-    out property <color> accent: accents[t];
-    out property <color> on-accent: light ? #FFFFFF : #081019;
-    out property <color> accent-soft: accent.with-alpha(light ? 0.12 : 0.16);
-    out property <color> accent-line: accent.with-alpha(0.55);
-
-    out property <color> cpu: accent;
-    out property <color> gpu: light ? gpu-light[t] : gpu-dark[t];
-    out property <color> ram: light ? ram-light[t] : ram-dark[t];
-    out property <color> disk: text-2;
-    out property <color> track: light ? #0F172A1C : #FFFFFF1A;
-
-    out property <color> ok: light ? #14733A : #3CC97A;
-    out property <color> warn: light ? #9C5806 : #F2B84E;
-    out property <color> danger: light ? #C22F35 : #F4686B;
+    out property <string> display: "Nexus Display";
+    out property <string> sans: "Nexus Text";
 
     // 4 px grid, scaled with the window.
     out property <length> u: scale * 4px;
     out property <length> gap: round(scale * 12) * 1px;
-    out property <length> pad: round(scale * 16) * 1px;
+    out property <length> margin: round(scale * 36) * 1px;
+    out property <length> nav: round(scale * 56) * 1px;
     out property <length> control: round(scale * 36) * 1px;
     out property <length> icon: round(scale * 18) * 1px;
+    // Corners are cut by a machine, not blown like a bubble.
+    out property <length> r: 3px;
 
-    out property <length> fs-s: round(max(12, 12.5 * scale)) * 1px;
-    out property <length> fs-m: round(14 * scale) * 1px;
-    out property <length> fs-l: round(16 * scale) * 1px;
-    out property <length> fs-xl: round(22 * scale) * 1px;
-    out property <length> fs-num: round(32 * scale) * 1px;
+    out property <length> fs-s: round(max(13, 13.5 * scale)) * 1px;
+    out property <length> fs-m: round(max(14, 15.5 * scale)) * 1px;
+    out property <length> fs-l: round(19 * scale) * 1px;
+    out property <length> fs-xl: round(26 * scale) * 1px;
 
-    out property <length> r: clamp(radius, 0, 20) * 1px;
-    out property <length> r-s: clamp(radius * 0.66, 0, 14) * 1px;
+    out property <duration> press: reduced-motion ? 0ms : 90ms;
+    out property <duration> fast: reduced-motion ? 0ms : 140ms;
+    out property <duration> normal: reduced-motion ? 0ms : 220ms;
+    out property <duration> travel: reduced-motion ? 0ms : 460ms;
+}
 
-    out property <duration> fast: reduced-motion ? 0ms : 120ms;
-    out property <duration> normal: reduced-motion ? 0ms : 200ms;
+export global Ease {
+    // Leaves at once, lands softly: the same curve as on the NEXUS site.
+    out property <easing> out: cubic-bezier(0.16, 1, 0.3, 1);
+    out property <easing> settle: cubic-bezier(0.2, 0, 0, 1);
+}
+
+// How a page is staged: its largest word, a second one at the right edge, and the form the matter takes behind the controls.
+export struct Scene {
+    word: string, end: string, x: length, y: length, size: length, room: length,
+    cx: length, cy: length, half: length, floor: float, form: int,
+    a: float, b: float, c: float, d: float,
+}
+
+// Where the matter stands and what it should be. The window sets it from the open page; the
+// renderer in `src/ui/venom` reads it.
+export global Stage {
+    in-out property <image> matter;
+    // The room is drawn by the GPU / the matter has its first picture.
+    in-out property <bool> room;
+    in-out property <bool> live;
+    in-out property <float> center-x;
+    in-out property <float> center-y;
+    in-out property <float> half: 200;
+    in-out property <float> floor: 1;
+    in-out property <int> form;
+    // Meaning depends on the form, see `matter.glsl`.
+    in-out property <float> a;
+    in-out property <float> b;
+    in-out property <float> c;
+    in-out property <float> d;
+
+    in-out property <float> pointer-x;
+    in-out property <float> pointer-y;
+    in-out property <bool> pointer-in;
+    in-out property <bool> pressed;
+    // Counts requests to give the focus back to the window, so its shortcuts keep working.
+    in-out property <int> unfocus;
+
+    // Where a point of the form lands in the window.
+    public pure function at-x(x: float) -> length { return (center-x + x * half) * 1px; }
+    public pure function at-y(y: float) -> length { return (center-y - y * half) * 1px; }
+
+    // Path of a ruler: tick marks along the width, a long one every `major`.
+    pure callback ruler(int, int, length, length) -> string;
 }

@@ -8,6 +8,8 @@ export component LineIcon inherits Rectangle {
     in property <length> size: Theme.icon;
 
     pure function shape(s: string) -> string {
+        if (s == "out") { return "M5 15 L15 5 M7 5 H15 V13"; }
+        if (s == "right") { return "M3 10 H17 M12 5 L17 10 L12 15"; }
         if (s == "chevron") { return "M4 7 L10 13 L16 7"; }
         if (s == "grid") { return "M3 3 H8.5 V8.5 H3 Z M11.5 3 H17 V8.5 H11.5 Z M3 11.5 H8.5 V17 H3 Z M11.5 11.5 H17 V17 H11.5 Z"; }
         if (s == "home") { return "M2 9 L10 2 L18 9 V17 H12 V11 H8 V17 H2 Z"; }
@@ -80,8 +82,8 @@ export component LineIcon inherits Rectangle {
         viewbox-height: 20;
         stroke: root.ink;
         stroke-width: root.size * 0.08;
-        stroke-line-cap: round;
-        stroke-line-join: round;
+        stroke-line-cap: butt;
+        stroke-line-join: miter;
         commands: root.shape(root.symbol);
     }
 }

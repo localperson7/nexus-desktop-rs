@@ -1,183 +1,88 @@
 import { Theme } from "../theme.slint";
-import { Live, Telemetry, Tool } from "../live.slint";
+import { Live, Tool } from "../live.slint";
 import { LineIcon } from "../components/line_icon.slint";
-import { NexusLogo } from "../components/nexus_logo.slint";
-import { Button, Card, Divider, Field, FocusRing, Label, Note, Page, Row, Segmented, Select, Slider, Switch, SwitchRow } from "../components/kit.slint";
-
-component Swatch inherits Rectangle {
-    in property <string> name;
-    in property <color> ink;
-    in property <bool> selected;
-    callback chosen();
-    width: Theme.u * 9;
-    height: self.width;
-    border-radius: self.width / 2;
-    border-width: 2px;
-    border-color: root.selected ? Theme.text-1 : ta.has-hover ? Theme.line-strong : transparent;
-    animate border-color { duration: Theme.fast; }
-    accessible-role: radio-button;
-    accessible-label: root.name;
-    accessible-checkable: true;
-    accessible-checked: root.selected;
-    accessible-action-default => { root.chosen(); }
-    fs := FocusScope {
-        focus-on-click: false;
-        key-pressed(e) => {
-            if (e.text == " " || e.text == Key.Return) { root.chosen(); return accept; }
-            return reject;
-        }
-    }
-    FocusRing { shown: fs.has-focus; radius: root.width / 2; }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.chosen(); } }
-    Rectangle {
-        width: parent.width - 10px;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: root.ink;
-    }
-}
-
-component ThemeTile inherits Rectangle {
-    in property <string> name;
-    in property <color> ground;
-    in property <color> panel;
-    in property <color> ink;
-    in property <bool> selected;
-    callback chosen();
-    horizontal-stretch: 1;
-    preferred-width: 0px;
-    height: Theme.u * 25;
-    accessible-role: radio-button;
-    accessible-label: root.name;
-    accessible-checkable: true;
-    accessible-checked: root.selected;
-    accessible-action-default => { root.chosen(); }
-    fs := FocusScope {
-        focus-on-click: false;
-        key-pressed(e) => {
-            if (e.text == " " || e.text == Key.Return) { root.chosen(); return accept; }
-            return reject;
-        }
-    }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.chosen(); } }
-    Rectangle {
-        y: 0;
-        height: parent.height - Theme.u * 7;
-        background: root.ground;
-        border-radius: Theme.r-s;
-        border-width: root.selected ? 2px : 1px;
-        border-color: root.selected ? Theme.accent : ta.has-hover ? Theme.line-strong : Theme.line;
-        animate border-color { duration: Theme.fast; }
-        FocusRing { shown: fs.has-focus; }
-        Rectangle { x: parent.width * 0.1; y: parent.height * 0.18; width: 18%; height: 64%; border-radius: 3px; background: root.panel; }
-        Rectangle { x: parent.width * 0.34; y: parent.height * 0.18; width: 56%; height: 34%; border-radius: 3px; background: root.panel; }
-        Rectangle { x: parent.width * 0.34; y: parent.height * 0.62; width: 36%; height: 8%; border-radius: 2px; background: root.ink; }
-        Rectangle { x: parent.width * 0.34; y: parent.height * 0.76; width: 50%; height: 6%; border-radius: 2px; background: root.ink.with-alpha(0.4); }
-    }
-    Label {
-        y: parent.height - self.height;
-        width: 100%;
-        height: Theme.u * 6;
-        text: root.name;
-        horizontal-alignment: center;
-        font-weight: root.selected ? 600 : 400;
-        color: root.selected ? Theme.text-1 : Theme.text-2;
-    }
-}
-
-component Tune inherits HorizontalLayout {
-    in property <string> name;
-    in property <float> minimum: 0;
-    in property <float> maximum: 100;
-    in property <string> unit: "%";
-    in-out property <float> value;
-    spacing: Theme.gap;
-    vertical-stretch: 0;
-    Label { text: root.name; width: Theme.u * 40; }
-    Slider {
-        label: root.name;
-        minimum: root.minimum;
-        maximum: root.maximum;
-        step: root.unit == "%" ? 5 : 1;
-        value <=> root.value;
-        released => { Live.save(); }
-    }
-    Label { text: round(root.value) + root.unit; width: Theme.u * 13; horizontal-alignment: right; color: Theme.text-2; }
-}
+import { Arrive, Button, Choice, Fact, Field, Foot, Label, Note, Page, Row, Scroll, Select, Slider, Switch, SwitchRow } from "../components/kit.slint";
 
 export component SettingsPage inherits Page {
-    // The night profile borrows the neutral theme, so the choice is locked meanwhile.
+    // The night profile borrows the dark scene, so the choice is locked meanwhile.
     property <bool> night: Live.active-profile == "Ночной";
-    HorizontalLayout {
-        spacing: Theme.gap;
-        VerticalLayout {
-            width: root.half;
-            alignment: start;
-            Card {
-                title: "Внешний вид";
-                Segmented { label: "Режим"; model: ["Тёмный", "Светлый", "Как в системе"]; index <=> Theme.mode; selected => { Live.save(); } }
-                HorizontalLayout {
-                    spacing: Theme.u * 2.5;
-                    ThemeTile { name: "Малиновая"; ground: Theme.light ? #F6EFF0 : #120B0E; panel: Theme.light ? #EADADD : #3A2830; ink: Theme.light ? #C22F35 : #F4686B; selected: Theme.preset == 0; chosen => { if (!root.night) { Theme.preset = 0; Live.save(); } } }
-                    ThemeTile { name: "Фиолетовая"; ground: Theme.light ? #F1EFF8 : #0F0C19; panel: Theme.light ? #DDD6F0 : #332B54; ink: Theme.light ? #7A36D1 : #B983F9; selected: Theme.preset == 1; chosen => { if (!root.night) { Theme.preset = 1; Live.save(); } } }
-                    ThemeTile { name: "Океан"; ground: Theme.light ? #ECF1F6 : #0B1118; panel: Theme.light ? #D3DFEB : #2B394C; ink: Theme.light ? #1766B8 : #4A9EF5; selected: Theme.preset == 2; chosen => { if (!root.night) { Theme.preset = 2; Live.save(); } } }
-                    ThemeTile { name: "Серая"; ground: Theme.light ? #F0F0F1 : #0F1012; panel: Theme.light ? #DBDBDE : #33363D; ink: Theme.light ? #37424F : #DDE3EB; selected: Theme.preset == 3; chosen => { if (!root.night) { Theme.preset = 3; Live.save(); } } }
+    property <int> tab;
+    property <length> left: max(root.width * 0.50, 480px);
+    property <length> control: root.left * 0.52;
+    scene: {
+        // How things are now, not the name of the tab.
+        word: root.tab == 1 ? (Live.keep-in-tray ? "В ТРЕЕ" : "В ОКНЕ")
+            : root.tab == 2 ? (Live.tools-missing > 0 ? "НЕ ВСЁ" : "ВСЁ ЕСТЬ")
+            : Theme.light ? "СВЕТ" : "ТЕНЬ",
+        x: root.m, y: root.top + root.body * 0.095,
+        size: root.body * 0.40, room: root.width * 0.74,
+        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.40, cy: root.top + root.body * 0.53,
+        half: min(root.body * 0.36, (root.width - root.left - root.m * 2) * 0.42), floor: 1, form: 7,
+        a: Theme.matter / 100 * 4.4,
+    };
+    Arrive {
+        on: root.on;
+        x: root.m; y: root.top + root.body * 0.39;
+        width: root.left; height: Theme.u * 11;
+        Choice { label: "Группы настроек"; model: ["Вид", "Работа", "Программы"]; index <=> root.tab; }
+    }
+    Arrive {
+        on: root.on; order: 1;
+        x: root.m; y: root.top + root.body * 0.39 + Theme.u * 13;
+        width: root.left; height: root.bottom - self.y - Theme.u * 2;
+        Scroll {
+            width: 100%;
+            height: 100%;
+            if root.tab == 0: VerticalLayout {
+                Row {
+                    title: "Оформление";
+                    note: root.night ? "«Ночной» держит тёмное, пока включён" : "";
+                    Choice { width: root.control; bare: true; label: "Оформление"; model: ["Тёмное", "Светлое", "Системное"]; enabled: !root.night; controlled: true; index: Theme.mode; selected(i) => { Theme.mode = i; Live.save(); } }
                 }
-                HorizontalLayout {
-                    spacing: Theme.u * 2;
-                    Label { text: "Акцент"; horizontal-stretch: 1; }
-                    for ink[i] in Theme.accents: Swatch {
-                        name: ["Синий", "Красный", "Фиолетовый", "Бирюзовый", "Зелёный", "Нейтральный"][i];
-                        ink: ink;
-                        selected: Theme.tint == i;
-                        chosen => { if (!root.night) { Theme.tint = i; Live.save(); } }
-                    }
-                }
-                if root.night: Note { text: "Профиль «Ночной» временно включил нейтральную тему. Выберите другой профиль, чтобы сменить цвета."; color: Theme.warn; }
-                Divider { }
-                Tune { name: "Фоновая подсветка"; value <=> Theme.glow; }
-                Tune { name: "Плотность панелей"; minimum: 50; value <=> Theme.opacity; }
-                Tune { name: "Скругление углов"; maximum: 20; unit: " px"; value <=> Theme.radius; }
-                HorizontalLayout {
-                    spacing: Theme.gap;
-                    Label { text: "Анимации"; horizontal-stretch: 1; }
+                Row {
+                    title: "Сила материи";
+                    note: Theme.matter < 1 ? "Гладкие формы" : round(Theme.matter) + "%";
                     VerticalLayout {
                         alignment: center;
-                        Switch { label: "Анимации"; controlled: true; checked: !Theme.reduced-motion; toggled(on) => { Live.set-reduced-motion(!on); } }
+                        width: root.control;
+                        Slider { label: "Сила материи"; value <=> Theme.matter; released => { Live.save(); } }
                     }
                 }
-            }
-        }
-        VerticalLayout {
-            width: root.half;
-            spacing: Theme.gap;
-            alignment: start;
-            Card {
-                title: "Работа приложения";
-                spacing: Theme.u * 2;
-                HorizontalLayout {
-                    spacing: Theme.u * 2;
-                    Label { text: "Ваше имя"; width: Theme.u * 40; }
-                    name := Field { label: "Ваше имя"; placeholder: "Для приветствия"; text: Live.user-name; accepted => { Live.user-name = self.text; Live.save(); } }
-                    Button { text: "Сохранить"; enabled: name.text != Live.user-name; clicked => { Live.user-name = name.text; Live.save(); } }
+                Row {
+                    title: "Качество графики";
+                    note: ["Полное разрешение", "Засыпает в покое", "Движется только в ответ"][Theme.quality];
+                    Choice { width: root.control; bare: true; label: "Качество графики"; model: ["Высшее", "Обычное", "Экономия"]; index <=> Theme.quality; selected => { Live.save(); } }
                 }
-                HorizontalLayout {
-                    spacing: Theme.u * 2;
-                    Label { text: "Начальный раздел"; width: Theme.u * 40; }
+                Row {
+                    title: "Анимации";
+                    note: "Без них материя застывает";
+                    last: true;
+                    Switch { label: "Анимации"; controlled: true; checked: !Theme.reduced-motion; toggled(on) => { Live.set-reduced-motion(!on); } }
+                }
+            }
+            // Kept alive, so an unsaved name survives a look at another tab.
+            VerticalLayout {
+                visible: root.tab == 1;
+                height: root.tab == 1 ? self.preferred-height : 0px;
+                Row {
+                    title: "Начальный раздел";
                     Select {
-                        horizontal-stretch: 1;
+                        width: root.control;
                         label: "Начальный раздел";
-                        model: ["Панель управления", "Аудиостудия", "Монитор системы", "NEXUS Интеллект", "Автоматизации", "Конвертер", "Видео", "Настройки", "Профили"];
+                        flush-right: true;
+                        // In the order of the numbers kept in the settings file.
+                        model: ["Пульт", "Звук", "Монитор", "Интеллект", "Автоматика", "Конвертер", "Видео", "Настройки", "Профили"];
                         index <=> Live.startup;
                         selected => { Live.save(); }
                     }
                 }
-                HorizontalLayout {
-                    spacing: Theme.u * 2;
-                    Label { text: "Опрос датчиков"; width: Theme.u * 40; }
+                Row {
+                    title: "Опрос датчиков";
+                    note: "Чаще точнее, реже легче для компьютера";
                     Select {
-                        horizontal-stretch: 1;
+                        width: root.control;
                         label: "Опрос датчиков";
+                        flush-right: true;
                         model: ["2 раза в секунду", "Каждую секунду", "Каждые 2 секунды", "Каждые 5 секунд"];
                         controlled: true;
                         index: Live.refresh-ms <= 500 ? 0 : Live.refresh-ms <= 1000 ? 1 : Live.refresh-ms <= 2000 ? 2 : 3;
@@ -186,33 +91,42 @@ export component SettingsPage inherits Page {
                 }
                 SwitchRow {
                     title: "Оставаться в трее";
-                    note: "После закрытия окна сочетания клавиш продолжат работать";
+                    note: "Сочетания клавиш работают и без окна";
                     checked <=> Live.keep-in-tray;
                     toggled => { Live.save(); Live.tray-changed(); }
                 }
-            }
-            Card {
-                title: "Нужные программы";
-                spacing: Theme.u * 1.5;
-                for t in Live.tools: HorizontalLayout {
-                    spacing: Theme.u * 2;
-                    VerticalLayout { alignment: center; LineIcon { symbol: t.found ? "check" : "close"; size: Theme.icon * 0.85; ink: t.found ? Theme.ok : Theme.warn; } }
-                    Label { text: t.name; width: Theme.u * 34; }
-                    Note { text: t.found ? t.purpose : "Не найдено: " + t.purpose + ". Установка: sudo pacman -S " + t.name; color: t.found ? Theme.text-2 : Theme.warn; horizontal-stretch: 1; min-width: 0px; }
+                Row {
+                    title: "Ваше имя";
+                    note: "Подпись ваших вопросов в беседе";
+                    last: true;
+                    name := Field { width: root.control - save.preferred-width - Theme.u * 3; label: "Ваше имя"; placeholder: "Не указано"; text: Live.user-name; accepted => { Live.user-name = self.text; Live.save(); } }
+                    save := Button { text: "Сохранить"; enabled: name.text != Live.user-name; clicked => { Live.user-name = name.text; Live.save(); } }
                 }
             }
-            Card {
-                HorizontalLayout {
-                    spacing: Theme.gap;
-                    NexusLogo { size: Theme.u * 10; }
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        Label { text: "NEXUS Desktop " + Live.version; font-weight: 600; }
-                        Note { text: "Настройки: " + Live.config-path; wrap: no-wrap; overflow: elide; min-width: 0px; }
+            if root.tab == 2: VerticalLayout {
+                for t[i] in Live.tools: Rectangle {
+                    height: Theme.u * (t.found ? 11 : 15);
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                    HorizontalLayout {
+                        spacing: Theme.u * 4;
+                        VerticalLayout { alignment: center; LineIcon { symbol: t.found ? "check" : "alert"; ink: t.found ? Theme.text-2 : Theme.text-1; } }
+                        Label { text: t.name; font-weight: 700; horizontal-stretch: 0; }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Note { text: t.found ? t.purpose : "Не найдено: " + t.purpose; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
+                            if !t.found: Note { text: "sudo pacman -S " + t.name; color: Theme.text-1; font-weight: 700; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
+                        }
                     }
                 }
             }
         }
+    }
+    Foot {
+        y: root.bottom;
+        on: root.on;
+        Note { text: "NEXUS Desktop " + Live.version; wrap: no-wrap; color: Theme.text-1; }
+        Rectangle { horizontal-stretch: 1; }
+        Note { text: "Настройки: " + Live.config-path; wrap: no-wrap; overflow: elide; min-width: 0px; }
     }
 }

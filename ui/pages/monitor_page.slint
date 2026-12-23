@@ -1,152 +1,157 @@
-import { Theme } from "../theme.slint";
+import { Ease, Stage, Theme } from "../theme.slint";
 import { Core, Live, Telemetry } from "../live.slint";
 import { HistoryChart } from "../components/charts.slint";
-import { Bar, Button, Card, Label, Note, Page, Spacer } from "../components/kit.slint";
+import { Arrive, Bar, Display, Foot, Label, Note, Page, Press, FocusRing, Scroll, TextAction } from "../components/kit.slint";
 
-component Metric inherits Card {
+// A number that is also a switch: it says what the chart below is about.
+component Metric inherits Press {
     in property <string> name;
-    in property <string> model-name;
     in property <float> value;
     in property <string> side;
-    in property <string> foot;
-    spacing: Theme.u * 1.5;
+    in property <bool> chosen;
+    in property <string> hint;
+    in property <length> size;
+    property <float> shown: max(0, root.value);
+    animate shown { duration: Theme.travel; easing: Ease.settle; }
+    accessible-role: radio-button;
+    accessible-enabled: root.enabled;
+    accessible-description: root.hint;
+    accessible-label: root.name + ", " + (root.value < 0 ? "нет данных" : round(root.value) + "%");
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
     horizontal-stretch: 1;
     preferred-width: 0px;
-    HorizontalLayout {
-        vertical-stretch: 0;
-        Label { text: root.name; font-weight: 600; horizontal-stretch: 1; min-width: 0px; }
-        Label { text: root.side; color: Theme.text-2; font-size: Theme.fs-s; }
+    FocusRing { shown: root.focused; }
+    VerticalLayout {
+        alignment: start;
+        spacing: Theme.u * 2.5;
+        Display {
+            size: root.size;
+            room: root.width - Theme.u * 4;
+            text: root.value < 0 ? "—" : round(root.shown) + "%";
+            ink: root.chosen ? Theme.text-1 : root.hovered ? Theme.text-2 : Theme.text-3.with-alpha(0.75);
+        }
+        VerticalLayout {
+            Label { text: root.name; font-weight: 700; color: root.chosen ? Theme.text-1 : Theme.text-2; }
+            Note { text: root.side; wrap: no-wrap; overflow: elide; }
+        }
     }
-    Text {
-        vertical-stretch: 0;
-        text: root.value < 0 ? "—" : round(root.value) + "%";
-        color: Theme.text-1;
-        font-size: Theme.fs-num;
-        font-weight: 600;
-    }
-    Rectangle {
-        vertical-stretch: 1;
-        min-height: Theme.u * 8;
-        @children
-    }
-    Label { text: root.foot; color: Theme.text-2; font-size: Theme.fs-s; vertical-stretch: 0; }
 }
 
 export component MonitorPage inherits Page {
-    HorizontalLayout {
-        spacing: Theme.gap;
-        vertical-stretch: 0;
-        height: Theme.u * 44;
-        Metric {
-            name: "Процессор";
-            value: Telemetry.cpu;
-            side: Telemetry.cpu-temp;
-            foot: Telemetry.cpu-cores-text + " · " + Telemetry.cpu-freq;
-            // One bar per logical core.
-            HorizontalLayout {
-                spacing: 2px;
-                for core in Telemetry.cores: Rectangle {
-                    horizontal-stretch: 1;
-                    background: Theme.track;
-                    border-radius: 1px;
-                    Rectangle {
-                        height: max(1px, parent.height * clamp(core.usage, 0, 100) / 100);
-                        y: parent.height - self.height;
-                        background: Theme.cpu;
-                        border-radius: 1px;
-                    }
-                }
-            }
-        }
-        Metric {
-            name: "Видеокарта";
-            value: Telemetry.gpu;
-            side: Telemetry.gpu-temp;
-            foot: Telemetry.has-gpu ? "Память " + Telemetry.vram-text : "Нет датчика NVIDIA";
-            VerticalLayout { alignment: end; Bar { label: "Видеопамять"; value: Telemetry.vram; ink: Theme.gpu; } }
-        }
-        Metric {
-            name: "Память";
-            value: Telemetry.ram;
-            side: root.width > Theme.u * 210 ? Telemetry.swap-text : "";
-            foot: Telemetry.ram-text;
-            VerticalLayout { alignment: end; Bar { label: "Память"; value: Telemetry.ram; ink: Theme.ram; } }
-        }
-        Metric {
-            name: "Системный диск";
-            value: Telemetry.disk;
-            foot: Telemetry.disk-text;
-            VerticalLayout { alignment: end; Bar { label: "Диск"; value: Telemetry.disk; ink: Theme.disk; } }
+    property <int> lead;
+    // 960 px wide windows keep the table, wide ones let it breathe.
+    property <length> table: clamp(root.width * 0.30, 268px, 520px);
+    property <length> left: root.width - 3 * root.m - root.table;
+    property <length> size: min(root.body * 0.20, root.left * 0.135);
+    property <length> crest: root.left / 4.05;
+    // The trough stands on this line, whatever the width makes of its height.
+    property <length> ground: root.top + root.body * 0.545;
+    scene: {
+        cx: root.m + root.left * 0.5, cy: root.ground - root.crest * 0.36, half: root.crest, floor: 0, form: 2,
+    };
+
+    Arrive {
+        on: root.on;
+        x: root.m; y: root.top + root.body * 0.065;
+        width: root.left; height: numbers.preferred-height;
+        numbers := HorizontalLayout {
+            Metric { size: root.size; name: "Процессор"; value: Telemetry.cpu; side: Telemetry.cpu-temp + ", " + Telemetry.cpu-freq; chosen: root.lead == 0; clicked => { root.lead = 0; } }
+            Metric { size: root.size; name: "Видеокарта"; value: Telemetry.gpu; side: Telemetry.has-gpu ? Telemetry.gpu-temp + ", " + Telemetry.gpu-power : "Нет датчика NVIDIA"; enabled: Telemetry.has-gpu; chosen: root.lead == 1; clicked => { root.lead = 1; } }
+            Metric { size: root.size; name: "Память"; value: Telemetry.ram; side: Telemetry.ram-text; chosen: root.lead == 2; clicked => { root.lead = 2; } }
+            Metric { size: root.size; name: "Видеопамять"; value: Telemetry.vram; side: Telemetry.vram-text; enabled: Telemetry.has-gpu; chosen: false; hint: "Откроет график видеокарты"; clicked => { root.lead = 1; } }
         }
     }
-    HorizontalLayout {
-        spacing: Theme.gap;
-        vertical-stretch: 1;
-        min-height: Theme.u * 70;
-        Card {
-            horizontal-stretch: 5;
-            preferred-width: 0px;
-            HistoryChart { vertical-stretch: 1; }
-            HorizontalLayout {
-                vertical-stretch: 0;
-                Note { text: Live.paused ? "Датчики не опрашиваются" : ""; horizontal-stretch: 1; }
-                Button {
-                    text: Live.paused ? "Продолжить" : "Пауза";
-                    icon: Live.paused ? "play" : "pause";
-                    compact: true;
-                    clicked => { Live.toggle-monitoring(); }
-                }
+
+    // Without the GPU the threads are drawn as plain bars.
+    if !Stage.live: HorizontalLayout {
+        x: root.m; y: root.top + root.body * 0.34;
+        width: root.left; height: root.body * 0.20;
+        spacing: 3px;
+        for core in Telemetry.cores: Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                height: max(1px, parent.height * clamp(core.usage, 0, 100) / 100);
+                y: parent.height - self.height;
+                background: Theme.text-1;
             }
         }
+    }
+    Arrive {
+        on: root.on; order: 2;
+        x: root.m; y: root.ground + root.crest * 0.17 + Theme.u;
+        width: root.left; height: Theme.u * 7;
+        HorizontalLayout {
+            Note { text: "Потоки процессора: " + Telemetry.cpu-cores-text; wrap: no-wrap; overflow: elide; horizontal-stretch: 1; }
+            Note { text: root.lead == 1 ? Telemetry.gpu-name : Telemetry.cpu-model; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
+        }
+    }
+    Arrive {
+        on: root.on; order: 3;
+        x: root.m; y: root.ground + root.crest * 0.17 + Theme.u * 12;
+        width: root.left; height: root.bottom - self.y - Theme.u * 3;
+        HistoryChart { lead: root.lead; }
+    }
+
+    Arrive {
+        on: root.on; order: 1;
+        x: root.width - root.m - root.table; y: root.top + root.body * 0.055;
+        width: root.table; height: root.bottom - self.y - Theme.u * 3;
         VerticalLayout {
-            width: Theme.u * 90;
-            spacing: Theme.gap;
-            Card {
-                title: "Процессы";
-                vertical-stretch: 1;
-                spacing: Theme.u * 2;
-                HorizontalLayout {
-                    vertical-stretch: 0;
-                    spacing: Theme.u * 2;
-                    Note { text: "Название"; horizontal-stretch: 1; }
-                    Note { text: "ЦП"; width: Theme.u * 13; horizontal-alignment: right; }
-                    Note { text: "Память"; width: Theme.u * 19; horizontal-alignment: right; }
-                }
-                Flickable {
-                    vertical-stretch: 1;
-                    min-height: Theme.u * 24;
-                    content-width: self.width;
-                    content-height: list.preferred-height;
-                    list := VerticalLayout {
-                        width: 100%;
-                        alignment: start;
-                        for p in Telemetry.processes: HorizontalLayout {
-                            height: Theme.u * 6.5;
-                            spacing: Theme.u * 2;
-                            Label { text: p.name; horizontal-stretch: 1; min-width: 0px; }
-                            Label { text: p.cpu; width: Theme.u * 13; horizontal-alignment: right; }
-                            Label { text: p.memory; width: Theme.u * 19; horizontal-alignment: right; color: Theme.text-2; }
-                        }
+            HorizontalLayout {
+                height: Theme.u * 9;
+                vertical-stretch: 0;
+                Label { text: "Процессы"; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
+                Note { text: "ЦП"; width: Theme.u * 13; horizontal-alignment: right; }
+                Note { text: "Память"; width: Theme.u * 19; horizontal-alignment: right; }
+            }
+            Rectangle { height: 1px; background: Theme.line-strong; vertical-stretch: 0; }
+            if Telemetry.processes.length == 0: Note { text: Live.paused ? "Датчики не опрашиваются" : "Список появится через секунду"; height: Theme.u * 11; vertical-stretch: 1; vertical-alignment: top; }
+            if Telemetry.processes.length > 0: Scroll {
+                for p in Telemetry.processes: Rectangle {
+                    height: Theme.u * 8;
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                    HorizontalLayout {
+                        Label { text: p.name; horizontal-stretch: 1; min-width: 0px; }
+                        Label { text: p.cpu; width: Theme.u * 13; horizontal-alignment: right; font-weight: 700; }
+                        Label { text: p.memory; width: Theme.u * 19; horizontal-alignment: right; color: Theme.text-2; }
                     }
                 }
             }
-            Card {
-                title: "Диски";
+            Rectangle { height: Theme.u * 5; vertical-stretch: 0; }
+            Label { text: "Диски"; font-weight: 700; height: Theme.u * 9; vertical-stretch: 0; }
+            Rectangle { height: 1px; background: Theme.line-strong; vertical-stretch: 0; }
+            for d[i] in Telemetry.disks: Rectangle {
+                visible: i < 3;
+                height: i < 3 ? Theme.u * 13 : 0px;
                 vertical-stretch: 0;
-                spacing: Theme.u * 2;
-                for d[i] in Telemetry.disks: VerticalLayout {
+                VerticalLayout {
+                    alignment: center;
                     spacing: Theme.u * 1.5;
-                    visible: i < 3;
-                    height: i < 3 ? self.preferred-height : 0px;
                     HorizontalLayout {
                         spacing: Theme.u * 2;
-                        Label { text: d.mount; horizontal-stretch: 1; min-width: 0px; }
-                        Note { text: d.fs + " · " + d.capacity; wrap: no-wrap; }
+                        Label { text: d.mount; font-weight: 700; horizontal-stretch: 1; min-width: 0px; }
+                        Note { text: d.capacity + (root.table > 340px && d.fs != "" ? ", " + d.fs : ""); wrap: no-wrap; }
+                        Label { text: d.usage < 0 ? "—" : round(d.usage) + "%"; width: Theme.u * 10; horizontal-alignment: right; }
                     }
-                    Bar { label: d.mount; value: d.usage; ink: Theme.disk; }
+                    Bar { label: d.mount; value: d.usage; }
                 }
-                if Telemetry.disks.length > 3: Note { text: "Ещё дисков: " + (Telemetry.disks.length - 3); }
             }
+            if Telemetry.disks.length > 3: Note { text: "Ещё дисков: " + (Telemetry.disks.length - 3); vertical-stretch: 0; }
         }
+    }
+
+    Foot {
+        y: root.bottom;
+        on: root.on;
+        TextAction {
+            text: Live.paused ? "Продолжить" : "Пауза";
+            label: Live.paused ? "Продолжить опрос датчиков" : "Остановить опрос датчиков";
+            icon: Live.paused ? "play" : "pause";
+            clicked => { Live.toggle-monitoring(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        Note { text: Live.paused ? "Датчики не опрашиваются, числа застыли" : Telemetry.swap-text; wrap: no-wrap; }
     }
 }

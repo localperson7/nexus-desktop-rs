@@ -2,6 +2,7 @@ use crate::actions::{Linux, Result, Runner};
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
+    time::Duration,
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, BufReader},
@@ -67,6 +68,11 @@ fn args(src: &str, dst: &str, f: usize, q: usize) -> Vec<String> {
     v.into_iter().map(String::from).collect()
 }
 async fn dialog(zenity: &[&str], kdialog: &[&str]) -> Result<Option<String>> {
+    // A second click must not open a second dialog.
+    static OPEN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let Ok(_open) = OPEN.try_lock() else {
+        return Ok(None);
+    };
     for (bin, args) in [("zenity", zenity), ("kdialog", kdialog)] {
         if let Ok(out) = Command::new(bin)
             .args(args)
@@ -76,10 +82,15 @@ async fn dialog(zenity: &[&str], kdialog: &[&str]) -> Result<Option<String>> {
             .await
         {
             let path = String::from_utf8_lossy(&out.stdout).trim_end().to_string();
-            return Ok((out.status.success() && !path.is_empty()).then_some(path));
+            match out.status.code() {
+                Some(0) => return Ok((!path.is_empty()).then_some(path)),
+                Some(1) => return Ok(None),
+                // It did not even open: try the next one.
+                _ => {}
+            }
         }
     }
-    Err("Установите zenity или kdialog, чтобы выбирать файлы".into())
+    Err("Не удалось открыть выбор файла: проверьте zenity или kdialog".into())
 }
 
 /// `Ok(None)` means the user closed the dialog.
@@ -104,6 +115,53 @@ pub async fn default_media_dir() -> String {
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads")))
         .map(|p| p.join("NEXUS Media").display().to_string())
         .unwrap_or_else(|| "~/Downloads/NEXUS Media".to_string())
+}
+
+/// A small picture of a file, ready to be shown.
+pub struct Thumbnail {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// The picture itself or the first frame of a video; `None` for sound and unreadable files.
+pub async fn thumbnail(path: &Path) -> Option<Thumbnail> {
+    let filter = "scale=960:960:force_original_aspect_ratio=decrease";
+    let work = Command::new("ffmpeg")
+        .args(["-v", "error", "-protocol_whitelist", "file,pipe", "-i"])
+        // `file:` keeps a name like `concat:…` from being read as a protocol.
+        .arg(format!("file:{}", path.to_str()?))
+        .args(["-map", "0:v:0", "-frames:v", "1", "-vf", filter])
+        .args(["-pix_fmt", "rgba", "-c:v", "pam", "-f", "image2pipe", "-"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    let out = tokio::time::timeout(Duration::from_secs(15), work)
+        .await
+        .ok()?
+        .ok()?;
+    parse_pam(&out.stdout)
+}
+
+fn parse_pam(data: &[u8]) -> Option<Thumbnail> {
+    const END: &[u8] = b"ENDHDR\n";
+    let head = data.windows(END.len()).take(256).position(|w| w == END)?;
+    let text = std::str::from_utf8(&data[..head]).ok()?;
+    let field = |name: &str| -> Option<u32> {
+        text.lines()
+            .find_map(|l| l.strip_prefix(name)?.trim().parse().ok())
+    };
+    let (width, height) = (field("WIDTH")?, field("HEIGHT")?);
+    let size = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(4)?;
+    let rgba = data.get(head + END.len()..)?.get(..size)?.to_vec();
+    (field("DEPTH")? == 4 && size > 0).then_some(Thumbnail {
+        width,
+        height,
+        rgba,
+    })
 }
 
 pub struct Job {
@@ -389,4 +447,18 @@ async fn stopping_reaches_the_whole_group() {
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     let state = std::fs::read_to_string(format!("/proc/{inner}/stat")).unwrap_or_default();
     assert!(state.is_empty() || state.contains(") Z "), "{state}");
+}
+
+#[test]
+fn thumbnail_data_is_checked() {
+    let good = b"P7\nWIDTH 2\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n12345678";
+    let t = parse_pam(good).unwrap();
+    assert_eq!((t.width, t.height, t.rgba.len()), (2, 1, 8));
+    assert!(
+        parse_pam(&good[..good.len() - 1]).is_none(),
+        "не хватает байта"
+    );
+    assert!(parse_pam(b"").is_none());
+    let huge = b"P7\nWIDTH 4294967295\nHEIGHT 4294967295\nDEPTH 4\nENDHDR\n";
+    assert!(parse_pam(huge).is_none());
 }

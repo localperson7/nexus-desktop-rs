@@ -1,99 +1,15 @@
 import { Theme } from "../theme.slint";
 import { Telemetry } from "../live.slint";
 
-// Instrument dial: a 270-degree scale with a tick every 10 %.
-export component Gauge inherits Rectangle {
-    in property <string> label;
-    in property <float> value: -1;
-    in property <string> note;
-    in property <color> ink: Theme.accent;
-    property <float> shown: max(0, root.value);
-    animate shown { duration: Theme.normal; easing: ease-out; }
-    property <angle> end: 135deg + 270deg * clamp(root.shown, 0.4, 100) / 100;
-    accessible-role: progress-indicator;
-    accessible-label: root.label;
-    accessible-value: root.value < 0 ? "нет данных" : round(root.value) + "%";
-    preferred-width: 0px;
-    horizontal-stretch: 1;
-    min-height: Theme.u * 28;
-    property <length> dial-size: min(root.width, root.height - Theme.u * 5, Theme.u * 52);
-    Rectangle {
-        width: 100%;
-        height: root.dial-size + Theme.u * 5;
-        dial-area := Rectangle {
-            y: 0;
-            height: root.dial-size;
-            dial := Rectangle {
-                width: root.dial-size;
-                height: self.width;
-                property <length> ring: max(6px, self.width * 0.07);
-                Path {
-                    width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
-                    stroke: Theme.line-strong;
-                    stroke-width: 1px;
-                    commands: "M19.6 80.4 L22.1 77.9 M8.2 63.6 L11.5 62.5 M7.5 43.3 L10.9 43.8 M13.6 30.9 L16.6 32.4 M30.9 13.6 L32.4 16.6 M50 7 L50 10.5 M69.1 13.6 L67.6 16.6 M86.4 30.9 L83.4 32.4 M92.5 43.3 L89.1 43.8 M91.8 63.6 L88.5 62.5 M80.4 80.4 L77.9 77.9";
-                }
-                Path {
-                    width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
-                    stroke: Theme.track;
-                    stroke-width: dial.ring;
-                    stroke-line-cap: round;
-                    MoveTo { x: 50 + 35 * cos(135deg); y: 50 + 35 * sin(135deg); }
-                    ArcTo { radius-x: 35; radius-y: 35; x: 50 + 35 * cos(45deg); y: 50 + 35 * sin(45deg); large-arc: true; sweep: true; }
-                }
-                if root.value >= 0: Path {
-                    width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
-                    stroke: root.ink;
-                    stroke-width: dial.ring;
-                    stroke-line-cap: round;
-                    MoveTo { x: 50 + 35 * cos(135deg); y: 50 + 35 * sin(135deg); }
-                    ArcTo { radius-x: 35; radius-y: 35; x: 50 + 35 * cos(root.end); y: 50 + 35 * sin(root.end); large-arc: root.end - 135deg > 180deg; sweep: true; }
-                }
-                Text {
-                    x: 0;
-                    y: 0;
-                    width: 100%;
-                    height: 100%;
-                    text: root.value < 0 ? "—" : round(root.shown) + "%";
-                    color: Theme.text-1;
-                    font-size: dial.width * 0.21;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                Text {
-                    y: parent.height * 0.76;
-                    width: 100%;
-                    text: root.label;
-                    color: Theme.text-2;
-                    font-size: Theme.fs-s;
-                    font-weight: 600;
-                    horizontal-alignment: center;
-                }
-            }
-        }
-        Text {
-            y: parent.height - self.height;
-            width: 100%;
-            text: root.note;
-            color: Theme.text-2;
-            font-size: Theme.fs-s;
-            horizontal-alignment: center;
-            overflow: elide;
-        }
-    }
-}
-
 component Series inherits Rectangle {
     in property <int> index;
-    in property <color> ink;
-    in property <bool> filled;
+    in property <bool> leads;
     // The viewbox equals the size in pixels: without it Path stretches the line to its own bounds.
-    if root.filled: Path {
+    if root.leads: Path {
         width: 100%; height: 100%;
         viewbox-width: self.width / 1px;
         viewbox-height: self.height / 1px;
-        fill: @linear-gradient(180deg, root.ink.with-alpha(0.22) 0%, root.ink.with-alpha(0) 100%);
+        fill: @linear-gradient(180deg, Theme.text-1.with-alpha(0.20) 0%, Theme.text-1.with-alpha(0) 100%);
         commands: Telemetry.plot(root.index, true, self.width, self.height, Telemetry.tick);
         clip: true;
     }
@@ -101,84 +17,80 @@ component Series inherits Rectangle {
         width: 100%; height: 100%;
         viewbox-width: self.width / 1px;
         viewbox-height: self.height / 1px;
-        stroke: root.ink;
-        stroke-width: 2px;
+        stroke: root.leads ? Theme.text-1 : Theme.text-3.with-alpha(0.75);
+        stroke-width: root.leads ? 2.5px : 1px;
         stroke-line-join: round;
-        stroke-line-cap: round;
         commands: Telemetry.plot(root.index, false, self.width, self.height, Telemetry.tick);
         clip: true;
     }
 }
 
-component Legend inherits HorizontalLayout {
-    horizontal-stretch: 0;
-    in property <string> label;
-    in property <color> ink;
-    spacing: Theme.u * 1.5;
-    VerticalLayout {
-        alignment: center;
-        Rectangle { width: Theme.u * 3; height: 3px; border-radius: 1.5px; background: root.ink; }
-    }
-    Text {
-        text: root.label;
-        color: Theme.text-2;
-        font-size: Theme.fs-s;
-        vertical-alignment: center;
-    }
+component EndLabel inherits Text {
+    in property <bool> leads;
+    vertical-alignment: center;
+    color: root.leads ? Theme.text-1 : Theme.text-3;
+    font-size: Theme.fs-s;
+    font-weight: root.leads ? 700 : 400;
 }
 
-export component HistoryChart inherits VerticalLayout {
-    in property <string> title: "Нагрузка";
-    spacing: Theme.gap;
-    HorizontalLayout {
-        spacing: Theme.gap;
-        vertical-stretch: 0;
-        Text {
-            text: root.title;
-            color: Theme.text-1;
-            font-size: Theme.fs-l;
-            font-weight: 600;
-            horizontal-stretch: 1;
-            vertical-alignment: center;
-            overflow: elide;
+// Three lines in one ink. The one being read is heavy and filled, the others stay as context;
+// names stand at the ends of the lines, so no legend is needed.
+export component HistoryChart inherits Rectangle {
+    // 0 processor, 1 graphics card, 2 memory
+    in property <int> lead;
+    property <length> names: Theme.u * 24;
+    min-height: Theme.u * 24;
+    field := Rectangle {
+        x: 0;
+        y: Theme.fs-s * 0.7;
+        width: parent.width - root.names;
+        height: parent.height - Theme.fs-s * 2.8;
+        accessible-role: image;
+        accessible-label: "График нагрузки за " + Telemetry.span;
+        for i in 5: Rectangle {
+            y: i * (parent.height - 1px) / 4;
+            height: 1px;
+            background: i == 4 ? Theme.line-strong : Theme.line;
         }
-        Legend { label: "Процессор"; ink: Theme.cpu; }
-        if Telemetry.has-gpu: Legend { label: "Видеокарта"; ink: Theme.gpu; }
-        Legend { label: "Память"; ink: Theme.ram; }
-    }
-    HorizontalLayout {
-        vertical-stretch: 1;
-        spacing: Theme.u * 2;
-        VerticalLayout {
-            width: Theme.u * 9;
-            alignment: space-between;
-            for mark in ["100", "50", "0"]: Text {
-                text: mark;
-                color: Theme.text-3;
-                font-size: Theme.fs-s;
-                horizontal-alignment: right;
-            }
-        }
-        Rectangle {
-            horizontal-stretch: 1;
-            min-height: Theme.u * 24;
-            clip: true;
-            accessible-role: image;
-            accessible-label: "График нагрузки за " + Telemetry.span;
-            for i in 5: Rectangle {
-                y: i * (parent.height - 1px) / 4;
-                height: 1px;
-                background: Theme.line;
-            }
-            Series { index: 2; ink: Theme.ram; }
-            if Telemetry.has-gpu: Series { index: 1; ink: Theme.gpu; }
-            Series { index: 0; ink: Theme.cpu; filled: true; }
+        Series { index: 2; leads: root.lead == 2; }
+        if Telemetry.has-gpu: Series { index: 1; leads: root.lead == 1; }
+        Series { index: 0; leads: root.lead == 0; }
+        Text { x: 0; y: Theme.u; text: "100%"; color: Theme.text-3; font-size: Theme.fs-s; }
+        // The present moment.
+        if Telemetry.ready: Rectangle {
+            property <float> v: root.lead == 0 ? Telemetry.cpu : root.lead == 1 ? Telemetry.gpu : root.lead == 2 ? Telemetry.ram : -1;
+            visible: self.v >= 0;
+            x: parent.width - self.width / 2;
+            y: parent.height * (1 - self.v / 100) - self.height / 2;
+            width: Theme.u * 2;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.text-1;
         }
     }
-    HorizontalLayout {
-        padding-left: Theme.u * 11;
-        vertical-stretch: 0;
-        Text { text: Telemetry.span + " назад"; color: Theme.text-3; font-size: Theme.fs-s; horizontal-stretch: 1; }
-        Text { text: "сейчас"; color: Theme.text-3; font-size: Theme.fs-s; }
+    Rectangle {
+        x: field.width + Theme.u * 3;
+        y: field.y;
+        width: root.names - Theme.u * 3;
+        height: field.height;
+        // Names keep to the ends of their lines, but make room for each other.
+        property <length> step: Theme.fs-s * 1.35;
+        pure function rest(v: float) -> length { return clamp(self.height * (1 - v / 100) - self.step / 2, 0px, self.height - self.step); }
+        pure function apart(y: length, fixed: length) -> length {
+            return abs(y - fixed) >= self.step ? y
+                : (y <= fixed && fixed - self.step >= 0px) || fixed + 2 * self.step > self.height ? fixed - self.step : fixed + self.step;
+        }
+        pure function third(y: length, a: length, b: length) -> length {
+            return abs(y - a) >= self.step && abs(y - b) >= self.step ? y
+                : (y <= max(a, b) && min(a, b) - self.step >= 0px) || max(a, b) + 2 * self.step > self.height ? min(a, b) - self.step : max(a, b) + self.step;
+        }
+        property <length> first: self.rest(root.lead == 0 ? Telemetry.cpu : root.lead == 1 ? Telemetry.gpu : Telemetry.ram);
+        property <length> second: self.apart(self.rest(root.lead == 2 ? Telemetry.cpu : Telemetry.ram), self.first);
+        property <length> last: root.lead == 1 ? self.third(self.rest(Telemetry.cpu), self.first, self.second) : self.third(self.rest(Telemetry.gpu), self.first, self.second);
+        EndLabel { x: 0; y: root.lead == 0 ? parent.first : root.lead == 1 ? parent.last : parent.second; height: parent.step; text: "Процессор"; leads: root.lead == 0; visible: Telemetry.cpu >= 0; }
+        EndLabel { x: 0; y: root.lead == 1 ? parent.first : parent.last; height: parent.step; text: "Видеокарта"; leads: root.lead == 1; visible: Telemetry.gpu >= 0; }
+        EndLabel { x: 0; y: root.lead == 2 ? parent.first : parent.second; height: parent.step; text: "Память"; leads: root.lead == 2; visible: Telemetry.ram >= 0; }
     }
+    Text { x: 0; y: parent.height - self.height; text: Telemetry.span + " назад"; color: Theme.text-3; font-size: Theme.fs-s; }
+    Text { x: field.width - self.width; y: parent.height - self.height; text: "сейчас"; color: Theme.text-3; font-size: Theme.fs-s; }
 }

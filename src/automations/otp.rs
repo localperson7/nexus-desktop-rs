@@ -61,10 +61,13 @@ pub fn extract_otp(text: &str) -> Option<String> {
     }
 
     // 3. Split 6-digit code like "123-456" or "123 456"
-    if let Some(cap) = SPLIT_CODE
+    for cap in SPLIT_CODE
         .get_or_init(|| Regex::new(r"\b(\d{3})[\-\s](\d{3})\b").expect("valid split regex"))
-        .captures(text)
+        .captures_iter(text)
     {
+        if is_money(&text[cap.get_match().end()..]) {
+            continue;
+        }
         let digits = format!("{}{}", &cap[1], &cap[2]);
         if is_plausible_otp(&digits, text) {
             return Some(digits);
@@ -81,7 +84,8 @@ pub fn extract_otp(text: &str) -> Option<String> {
         let before = text[..m.start()].chars().next_back();
         let after = text[m.end()..].chars().next();
         if matches!(before, Some(':' | '/' | '+' | '$'))
-            || matches!(after, Some(':' | '/' | '₽' | '$' | '€' | '%'))
+            || matches!(after, Some(':' | '/' | '%'))
+            || is_money(&text[m.end()..])
         {
             continue;
         }
@@ -91,6 +95,21 @@ pub fn extract_otp(text: &str) -> Option<String> {
     }
 
     None
+}
+
+/// The number before this text is a sum: "2500 ₽", "125 500 руб.", "40.00 USD".
+fn is_money(after: &str) -> bool {
+    let after = after.trim_start().to_lowercase();
+    // Kopecks between the sum and the currency.
+    let after = after
+        .strip_prefix(['.', ','])
+        .map_or(after.as_str(), |rest| {
+            rest.trim_start_matches(|c: char| c.is_ascii_digit())
+                .trim_start()
+        });
+    ["₽", "$", "€", "руб", "р.", "rub", "usd", "eur"]
+        .iter()
+        .any(|sign| after.starts_with(sign))
 }
 
 fn is_plausible_otp(digits: &str, full_text: &str) -> bool {
@@ -259,6 +278,20 @@ mod tests {
             extract_otp("GitHub 2FA passcode: 1284 9501"),
             Some("12849501".into())
         );
+    }
+
+    #[test]
+    fn a_sum_is_not_a_code() {
+        for text in [
+            "Платёж 2500 ₽ подтверждён",
+            "Перевод 125 500 ₽ подтверждён",
+            "Код операции: списание 4300 руб. подтверждено",
+            "Payment of 1200.50 USD verified",
+        ] {
+            assert_eq!(extract_otp(text), None, "{text}");
+        }
+        let mixed = "Списание 2500 ₽. Код подтверждения 4821";
+        assert_eq!(extract_otp(mixed).as_deref(), Some("4821"));
     }
 
     #[test]
