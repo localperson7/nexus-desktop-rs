@@ -39,7 +39,7 @@ if [[ $mode != install ]]; then
   trap 'rm -f -- "$dest/nexus-desktop-rs" "$dest/nexus-desktop.svg" "$dest/entry"; rmdir "$dest"' EXIT
   install -m755 Desktop/nexus-desktop-rs "$dest/"
   install -m644 Desktop/nexus-desktop.svg "$dest/"
-  printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=NEXUS Desktop' "Exec=\"$dest/nexus-desktop-rs\"" "Icon=$dest/nexus-desktop.svg" 'Terminal=false' 'Categories=System;Utility;' > "$dest/entry"
+  printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=NEXUS Desktop' "Exec=\"$dest/nexus-desktop-rs\"" "Icon=$dest/nexus-desktop.svg" 'Terminal=false' 'Categories=System;' > "$dest/entry"
   ln "$dest/entry" "$entry"
   trap - EXIT
   echo 'NEXUS Desktop добавлен в меню'
