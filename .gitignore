@@ -8,3 +8,6 @@
 .DS_Store
 *.png
 !/docs/*.png
+
+!/docs/living-matter/*.png
+/browser/node_modules/

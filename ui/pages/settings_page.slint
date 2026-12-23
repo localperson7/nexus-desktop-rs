@@ -1,120 +1,157 @@
-import { Theme } from "../theme.slint";
+import { Theme, Stage } from "../theme.slint";
 import { Live, Tool } from "../live.slint";
 import { LineIcon } from "../components/line_icon.slint";
-import { Arrive, Button, Choice, Fact, Field, Foot, Label, Note, Page, Row, Scroll, Select, Slider, Switch, SwitchRow } from "../components/kit.slint";
+import { Arrive, Button, Choice, Digits, Field, Foot, Label, Note, Page, Pane, Row, Scroll, Select, Slider, Switch, SwitchRow, Word } from "../components/kit.slint";
+
+// A setting that is felt rather than read: the matter behind follows the hand.
+component Feel inherits Row {
+    in-out property <float> value;
+    in property <float> maximum: 100;
+    in property <length> control;
+    callback released();
+    VerticalLayout {
+        alignment: center;
+        width: Theme.u * 13;
+        Digits { size: Theme.u * 6.5; value: round(root.value); held: hand.dragging; }
+    }
+    VerticalLayout {
+        alignment: center;
+        width: root.control - Theme.u * 16;
+        hand := Slider { label: root.title; maximum: root.maximum; value <=> root.value; released => { root.released(); } }
+    }
+}
 
 export component SettingsPage inherits Page {
     // The night profile borrows the dark scene, so the choice is locked meanwhile.
     property <bool> night: Live.active-profile == "Ночной";
     property <int> tab;
     property <length> left: max(root.width * 0.50, 480px);
-    property <length> control: root.left * 0.52;
+    property <length> control: root.left * 0.56;
     scene: {
         // How things are now, not the name of the tab.
-        word: root.tab == 1 ? (Live.keep-in-tray ? "В ТРЕЕ" : "В ОКНЕ")
-            : root.tab == 2 ? (Live.tools-missing > 0 ? "НЕ ВСЁ" : "ВСЁ ЕСТЬ")
-            : Theme.light ? "СВЕТ" : "ТЕНЬ",
-        x: root.m, y: root.top + root.body * 0.095,
-        size: root.body * 0.40, room: root.width * 0.74,
-        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.40, cy: root.top + root.body * 0.53,
-        half: min(root.body * 0.36, (root.width - root.left - root.m * 2) * 0.42), floor: 1, form: 7,
-        a: Theme.matter / 100 * 4.4,
+        word: root.tab == 0 ? (Theme.light ? @tr("СВЕТЛОЕ") : @tr("ТЁМНОЕ"))
+            : root.tab == 1 ? (Theme.reduced-motion ? @tr("ЗАСТЫЛА") : Theme.energy < 60 ? @tr("ДРЕМЛЕТ") : Theme.energy <= 110 ? @tr("ЖИВЁТ") : @tr("БУРЛИТ"))
+            : root.tab == 2 ? (Live.keep-in-tray ? @tr("В ТРЕЕ") : @tr("В ОКНЕ"))
+            : (Live.tools-missing > 0 ? @tr("НЕ ВСЁ") : @tr("ВСЁ ЕСТЬ")),
+        turn: root.tab, reserve: @tr("ДРЕМЛЕТ"),
+        x: root.m, y: root.top + root.body * 0.08,
+        size: root.body * 0.34, room: root.width * 0.66,
+        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.40, cy: root.top + root.body * 0.49,
+        half: min(root.body * 0.40, (root.width - root.left - root.m * 2) * 0.46), floor: 1,
+        // On its own tab the matter shows itself, elsewhere it is the knob that sets things.
+        form: root.tab == 1 ? 13 : 7,
+        a: root.tab == 1 ? 0.62 : [Theme.mode * 1.4, 0, Live.refresh-ms / 1000, 0.6][root.tab],
     };
     Arrive {
         on: root.on;
-        x: root.m; y: root.top + root.body * 0.39;
+        x: root.m; y: root.top + root.body * 0.365;
         width: root.left; height: Theme.u * 11;
-        Choice { label: "Группы настроек"; model: ["Вид", "Работа", "Программы"]; index <=> root.tab; }
+        Choice { label: @tr("Группы настроек"); model: [@tr("Вид"), @tr("Материя"), @tr("Работа"), @tr("Программы")]; index <=> root.tab; }
     }
     Arrive {
         on: root.on; order: 1;
-        x: root.m; y: root.top + root.body * 0.39 + Theme.u * 13;
+        x: root.m; y: root.top + root.body * 0.365 + Theme.u * 13;
         width: root.left; height: root.bottom - self.y - Theme.u * 2;
         Scroll {
             width: 100%;
             height: 100%;
-            if root.tab == 0: VerticalLayout {
+            Pane {
+                on: root.tab == 0;
                 Row {
-                    title: "Оформление";
-                    note: root.night ? "«Ночной» держит тёмное, пока включён" : "";
-                    Choice { width: root.control; bare: true; label: "Оформление"; model: ["Тёмное", "Светлое", "Системное"]; enabled: !root.night; controlled: true; index: Theme.mode; selected(i) => { Theme.mode = i; Live.save(); } }
+                    title: @tr("Оформление");
+                    note: root.night ? @tr("«Ночной» держит тёмное, пока включён") : "";
+                    Choice { width: root.control; bare: true; label: @tr("Оформление"); model: [@tr("Тёмное"), @tr("Светлое"), @tr("Системное")]; enabled: !root.night; controlled: true; index: Theme.mode; selected(i) => { Theme.mode = i; Live.save(); } }
                 }
                 Row {
-                    title: "Сила материи";
-                    note: Theme.matter < 1 ? "Гладкие формы" : round(Theme.matter) + "%";
-                    VerticalLayout {
-                        alignment: center;
-                        width: root.control;
-                        Slider { label: "Сила материи"; value <=> Theme.matter; released => { Live.save(); } }
-                    }
+                    title: @tr("Язык");
+                    // Each language names itself, whatever is chosen now.
+                    Choice { width: root.control; bare: true; label: @tr("Язык"); model: [Live.russian, Live.english]; controlled: true; index: Live.language; selected(i) => { Live.set-language(i); } }
                 }
                 Row {
-                    title: "Качество графики";
-                    note: ["Полное разрешение", "Засыпает в покое", "Движется только в ответ"][Theme.quality];
-                    Choice { width: root.control; bare: true; label: "Качество графики"; model: ["Высшее", "Обычное", "Экономия"]; index <=> Theme.quality; selected => { Live.save(); } }
-                }
-                Row {
-                    title: "Анимации";
-                    note: "Без них материя застывает";
+                    title: @tr("Анимации");
+                    note: @tr("Без них всё меняется сразу");
                     last: true;
-                    Switch { label: "Анимации"; controlled: true; checked: !Theme.reduced-motion; toggled(on) => { Live.set-reduced-motion(!on); } }
+                    Switch { label: @tr("Анимации"); controlled: true; checked: !Theme.reduced-motion; toggled(on) => { Live.set-reduced-motion(!on); } }
+                }
+            }
+            Pane {
+                on: root.tab == 1;
+                Feel { title: @tr("Сила материи"); control: root.control; value <=> Theme.matter; released => { Live.save(); } }
+                Feel { title: @tr("Живость"); control: root.control; maximum: 150; value <=> Live.energy; released => { Live.save(); } }
+                Row {
+                    title: @tr("Качество");
+                    note: [@tr("Полное разрешение"), @tr("Засыпает в покое"), @tr("Движется только в ответ")][Theme.quality];
+                    Choice { width: root.control; bare: true; label: @tr("Качество графики"); model: [@tr("Высшее"), @tr("Обычное"), @tr("Экономия")]; index <=> Theme.quality; selected => { Live.save(); } }
+                }
+                Row {
+                    title: @tr("Кадры в секунду");
+                    note: Stage.refresh > 0 ? @tr("Частота экрана: {} Гц", Stage.refresh) : "";
+                    last: true;
+                    Choice {
+                        width: root.control;
+                        bare: true;
+                        label: @tr("Кадры в секунду");
+                        model: [@tr("Как экран"), "120", "60", "30"];
+                        controlled: true;
+                        index: Theme.rate == 0 ? 0 : Theme.rate >= 120 ? 1 : Theme.rate >= 60 ? 2 : 3;
+                        selected(i) => { Theme.rate = [0, 120, 60, 30][i]; Live.save(); }
+                    }
                 }
             }
             // Kept alive, so an unsaved name survives a look at another tab.
-            VerticalLayout {
-                visible: root.tab == 1;
-                height: root.tab == 1 ? self.preferred-height : 0px;
+            Pane {
+                on: root.tab == 2;
                 Row {
-                    title: "Начальный раздел";
+                    title: @tr("Начальный раздел");
                     Select {
                         width: root.control;
-                        label: "Начальный раздел";
+                        label: @tr("Начальный раздел");
                         flush-right: true;
                         // In the order of the numbers kept in the settings file.
-                        model: ["Пульт", "Звук", "Монитор", "Интеллект", "Автоматика", "Конвертер", "Видео", "Настройки", "Профили"];
+                        model: [@tr("Пульт"), @tr("Звук"), @tr("Монитор"), @tr("Интеллект"), @tr("Автоматика"), @tr("Конвертер"), @tr("Видео"), @tr("Настройки"), @tr("Профили")];
                         index <=> Live.startup;
                         selected => { Live.save(); }
                     }
                 }
                 Row {
-                    title: "Опрос датчиков";
-                    note: "Чаще точнее, реже легче для компьютера";
+                    title: @tr("Опрос датчиков");
                     Select {
                         width: root.control;
-                        label: "Опрос датчиков";
+                        label: @tr("Опрос датчиков");
                         flush-right: true;
-                        model: ["2 раза в секунду", "Каждую секунду", "Каждые 2 секунды", "Каждые 5 секунд"];
+                        model: [@tr("2 раза в секунду"), @tr("Каждую секунду"), @tr("Каждые 2 секунды"), @tr("Каждые 5 секунд")];
                         controlled: true;
                         index: Live.refresh-ms <= 500 ? 0 : Live.refresh-ms <= 1000 ? 1 : Live.refresh-ms <= 2000 ? 2 : 3;
                         selected(i) => { Live.set-refresh(i == 0 ? 500 : i == 1 ? 1000 : i == 2 ? 2000 : 5000); }
                     }
                 }
                 SwitchRow {
-                    title: "Оставаться в трее";
-                    note: "Сочетания клавиш работают и без окна";
+                    title: @tr("Оставаться в трее");
+                    note: @tr("Сочетания клавиш работают и без окна");
                     checked <=> Live.keep-in-tray;
                     toggled => { Live.save(); Live.tray-changed(); }
                 }
                 Row {
-                    title: "Ваше имя";
-                    note: "Подпись ваших вопросов в беседе";
+                    title: @tr("Ваше имя");
+                    note: @tr("Подпись ваших вопросов в беседе");
                     last: true;
-                    name := Field { width: root.control - save.preferred-width - Theme.u * 3; label: "Ваше имя"; placeholder: "Не указано"; text: Live.user-name; accepted => { Live.user-name = self.text; Live.save(); } }
-                    save := Button { text: "Сохранить"; enabled: name.text != Live.user-name; clicked => { Live.user-name = name.text; Live.save(); } }
+                    name := Field { width: root.control - save.preferred-width - Theme.u * 3; label: @tr("Ваше имя"); placeholder: @tr("Не указано"); text: Live.user-name; accepted => { Live.user-name = self.text; Live.save(); } }
+                    save := Button { text: @tr("Сохранить"); enabled: name.text != Live.user-name; clicked => { Live.user-name = name.text; Live.save(); } }
                 }
             }
-            if root.tab == 2: VerticalLayout {
+            Pane {
+                on: root.tab == 3;
                 for t[i] in Live.tools: Rectangle {
                     height: Theme.u * (t.found ? 11 : 15);
                     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
                     HorizontalLayout {
                         spacing: Theme.u * 4;
                         VerticalLayout { alignment: center; LineIcon { symbol: t.found ? "check" : "alert"; ink: t.found ? Theme.text-2 : Theme.text-1; } }
-                        Label { text: t.name; font-weight: 700; horizontal-stretch: 0; }
+                        Word { text: t.name; horizontal-stretch: 0; min-width: self.preferred-width; }
                         VerticalLayout {
                             alignment: center;
                             horizontal-stretch: 1;
-                            Note { text: t.found ? t.purpose : "Не найдено: " + t.purpose; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
+                            Note { text: t.found ? t.purpose : @tr("Не найдено: {}", t.purpose); min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
                             if !t.found: Note { text: "sudo pacman -S " + t.name; color: Theme.text-1; font-weight: 700; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
                         }
                     }
@@ -127,6 +164,6 @@ export component SettingsPage inherits Page {
         on: root.on;
         Note { text: "NEXUS Desktop " + Live.version; wrap: no-wrap; color: Theme.text-1; }
         Rectangle { horizontal-stretch: 1; }
-        Note { text: "Настройки: " + Live.config-path; wrap: no-wrap; overflow: elide; min-width: 0px; }
+        Note { text: Live.config-path; wrap: no-wrap; overflow: elide; min-width: 0px; }
     }
 }

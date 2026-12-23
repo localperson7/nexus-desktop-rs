@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ -z $(git status --porcelain) ]] || { echo "Перед упаковкой сохраните изменения в Git" >&2; exit 1; }
+src=$(realpath "${1:?Укажите архив NEXUS Install 0.2.0}")
+echo "ed025b5332f55dbccdf50b1186c243173f54861f6b7ff35e844d2b6c1676b8d0  $src" | sha256sum -c -
+cargo build --release --locked --offline
+name=NEXUS-CachyOS-0.2.0-preview-$(git rev-parse --short HEAD)-x86_64
+out=$PWD/target/$name.tar.gz
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+base=$tmp/$name
+mkdir -p "$base"/{Desktop,Install,Browser}
+cp target/release/nexus-desktop-rs ui/fonts/OFL.txt LICENSE README.md packaging/nexus-desktop.svg "$base/Desktop/"
+cp -r browser/extension browser/README.md "$base/Browser/"
+tar xzf "$src" --strip-components=1 -C "$base/Install"
+cp packaging/setup "$base/"
+cp packaging/portable.md "$base/README.md"
+git rev-parse HEAD > "$base/REVISION"
+cd "$base"
+find Browser Desktop Install setup README.md REVISION -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+cd ..
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - "$name" | gzip -n > "$out"
+cd "$(dirname "$out")"
+sha256sum "$name.tar.gz" | tee "$name.tar.gz.sha256"

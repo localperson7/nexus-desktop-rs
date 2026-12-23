@@ -29,17 +29,18 @@ pub async fn unread_since(email: &str, password: &str, after: Option<u32>) -> Re
     let work = async {
         let tcp = tokio::net::TcpStream::connect((HOST, 993))
             .await
-            .map_err(|_| OFFLINE)?;
-        let tls = native_tls::TlsConnector::new().map_err(|_| "Не удалось включить TLS")?;
+            .map_err(|_| crate::lang::t(OFFLINE))?;
+        let tls = native_tls::TlsConnector::new()
+            .map_err(|_| crate::lang::t("Не удалось включить TLS"))?;
         let stream = tokio_native_tls::TlsConnector::from(tls)
             .connect(HOST, tcp)
             .await
-            .map_err(|_| "Не удалось проверить сертификат Gmail")?;
+            .map_err(|_| crate::lang::t("Не удалось проверить сертификат Gmail"))?;
         fetch(stream, email, password, after).await
     };
     tokio::time::timeout(Duration::from_secs(15), work)
         .await
-        .map_err(|_| "Gmail не отвечает")?
+        .map_err(|_| crate::lang::t("Gmail не отвечает"))?
 }
 
 struct Imap<S> {
@@ -58,22 +59,22 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Imap<S> {
                 .take(64 * 1024)
                 .read_until(b'\n', &mut out)
                 .await
-                .map_err(|_| LOST)?;
+                .map_err(|_| crate::lang::t(LOST))?;
             if n == 0 {
-                return Err(LOST.into());
+                return Err(crate::lang::t(LOST).into());
             }
             let Some(size) = literal_size(&out[start..]) else {
                 break;
             };
             if size > MAX_BODY * 2 {
-                return Err("Письмо слишком большое".into());
+                return Err(crate::lang::t("Письмо слишком большое").into());
             }
             let from = out.len();
             out.resize(from + size, 0);
             self.stream
                 .read_exact(&mut out[from..])
                 .await
-                .map_err(|_| LOST)?;
+                .map_err(|_| crate::lang::t(LOST))?;
         }
         Ok(String::from_utf8_lossy(&out).into_owned())
     }
@@ -85,7 +86,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Imap<S> {
             .get_mut()
             .write_all(format!("{tag}{command}\r\n").as_bytes())
             .await
-            .map_err(|_| "Соединение с почтой прервано")?;
+            .map_err(|_| crate::lang::t("Соединение с почтой прервано"))?;
         let mut lines = Vec::new();
         loop {
             let line = self.line().await?;
@@ -93,7 +94,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Imap<S> {
                 return if status.starts_with("OK") {
                     Ok(lines)
                 } else {
-                    Err("Почтовый сервер отклонил запрос".into())
+                    Err(crate::lang::t("Почтовый сервер отклонил запрос").into())
                 };
             }
             lines.push(line);
@@ -109,7 +110,7 @@ fn literal_size(line: &[u8]) -> Option<usize> {
 
 fn quote(text: &str) -> Result<String, String> {
     if text.is_empty() || text.chars().any(char::is_control) {
-        return Err("Проверьте адрес и пароль приложения".into());
+        return Err(crate::lang::t("Проверьте адрес и пароль приложения").into());
     }
     Ok(format!(
         "\"{}\"",
@@ -135,7 +136,7 @@ async fn fetch(
     imap.line().await?;
     imap.command(&login)
         .await
-        .map_err(|_| "Gmail не принял адрес или пароль приложения")?;
+        .map_err(|_| crate::lang::t("Gmail не принял адрес или пароль приложения"))?;
     let next = imap
         .command("EXAMINE INBOX")
         .await?
@@ -144,7 +145,7 @@ async fn fetch(
             let (_, rest) = l.split_once("[UIDNEXT ")?;
             rest.split_once(']')?.0.trim().parse::<u32>().ok()
         })
-        .ok_or("Gmail не сообщил номер последнего письма")?;
+        .ok_or(crate::lang::t("Gmail не сообщил номер последнего письма"))?;
     let mut last = next.saturating_sub(1);
     let mut texts = Vec::new();
     if let Some(after) = after {

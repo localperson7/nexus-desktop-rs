@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "version": "0.1.0",
+  "minimum_chrome_version": "106",
+  "default_locale": "ru",
+  "description": "__MSG_description__",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": { "default_popup": "popup.html", "default_title": "__MSG_action__" },
+  "background": { "service_worker": "cleanup.js" },
+  "incognito": "not_allowed"
+}

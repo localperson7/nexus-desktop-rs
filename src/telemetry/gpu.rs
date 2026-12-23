@@ -19,7 +19,7 @@ impl GpuSnapshot {
     pub fn unavailable() -> Self {
         Self {
             available: false,
-            name: "ГП недоступна".to_string(),
+            name: crate::lang::t("ГП недоступна").to_string(),
             driver_version: None,
             utilization_percent: None,
             vram_used_bytes: None,

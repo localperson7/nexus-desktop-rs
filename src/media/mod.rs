@@ -48,10 +48,10 @@ pub(crate) async fn control(r: &impl Runner, player: &str, id: i32) -> Result<()
         0 => "previous",
         1 => "play-pause",
         2 => "next",
-        _ => return Err("Нет такой команды".into()),
+        _ => return Err(crate::lang::t("Нет такой команды").into()),
     };
     if player.is_empty() {
-        return Err("Нет плеера".into());
+        return Err(crate::lang::t("Нет плеера").into());
     }
     r.run("playerctl", &["--player", player, verb])
         .await
@@ -128,13 +128,13 @@ pub struct ProbeMetadata {
 }
 
 pub(crate) fn validate_web_url(url: &str) -> Result<()> {
-    let u = reqwest::Url::parse(url).map_err(|_| "Проверьте ссылку")?;
+    let u = reqwest::Url::parse(url).map_err(|_| crate::lang::t("Проверьте ссылку"))?;
     if !matches!(u.scheme(), "https" | "http")
         || u.host().is_none()
         || !u.username().is_empty()
         || u.password().is_some()
     {
-        return Err("Нужна веб-ссылка (http/https)".into());
+        return Err(crate::lang::t("Нужна веб-ссылка (http/https)").into());
     }
     Ok(())
 }
@@ -158,19 +158,19 @@ pub async fn probe_url(url: &str) -> Result<ProbeMetadata> {
             .output(),
     )
     .await
-    .map_err(|_| "Сайт не ответил за 25 секунд")?
-    .map_err(|_| "Установите yt-dlp для проверки и загрузки видео")?;
+    .map_err(|_| crate::lang::t("Сайт не ответил за 25 секунд"))?
+    .map_err(|_| crate::lang::t("Установите yt-dlp для проверки и загрузки видео"))?;
 
     if !out.status.success() {
         let detail = String::from_utf8_lossy(&out.stderr);
         return Err(format!("yt-dlp: {}", crate::converter::reason(&detail)));
     }
-    let v: serde_json::Value =
-        serde_json::from_slice(&out.stdout).map_err(|_| "Некорректный ответ yt-dlp")?;
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .map_err(|_| crate::lang::t("Некорректный ответ yt-dlp"))?;
     let title = v["title"]
         .as_str()
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or("Без названия")
+        .unwrap_or(crate::lang::t("Без названия"))
         .to_string();
     let mut parts = Vec::new();
     if let Some(h) = v["height"].as_u64() {
@@ -186,7 +186,7 @@ pub async fn probe_url(url: &str) -> Result<ProbeMetadata> {
         parts.push(ch.to_string());
     }
     let meta = if parts.is_empty() {
-        "Источник подтверждён".to_string()
+        crate::lang::t("Источник подтверждён").to_string()
     } else {
         parts.join(" · ")
     };
@@ -234,7 +234,7 @@ pub(crate) fn download_args(url: &str, f: usize, q: usize, dir: &str) -> Result<
             "--print",
             "after_video:FILE:%(thumbnails.-1.filepath)s",
         ]),
-        _ => return Err("Для 320k выберите MP3".into()),
+        _ => return Err(crate::lang::t("Для 320k выберите MP3").into()),
     }
     a.extend(["--", url]);
     Ok(a.into_iter().map(String::from).collect())

@@ -1,50 +1,131 @@
 import { Stage, Theme } from "../theme.slint";
-import { Live } from "../live.slint";
-import { Arrive, Button, Choice, ConfirmAction, Display, Field, Fold, Foot, IconButton, Label, Note, Page, Row, Scroll, Switch, SwitchRow, TextAction } from "../components/kit.slint";
+import { Fetched, Live } from "../live.slint";
+import { LineIcon } from "../components/line_icon.slint";
+import { Arrive, Button, Choice, ConfirmAction, Digits, Display, Field, Fold, Foot, IconButton, Label, Note, Page, Pane, Row, Scroll, Switch, SwitchRow, TextAction, Working } from "../components/kit.slint";
 
 component Hotkey inherits Row {
     in property <string> keys;
     in property <int> id;
     in-out property <bool> on;
+    in property <[string]> caps;
     in property <string> does;
-    note: root.keys + ". " + root.does;
+    note: root.does;
     // Under the pointer or the keyboard focus.
     out property <bool> seen: root.hovered || copy.focused || turn.focused;
-    copy := IconButton { icon: "copy"; label: "Скопировать строку для файла настроек Hyprland, не для терминала: " + root.title; clicked => { Live.copy-bind(root.id); } }
+    // The combination, as it lies under the fingers.
+    HorizontalLayout {
+        spacing: Theme.u;
+        for cap in root.caps: Rectangle {
+            y: (parent.height - self.height) / 2 + (root.hovered ? 1px : 0px);
+            animate y { duration: Theme.press; }
+            height: Theme.u * 6.5;
+            width: max(self.height, sign.preferred-width + Theme.u * 3);
+            border-radius: Theme.r;
+            border-width: 1px;
+            border-color: root.on ? Theme.line-strong : Theme.line;
+            sign := Text { text: cap; font-size: Theme.fs-s; color: root.on || root.hovered ? Theme.text-1 : Theme.text-3; animate color { duration: Theme.normal; } }
+        }
+    }
+    copy := IconButton { icon: "copy"; label: @tr("Скопировать строку для файла настроек Hyprland, не для терминала: {}", root.title); clicked => { Live.copy-bind(root.id); } }
     VerticalLayout {
         alignment: center;
         turn := Switch { label: root.title + ", " + root.keys; checked <=> root.on; toggled => { Live.automate(); } }
     }
 }
 
+// The names inside the chosen archive. Nothing is unpacked, so there is nothing to open here.
+component Inside inherits VerticalLayout {
+    padding-left: Theme.u * 5;
+    padding-bottom: Theme.u * 3;
+    HorizontalLayout {
+        height: Theme.u * 11;
+        spacing: Theme.u * 3;
+        if Live.archive-busy: VerticalLayout { alignment: center; Working { size: Theme.u; } }
+        Note { text: Live.archive-busy ? @tr("Читаю список файлов…") : Live.archive-note; horizontal-stretch: 1; min-width: 0px; }
+        VerticalLayout { alignment: center; IconButton { icon: "close"; label: @tr("Закрыть архив"); clicked => { Live.close-archive(); } } }
+    }
+    if Live.archive-warning != "": HorizontalLayout {
+        spacing: Theme.u * 3;
+        padding-bottom: Theme.u * 3;
+        accessible-role: text;
+        accessible-label: Live.archive-warning;
+        VerticalLayout { alignment: start; LineIcon { symbol: "alert"; ink: Theme.text-1; } }
+        Label { text: Live.archive-warning; font-weight: 700; wrap: word-wrap; overflow: clip; horizontal-stretch: 1; min-width: 0px; accessible-role: none; }
+    }
+    for f in Live.archive-rows: Rectangle {
+        height: Theme.u * 7;
+        Rectangle { y: 0px; height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            spacing: Theme.u * 3;
+            if f.outside: VerticalLayout { alignment: center; LineIcon { symbol: "alert"; ink: Theme.text-1; size: Theme.icon * 0.8; } }
+            Label { text: f.name; font-size: Theme.fs-s; font-weight: f.outside ? 700 : 400; horizontal-stretch: 1; min-width: 0px; }
+            Note { text: f.size; wrap: no-wrap; }
+        }
+    }
+    if Live.archive-more != "": Note { text: Live.archive-more; height: Theme.u * 9; }
+}
+
+// One of the newest downloads: what it is, its path, and for an archive the way inside.
+component Download inherits VerticalLayout {
+    in property <Fetched> file;
+    property <bool> open: Live.archive-path == root.file.path && !Live.archive-picked;
+    Rectangle {
+        height: Theme.u * 12;
+        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+        HorizontalLayout {
+            padding-left: Theme.u * 5;
+            spacing: Theme.u * 2;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Label { text: root.file.name; font-weight: 700; min-width: 0px; }
+                Note { text: root.file.note; wrap: no-wrap; overflow: elide; min-width: 0px; }
+            }
+            if root.file.archive: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: "layers";
+                    active: root.open;
+                    label: root.open ? @tr("Свернуть архив: {}", root.file.name) : @tr("Что внутри: {}", root.file.name);
+                    clicked => { if (root.open) { Live.close-archive(); } else { Live.look-inside(root.file.path, root.file.name, false); } }
+                }
+            }
+            VerticalLayout { alignment: center; IconButton { icon: "copy"; label: @tr("Скопировать путь: {}", root.file.name); clicked => { Live.copy-path(root.file.path); } } }
+        }
+    }
+    if root.open: Inside { }
+}
+
 export component AutomationsPage inherits Page {
     property <int> tab;
     property <bool> mail-form;
-    property <string> code: Live.otp-code;
-    changed code => { if (root.code != "") { root.tab = 2; } }
+    changed tab => { Live.clear-preview(); Live.close-recent(); groups.to-top(); }
+    changed on => { if (!root.on) { Live.clear-preview(); Live.close-recent(); } }
     // The combination under the pointer, or the first one.
     property <int> seen;
-    property <int> hovered: k0.seen ? 0 : k1.seen ? 1 : k2.seen ? 2 : k3.seen ? 3 : -1;
+    property <int> hovered: k0.seen ? 0 : k1.seen ? 1 : k2.seen ? 2 : k3.seen ? 3 : k4.seen ? 4 : -1;
     changed hovered => { if (self.hovered >= 0) { self.seen = self.hovered; } }
-    property <bool> working: root.tab == 0 ? [Live.hotkey-layout, Live.hotkey-word, Live.hotkey-ocr, Live.hotkey-picker][root.seen]
+    property <bool> working: root.tab == 0 ? [Live.hotkey-layout, Live.hotkey-word, Live.hotkey-ocr, Live.hotkey-picker, Live.hotkey-clipboard][root.seen]
         : root.tab == 1 ? Live.clean
         : root.tab == 2 ? Live.otp-dbus || Live.gmail-enabled
-        : root.tab == 3 ? Live.layout || Live.caffeine || Live.gpu
+        : root.tab == 3 ? Live.caffeine
         : Live.action-busy;
     property <length> left: max(root.width * 0.50, 460px);
     property <float> down: root.hovered >= 0 ? 1 : 0.12;
     scene: {
         // The combination the keys below stand for; on the other tabs, what the rules do now.
-        word: root.tab == 0 ? ["SUPER SHIFT R", "SUPER SHIFT W", "SUPER SHIFT O", "SUPER ALT P"][root.seen]
-            : root.tab == 1 ? (Live.clean ? "ЧИСТО" : "КАК ЕСТЬ")
-            : root.tab == 2 ? (Live.otp-code != "" ? "КОД ЕСТЬ" : root.working ? "ЖДЁТ КОД" : "БЕЗ КОДОВ")
-            : root.tab == 3 ? (Live.caffeine ? "НЕ СПИТ" : root.working ? "ПО ПРАВИЛУ" : "КАК ВСЕГДА")
-            : Live.action-busy ? "СЕЙЧАС" : "РАЗОВО",
-        x: root.m, y: root.top + root.body * 0.075,
-        // Room for the feet of «Д» above the tabs.
-        size: root.body * (root.tab == 0 ? 0.36 : 0.315), room: root.width - root.m * 2,
-        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.45, cy: root.top + root.body * 0.63,
-        half: min(root.body * 0.36, (root.width - root.left - root.m * 2) * (root.tab == 0 ? 0.32 : 0.30)), floor: 1, form: root.tab == 0 ? 4 : 5,
+        word: root.tab == 0 ? ["SUPER SHIFT R", "SUPER SHIFT W", "SUPER SHIFT O", "SUPER ALT P", "SUPER ALT V"][root.seen]
+            : root.tab == 1 ? (Live.clean ? @tr("ЧИСТО") : @tr("КАК ЕСТЬ"))
+            : root.tab == 2 ? (Live.otp-code != "" ? @tr("КОД ЕСТЬ") : root.working ? @tr("КОДЫ ВКЛ") : @tr("КОДЫ ВЫКЛ"))
+            : root.tab == 3 ? (Live.caffeine ? @tr("НЕ СПИТ") : @tr("КАК ВСЕГДА"))
+            : Live.action-busy ? @tr("СЕЙЧАС") : @tr("РАЗОВО"),
+        // The matter itself rewrites the word when the subject changes. All words are as large as
+        // the longest one lets them be, so the heading keeps its size.
+        turn: root.tab, reserve: "SUPER SHIFT W",
+        x: root.m, y: root.top + root.body * 0.08,
+        size: root.body * 0.34, room: root.width - root.m * 2,
+        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.45, cy: root.top + root.body * 0.60,
+        half: min(root.body * 0.36, (root.width - root.left - root.m * 2) * 0.31), floor: 1, form: root.tab == 0 ? 4 : 5,
         a: root.tab == 0 ? root.down : root.working ? 1 : 0,
         b: root.tab == 0 ? root.down : 0,
         c: root.tab == 0 ? root.down : 1,
@@ -53,69 +134,128 @@ export component AutomationsPage inherits Page {
 
     Arrive {
         on: root.on;
-        x: root.m; y: root.top + root.body * 0.345;
+        x: root.m; y: root.top + root.body * 0.365;
         width: root.left; height: Theme.u * 11;
-        Choice { label: "Группы"; model: ["Клавиши", "Буфер", "Коды", "Экран", "Система"]; index <=> root.tab; }
+        Choice { label: @tr("Группы"); model: [@tr("Клавиши"), @tr("Буфер"), @tr("Коды"), @tr("Экран"), @tr("Система")]; index <=> root.tab; }
     }
     Arrive {
         on: root.on; order: 1;
-        x: root.m; y: root.top + root.body * 0.345 + Theme.u * 13;
+        x: root.m; y: root.top + root.body * 0.365 + Theme.u * 13;
         width: root.left; height: root.bottom - self.y - Theme.u * 2;
-        Scroll {
+        groups := Scroll {
             width: 100%;
             height: 100%;
-            VerticalLayout {
-                visible: root.tab == 0;
-                height: root.tab == 0 ? self.preferred-height : 0px;
-                k0 := Hotkey { id: 0; title: "Исправить раскладку"; does: "ghbdtn станет «привет»"; keys: "Super+Shift+R"; on <=> Live.hotkey-layout; }
-                k1 := Hotkey { id: 1; title: "Исправить последнее слово"; does: "Выделять ничего не нужно"; keys: "Super+Shift+W"; on <=> Live.hotkey-word; }
-                k2 := Hotkey { id: 2; title: "Текст с экрана"; does: "Из выделенной области в буфер"; keys: "Super+Shift+O"; on <=> Live.hotkey-ocr; }
-                k3 := Hotkey { id: 3; title: "Цвет с экрана"; does: "Код #HEX в буфер"; keys: "Super+Alt+P"; last: true; on <=> Live.hotkey-picker; }
-            }
-            if root.tab == 1: VerticalLayout {
-                SwitchRow { title: "Очищать ссылки"; note: "Рекламные метки исчезают сразу после копирования"; checked <=> Live.clean; toggled => { Live.automate(); } }
-                Row {
-                    title: "Исправить раскладку в буфере";
-                    note: "ghbdtn станет «привет»";
-                    TextAction { text: "Исправить"; clicked => { Live.clip(false); } }
-                }
-                Row {
-                    title: "Оставить только текст";
-                    note: "Без шрифтов, цветов и HTML";
-                    last: true;
-                    TextAction { text: "Очистить"; label: "Очистить оформление в буфере"; clicked => { Live.strip-formatting(); } }
-                }
-            }
-            // Kept alive, so typed text survives a look at another tab.
-            VerticalLayout {
-                visible: root.tab == 2;
-                height: root.tab == 2 ? self.preferred-height : 0px;
-                if Live.otp-code != "": Rectangle {
-                    height: Theme.u * 28;
-                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-                    HorizontalLayout {
-                        spacing: Theme.u * 2;
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: Theme.u * 3;
-                            Display { size: Theme.u * 18; text: Live.otp-code; }
-                            Note { text: Live.otp-source + ". Код исчезнет через минуту"; }
+            Pane {
+                on: root.tab == 0;
+                k0 := Hotkey { id: 0; title: @tr("Исправить раскладку"); does: @tr("ghbdtn станет «привет»"); keys: "Super+Shift+R"; caps: ["Super", "Shift", "R"]; on <=> Live.hotkey-layout; }
+                k1 := Hotkey { id: 1; title: @tr("Исправить последнее слово"); keys: "Super+Shift+W"; caps: ["Super", "Shift", "W"]; on <=> Live.hotkey-word; }
+                k2 := Hotkey { id: 2; title: @tr("Текст с экрана"); keys: "Super+Shift+O"; caps: ["Super", "Shift", "O"]; on <=> Live.hotkey-ocr; }
+                k3 := Hotkey { id: 3; title: @tr("Цвет с экрана"); keys: "Super+Alt+P"; caps: ["Super", "Alt", "P"]; on <=> Live.hotkey-picker; }
+                k4 := Hotkey { id: 4; title: @tr("Действие для буфера"); keys: "Super+Alt+V"; caps: ["Super", "Alt", "V"]; on <=> Live.hotkey-clipboard; }
+                SwitchRow { title: @tr("Своя раскладка для программ"); last: true; checked <=> Live.layout; toggled => { Live.automate(); } }
+                Fold {
+                    open: Live.layout;
+                    VerticalLayout {
+                        HorizontalLayout {
+                            spacing: Theme.u * 4;
+                            rules := Field { text: Live.rules; label: @tr("Правила раскладки"); placeholder: "kitty=0,telegram=1"; accepted => { Live.rules = self.text; Live.automate(); } }
+                            Button { text: @tr("Сохранить"); enabled: rules.text != Live.rules; clicked => { Live.rules = rules.text; Live.automate(); } }
                         }
-                        VerticalLayout { alignment: center; IconButton { icon: "copy"; label: "Скопировать код"; clicked => { Live.copy-otp(); } } }
-                        VerticalLayout { alignment: center; IconButton { icon: "close"; label: "Скрыть код"; clicked => { Live.clear-otp(); } } }
+                        Note { text: @tr("Класс окна и номер раскладки: 0 первая, 1 вторая"); height: Theme.u * 11; }
+                        Rectangle { height: 1px; background: Theme.line; }
                     }
                 }
-                SwitchRow { title: "Коды из уведомлений"; note: "Код останется в буфере на минуту и не попадёт в историю"; checked <=> Live.otp-dbus; toggled => { Live.automate(); } }
+            }
+            Pane {
+                on: root.tab == 1;
                 Row {
-                    title: "Коды из Gmail";
-                    note: Live.gmail-ready ? Live.gmail-email : "Нужен пароль приложения Google";
+                    title: @tr("Текст или ссылка в буфере");
+                    TextAction { text: @tr("Предпросмотр"); clicked => { Live.preview-clip(); } }
+                }
+                Row {
+                    title: @tr("Перевод и разбор ошибок");
+                    note: @tr("Только локально через Ollama");
+                    TextAction { text: @tr("Показать текст"); clicked => { Live.text-action(0); } }
+                }
+                Fold {
+                    open: Live.text-mode;
+                    VerticalLayout {
+                        spacing: Theme.u * 2;
+                        HorizontalLayout {
+                            Note { text: Live.text-busy ? @tr("Обработка…") : @tr("Проверьте текст перед отправкой модели"); horizontal-stretch: 1; }
+                            TextAction { text: @tr("Отмена"); clicked => { Live.clear-preview(); } }
+                        }
+                        Text { text: Live.clip-original; color: Theme.text-1; font-size: Theme.fs-m; wrap: word-wrap; }
+                        if !Live.text-busy && Live.clip-original != "": HorizontalLayout {
+                            spacing: Theme.u * 3;
+                            TextAction { text: @tr("На русский"); icon: ""; clicked => { Live.text-action(1); } }
+                            TextAction { text: @tr("На английский"); icon: ""; clicked => { Live.text-action(2); } }
+                            TextAction { text: @tr("Объяснить"); icon: ""; clicked => { Live.text-action(3); } }
+                        }
+                    }
+                }
+                Fold {
+                    open: Live.clip-result != "";
+                    VerticalLayout {
+                        spacing: Theme.u * 2;
+                        Note { text: Live.text-mode ? @tr("Ответ локальной модели") : Live.clip-url ? @tr("Ссылка без меток") : @tr("Исправленная раскладка"); }
+                        Text {
+                            text: Live.clip-result;
+                            color: Theme.text-1;
+                            font-size: Theme.fs-m;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: Theme.u * 4;
+                            if !Live.text-mode: TextAction { text: @tr("Отмена"); clicked => { Live.clear-preview(); } }
+                            Rectangle { horizontal-stretch: 1; }
+                            Button { text: @tr("Заменить в буфере"); clicked => { Live.clip(Live.clip-url, true); } }
+                        }
+                    }
+                }
+                SwitchRow { title: @tr("Очищать ссылки"); note: @tr("Рекламные метки исчезают сразу после копирования"); checked <=> Live.clean; toggled => { Live.automate(); } }
+                Row {
+                    title: @tr("Исправить раскладку в буфере");
+                    TextAction { text: @tr("Исправить"); clicked => { Live.clip(false, false); } }
+                }
+                Row {
+                    title: @tr("Оставить только текст");
+                    note: @tr("Без шрифтов, цветов и HTML");
+                    last: true;
+                    TextAction { text: @tr("Очистить"); label: @tr("Очистить оформление в буфере"); clicked => { Live.strip-formatting(); } }
+                }
+            }
+            Pane {
+                on: root.tab == 2;
+                Fold {
+                    open: Live.otp-code != "";
+                    Rectangle {
+                        height: Theme.u * 28;
+                        Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                        HorizontalLayout {
+                            spacing: Theme.u * 2;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: Theme.u * 3;
+                                Display { size: Theme.u * 18; text: Live.otp-code; }
+                                Note { text: @tr("{}. Код исчезнет через минуту", Live.otp-source); }
+                            }
+                            VerticalLayout { alignment: center; IconButton { icon: "copy"; label: @tr("Скопировать код"); clicked => { Live.copy-otp(); } } }
+                            VerticalLayout { alignment: center; IconButton { icon: "close"; label: @tr("Скрыть код"); clicked => { Live.clear-otp(); } } }
+                        }
+                    }
+                }
+                SwitchRow { title: @tr("Коды из уведомлений"); note: @tr("Код останется в буфере на минуту и не попадёт в историю"); checked <=> Live.otp-dbus; toggled => { Live.automate(); } }
+                Row {
+                    title: @tr("Коды из Gmail");
+                    note: Live.gmail-ready ? Live.gmail-email : @tr("Нужен пароль приложения Google");
                     last: root.mail-form;
-                    TextAction { text: root.mail-form ? "Свернуть" : "Настроить"; icon: ""; clicked => { root.mail-form = !root.mail-form; } }
+                    TextAction { text: root.mail-form ? @tr("Свернуть") : @tr("Настроить"); icon: ""; clicked => { root.mail-form = !root.mail-form; } }
                     VerticalLayout {
                         alignment: center;
                         Switch {
-                            label: "Копировать коды из Gmail";
+                            label: @tr("Копировать коды из Gmail");
                             enabled: Live.gmail-ready;
                             checked <=> Live.gmail-enabled;
                             toggled => { Live.automate(); }
@@ -127,56 +267,82 @@ export component AutomationsPage inherits Page {
                     VerticalLayout {
                         spacing: Theme.u * 2;
                         padding-bottom: Theme.u * 4;
-                        mail := Field { text: Live.gmail-email; placeholder: "Адрес Gmail"; }
-                        pass := Field { masked: true; placeholder: "Пароль приложения, 16 букв"; }
-                        Note { text: "Письма только читаются. Пароль хранится на этом компьютере в файле настроек, доступном только вам."; }
+                        mail := Field { text: Live.gmail-email; placeholder: @tr("Адрес Gmail"); }
+                        pass := Field { masked: true; placeholder: @tr("Пароль приложения, 16 букв"); }
+                        Note { text: @tr("Письма только читаются. Пароль хранится на этом компьютере в файле настроек, доступном только вам."); }
                         HorizontalLayout {
                             spacing: Theme.u * 5;
                             alignment: start;
                             Button {
-                                text: "Подключить";
+                                text: @tr("Подключить");
                                 enabled: mail.text != "" && pass.text != "";
                                 clicked => { Live.save-gmail(mail.text, pass.text); pass.text = ""; root.mail-form = !Live.gmail-ready; }
                             }
-                            if Live.gmail-ready: ConfirmAction { action: "Удалить адрес и пароль"; confirmed => { Live.forget-gmail(); mail.text = ""; } }
+                            if Live.gmail-ready: ConfirmAction { action: @tr("Удалить адрес и пароль"); confirmed => { Live.forget-gmail(); mail.text = ""; } }
                         }
                     }
                 }
             }
-            VerticalLayout {
-                visible: root.tab == 3;
-                height: root.tab == 3 ? self.preferred-height : 0px;
-                SwitchRow { title: "Своя раскладка для программ"; note: "Переключается при переходе в окно"; last: true; checked <=> Live.layout; toggled => { Live.automate(); } }
-                HorizontalLayout {
-                    spacing: Theme.u * 4;
-                    rules := Field { text: Live.rules; label: "Правила раскладки"; placeholder: "kitty=0,telegram=1"; accepted => { Live.rules = self.text; Live.automate(); } }
-                    Button { text: "Сохранить"; enabled: rules.text != Live.rules; clicked => { Live.rules = rules.text; Live.automate(); } }
-                }
-                Note { text: "Класс окна и номер раскладки: 0 первая, 1 вторая"; height: Theme.u * 11; vertical-alignment: center; }
-                Rectangle { height: 1px; background: Theme.line; }
-                SwitchRow { title: "Не гасить экран"; note: "Пока запущен NEXUS"; checked <=> Live.caffeine; toggled => { Live.automate(); } }
-                SwitchRow { title: "Предупреждать о нагрузке видеокарты"; note: "Когда загрузка 95% и выше"; checked <=> Live.gpu; toggled => { Live.automate(); } }
+            Pane {
+                on: root.tab == 3;
                 Row {
-                    title: "Последний цвет с экрана";
-                    note: Live.picked-hex != "" ? Live.picked-hex : "Ещё не выбирали";
+                    title: @tr("Текст с экрана");
+                    TextAction { text: @tr("Выбрать"); label: @tr("Распознать текст в области"); clicked => { Live.run-ocr(); } }
+                }
+                SwitchRow { title: @tr("Не гасить экран"); checked <=> Live.caffeine; toggled => { Live.automate(); } }
+                Row {
+                    title: @tr("Последний цвет с экрана");
+                    note: Live.picked-hex;
                     last: true;
-                    if Live.picked-hex != "": Rectangle { width: Theme.u * 14; height: Theme.u * 8; background: Live.picked-color; border-width: 1px; border-color: Theme.line-strong; }
-                    TextAction { text: "Выбрать"; label: "Выбрать цвет с экрана"; clicked => { Live.run-color-picker(); } }
+                    if Live.picked-hex != "": Rectangle { width: Theme.u * 8; height: self.width; border-radius: self.width / 2; background: Live.picked-color; border-width: 1px; border-color: Theme.line-strong; animate background { duration: Theme.normal; } }
+                    TextAction { text: @tr("Выбрать"); label: @tr("Выбрать цвет с экрана"); clicked => { Live.run-color-picker(); } }
                 }
             }
-            if root.tab == 4: VerticalLayout {
+            Pane {
+                on: root.tab == 4;
                 Row {
-                    title: "Обновления пакетов";
-                    note: "Только проверка, ничего не устанавливается";
-                    TextAction { text: Live.action-busy && Live.action-id == 7 ? "Проверка…" : "Проверить"; label: "Проверить обновления пакетов"; enabled: !Live.action-busy; clicked => { Live.action(7); } }
+                    title: @tr("Последние загрузки");
+                    TextAction { text: @tr("Папка"); label: @tr("Открыть загрузки"); clicked => { Live.action(3); } }
+                    TextAction {
+                        text: Live.recent-open ? @tr("Свернуть") : @tr("Показать");
+                        label: Live.recent-open ? @tr("Свернуть загрузки") : @tr("Показать загрузки");
+                        icon: "";
+                        busy: Live.recent-busy;
+                        clicked => { if (Live.recent-open) { Live.close-recent(); } else { Live.open-recent(); } }
+                    }
+                }
+                Fold {
+                    open: Live.recent-open && !Live.recent-busy;
+                    VerticalLayout {
+                        for f in Live.recent: Download { file: f; }
+                        if Live.recent.length == 0: Note { text: @tr("Готовых файлов в папке нет"); height: Theme.u * 11; }
+                    }
                 }
                 Row {
-                    title: "Кэш миниатюр";
-                    note: "Файловый менеджер создаст их заново";
-                    TextAction { text: "Очистить"; label: "Очистить кэш миниатюр"; enabled: !Live.action-busy; clicked => { Live.action(6); } }
+                    title: @tr("Содержимое архива");
+                    note: @tr("Список файлов zip и tar без распаковки");
+                    TextAction { text: @tr("Выбрать"); label: @tr("Выбрать архив"); clicked => { Live.pick-archive(); } }
                 }
-                Row { title: "Терминал"; TextAction { text: "Открыть"; label: "Открыть терминал"; clicked => { Live.action(5); } } }
-                Row { title: "Папка загрузок"; last: true; TextAction { text: "Открыть"; label: "Открыть загрузки"; clicked => { Live.action(3); } } }
+                Fold {
+                    open: Live.archive-picked;
+                    VerticalLayout {
+                        Label { text: Live.archive-name; font-weight: 700; height: Theme.u * 9; min-width: 0px; }
+                        Inside { }
+                        Rectangle { height: 1px; background: Theme.line; }
+                    }
+                }
+                SwitchRow { title: @tr("Подсказывать о долгой нагрузке"); note: @tr("Процессор, видеокарта или память у предела больше минуты"); checked <=> Live.gpu; toggled => { Live.automate(); } }
+                Row {
+                    title: @tr("Обновления пакетов");
+                    note: @tr("Только проверка, ничего не устанавливается");
+                    TextAction { text: @tr("Проверить"); label: @tr("Проверить обновления пакетов"); busy: Live.action-busy && Live.action-id == 7; enabled: !Live.action-busy; clicked => { Live.action(7); } }
+                }
+                Row {
+                    title: @tr("Кэш миниатюр");
+                    note: @tr("Файловый менеджер создаст их заново");
+                    TextAction { text: @tr("Очистить"); label: @tr("Очистить кэш миниатюр"); busy: Live.action-busy && Live.action-id == 6; enabled: !Live.action-busy; clicked => { Live.action(6); } }
+                }
+                Row { title: @tr("Терминал"); last: true; TextAction { text: @tr("Открыть"); label: @tr("Открыть терминал"); clicked => { Live.action(5); } } }
             }
         }
     }
@@ -189,11 +355,15 @@ export component AutomationsPage inherits Page {
             min-width: 0px;
             wrap: no-wrap;
             overflow: elide;
-            text: root.tab == 0 ? "Работают во всех окнах, пока NEXUS запущен или свёрнут в трей. Значок копирует строку для Hyprland, с ней сочетание работает и без NEXUS."
-                : root.tab == 1 ? "Содержимое буфера не сохраняется и никуда не отправляется"
-                : root.tab == 2 ? "NEXUS ищет в сообщениях только код и не хранит текст"
-                : root.tab == 3 ? "Эти правила действуют, пока NEXUS запущен или свёрнут в трей"
-                : "Действия выполняются один раз и сразу";
+            text: root.tab == 0 ? @tr("Работают, пока NEXUS запущен. Строка для Hyprland действует и без него.")
+                : root.tab == 1 ? @tr("Ollama получает текст только после выбора перевода или разбора")
+                : root.tab == 2 ? @tr("NEXUS ищет в сообщениях только код и не хранит текст")
+                : root.tab == 3 ? @tr("Действуют, пока NEXUS запущен или свёрнут в трей")
+                : @tr("NEXUS только показывает файлы и нагрузку: ничего не запускает и не удаляет сам");
+        }
+        if root.tab != 2 && Live.otp-code != "": TextAction {
+            text: @tr("Код получен");
+            clicked => { root.tab = 2; }
         }
     }
 }

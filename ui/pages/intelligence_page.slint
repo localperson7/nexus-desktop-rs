@@ -1,19 +1,70 @@
-import { Theme } from "../theme.slint";
-import { Live } from "../live.slint";
-import { Arrive, Bar, Choice, ConfirmAction, Field, Foot, IconButton, Label, Note, Page, Scroll, ScrollMark, Select, SwitchRow, TextAction, Button } from "../components/kit.slint";
+import { Ease, Scene, Stage, Theme } from "../theme.slint";
+import { Entry, Live } from "../live.slint";
+import { Arrive, Bar, Button, Choice, Command, ConfirmAction, Field, Foot, IconButton, Label, Note, Page, Pane, Scroll, ScrollMark, Select, SwitchRow, TextAction, Word, Working } from "../components/kit.slint";
+
+// Words of an answer. What is settled can be selected and copied while the rest is being written.
+component Answer inherits VerticalLayout {
+    in property <Entry> entry;
+    callback waits(Point);
+    if root.entry.body != "" || root.entry.state == 0 || root.entry.state >= 3: TextInput {
+        read-only: true;
+        single-line: false;
+        selection-background-color: Theme.solid;
+        selection-foreground-color: Theme.on-solid;
+        text: root.entry.body != "" ? root.entry.body : @tr("Ответа нет");
+        color: root.entry.body != "" ? Theme.text-1 : Theme.text-2;
+        font-size: root.entry.user ? Theme.fs-l : Theme.fs-m;
+        font-weight: root.entry.user ? 700 : 400;
+        wrap: word-wrap;
+    }
+    // The last paragraph comes to light in steps: the newest words are the faintest, so they
+    // condense out of the air instead of popping up. The two greys belong to the two themes.
+    if root.entry.state == 2 && root.entry.draft + root.entry.near + root.entry.far != "": StyledText {
+        default-color: Theme.text-1;
+        default-font-size: Theme.fs-m;
+        text: Theme.light
+            ? @markdown("\{root.entry.draft}<font color=\"#5b6167\">\{root.entry.near}</font><font color=\"#94999e\">\{root.entry.far}</font>")
+            : @markdown("\{root.entry.draft}<font color=\"#a5abb2\">\{root.entry.near}</font><font color=\"#656b72\">\{root.entry.far}</font>");
+    }
+    // The matter comes here to think.
+    if root.entry.state == 1: Rectangle {
+        height: Theme.u * 20;
+        accessible-role: text;
+        accessible-label: @tr("Думает");
+        property <Point> at: self.absolute-position;
+        changed at => { root.waits(self.at); }
+        init => { root.waits(self.at); }
+        if !Stage.live || Theme.reduced-motion: Working { x: 0; y: Theme.u * 2; size: Theme.u * 1.8; }
+        if Theme.reduced-motion: Note { x: Theme.u * 20; y: Theme.u * 2; height: Theme.u * 6; text: @tr("Думает"); }
+    }
+    if root.entry.state == 3: Note { text: @tr("Остановлено"); height: Theme.u * 8; accessible-live-region: polite; }
+    if root.entry.state == 4: Note { text: @tr("Ответ не закончен"); height: Theme.u * 8; accessible-live-region: polite; color: Theme.text-1; font-weight: 700; }
+}
 
 export component IntelligencePage inherits Page {
     property <bool> can-send: !Live.busy && (prompt.text != "" || Live.attachment-name != "");
-    property <bool> talking: Live.messages.length > 0;
+    property <int> many: Live.messages.length;
+    property <bool> talking: root.many > 0;
+    property <int> stage-of: root.many > 0 ? Live.messages[root.many - 1].state : 0;
     property <length> side: clamp(root.width * 0.29, 272px, 480px);
     property <length> left: root.width - root.m * 3 - root.side;
-    scene: {
-        word: !root.talking ? "СПРОСИТЕ" : Live.busy ? "ДУМАЕТ" : "БЕСЕДА",
-        x: root.m, y: root.top + root.body * 0.075,
+    // Where the three drops think, as long as that place is on screen.
+    property <Point> thought;
+    property <length> log-top: root.top + root.body * 0.215;
+    property <bool> thinks: root.stage-of == 1 && root.thought.y > root.log-top - Theme.u * 4 && root.thought.y < root.bottom - Theme.u * 40;
+    property <Scene> rest: {
+        word: !root.talking ? @tr("СПРОСИТЕ") : root.stage-of == 1 ? @tr("ДУМАЕТ") : root.stage-of == 2 ? @tr("ПИШЕТ") : @tr("БЕСЕДА"),
+        reserve: root.talking ? @tr("БЕСЕДА") : "",
+        x: root.m, y: root.top + root.body * 0.08,
         // Steps back once there is something to read.
-        size: root.talking ? root.body * 0.15 : root.body * 0.42, room: root.left + root.m,
+        size: root.talking ? root.body * 0.15 : root.body * 0.34, room: root.left + root.m,
         cx: root.width - root.m - root.side * (root.talking ? 0.50 : 0.66), cy: root.top + root.body * (root.talking ? 0.235 : 0.285),
         half: root.body * (root.talking ? 0.205 : 0.25), floor: 0, form: 3,
+    };
+    scene: !root.thinks ? root.rest : {
+        word: root.rest.word, reserve: root.rest.reserve, x: root.rest.x, y: root.rest.y, size: root.rest.size, room: root.rest.room,
+        cx: root.thought.x + Theme.u * 18, cy: root.thought.y + Theme.u * 9,
+        half: Theme.u * 20, floor: 0, form: 15,
     };
     function submit() {
         if (root.can-send) {
@@ -26,34 +77,31 @@ export component IntelligencePage inherits Page {
     // Before the first question.
     if !root.talking: Arrive {
         on: root.on; order: 1;
-        x: root.m; y: root.top + root.body * 0.42;
+        x: root.m; y: root.top + root.body * 0.39;
         width: root.left; height: starts.preferred-height;
         starts := VerticalLayout {
-            spacing: Theme.u * 4;
-            Text {
-                text: "О компьютере или о приложенном журнале";
-                color: Theme.text-1;
-                font-size: Theme.fs-xl;
-                font-weight: 700;
-                wrap: word-wrap;
-            }
+            spacing: Theme.u * 3;
+            Word { text: @tr("О компьютере или о приложенном журнале"); size: Theme.fs-xl; }
             Note {
                 font-size: Theme.fs-m;
-                text: Live.cloud ? "Ответит " + (Live.remote-model != "" ? Live.remote-model : "облачная модель") + ". Вопрос уйдёт на " + Live.endpoint : "Отвечает модель на этом компьютере. Вопросы никуда не отправляются.";
+                property <bool> able: Live.cloud ? Live.cloud-ready : Live.ollama && Live.models.length > 0;
+                color: self.able ? Theme.text-2 : Theme.text-1;
+                font-weight: self.able ? 400 : 700;
+                text: !self.able ? (Live.cloud ? @tr("Сначала сохраните ключ справа") : @tr("Сначала нужна модель: справа есть локальная и облачная")) : Live.cloud ? @tr("Ответит {}. Вопрос уйдёт на {}", Live.remote-model != "" ? Live.remote-model : @tr("облачная модель"), Live.endpoint) : @tr("Вопросы не покидают этот компьютер");
             }
             HorizontalLayout {
                 alignment: start;
                 spacing: Theme.u * 8;
-                TextAction { text: "Что нагружает компьютер"; clicked => { Live.diagnose(0); } }
-                TextAction { text: "Температуры"; clicked => { Live.diagnose(1); } }
-                TextAction { text: "Сводка"; clicked => { Live.diagnose(3); } }
+                TextAction { text: @tr("Что нагружает компьютер"); clicked => { Live.diagnose(0); } }
+                TextAction { text: @tr("Температуры"); clicked => { Live.diagnose(1); } }
+                TextAction { text: @tr("Сводка"); clicked => { Live.diagnose(3); } }
             }
         }
     }
 
     // The conversation is set like an interview: who speaks on the left, words on the right.
     if root.talking: Rectangle {
-        x: root.m; y: root.top + root.body * 0.215;
+        x: root.m; y: root.log-top;
         width: root.left; height: root.top + root.body - self.y - Theme.u * (Live.chat-state != "" || Live.attachment-name != "" ? 32 : 24);
         chat := Flickable {
             width: 100%;
@@ -69,26 +117,18 @@ export component IntelligencePage inherits Page {
                 x: 0;
                 width: parent.width - Theme.u * 5;
                 alignment: start;
-                for m[i] in Live.messages: VerticalLayout {
+                for m in Live.messages: VerticalLayout {
+                    property <float> shown;
+                    animate shown { duration: Theme.travel; easing: Ease.out; }
+                    init => { self.shown = 1; }
+                    opacity: self.shown;
                     Rectangle { height: 1px; background: m.user ? Theme.line-strong : transparent; }
                     HorizontalLayout {
                         padding-top: Theme.u * (m.user ? 4 : 0);
                         padding-bottom: Theme.u * 4;
                         spacing: Theme.u * 4;
-                        Note { width: Theme.u * 22; text: m.user ? (Live.user-name != "" ? Live.user-name : "Вы") : "NEXUS"; wrap: no-wrap; overflow: elide; font-size: Theme.fs-m; vertical-alignment: top; }
-                        // Selectable, so commands can be copied.
-                        TextInput {
-                            horizontal-stretch: 1;
-                            read-only: true;
-                            single-line: false;
-                            selection-background-color: Theme.solid;
-                            selection-foreground-color: Theme.on-solid;
-                            text: m.body != "" ? m.body : Live.busy && i == Live.messages.length - 1 ? "Думает…" : "Нет ответа";
-                            color: m.body != "" ? Theme.text-1 : Theme.text-2;
-                            font-size: m.user ? Theme.fs-l : Theme.fs-m;
-                            font-weight: m.user ? 700 : 400;
-                            wrap: word-wrap;
-                        }
+                        Note { width: Theme.u * 22; text: m.user ? (Live.user-name != "" ? Live.user-name : @tr("Вы")) : "NEXUS"; wrap: no-wrap; overflow: elide; font-size: Theme.fs-m; vertical-alignment: top; }
+                        Answer { horizontal-stretch: 1; entry: m; waits(at) => { root.thought = at; } }
                     }
                 }
             }
@@ -105,19 +145,27 @@ export component IntelligencePage inherits Page {
             if Live.chat-state != "" || Live.attachment-name != "": HorizontalLayout {
                 min-height: Theme.u * 8;
                 spacing: Theme.u * 2;
-                if Live.attachment-name != "": Label { text: "Файл: " + Live.attachment-name; font-weight: 700; }
-                if Live.attachment-name != "": IconButton { icon: "close"; label: "Убрать файл"; width: Theme.u * 8; height: self.width; clicked => { Live.clear-attachment(); } }
-                Note { text: Live.chat-state; horizontal-stretch: 1; min-width: 0px; color: Theme.text-1; font-weight: 700; }
+                if Live.attachment-name != "": Label { text: @tr("Файл: {}", Live.attachment-name); font-weight: 700; }
+                if Live.attachment-name != "": IconButton { icon: "close"; label: @tr("Убрать файл"); width: Theme.u * 8; height: self.width; clicked => { Live.clear-attachment(); } }
+                Note { accessible-live-region: polite; text: Live.chat-state; horizontal-stretch: 1; min-width: 0px; color: Theme.text-1; font-weight: 700; }
             }
             HorizontalLayout {
                 spacing: Theme.u * 2;
                 height: Theme.u * 14;
-                prompt := Field { label: "Вопрос"; placeholder: "Ваш вопрос"; size: Theme.fs-xl; accepted => { root.submit(); } }
-                VerticalLayout { alignment: center; IconButton { icon: "paperclip"; label: "Прикрепить текстовый файл"; active: Live.attachment-name != ""; clicked => { Live.attach-file(); } } }
+                prompt := Field { label: @tr("Вопрос"); placeholder: @tr("Ваш вопрос"); size: Theme.fs-xl; accepted => { root.submit(); } }
+                VerticalLayout { alignment: center; IconButton { icon: "paperclip"; label: @tr("Прикрепить текстовый файл"); active: Live.attachment-name != ""; clicked => { Live.attach-file(); } } }
                 VerticalLayout {
                     alignment: center;
-                    if Live.busy && !Live.pulling: IconButton { icon: "stop"; label: "Остановить ответ"; primary: true; clicked => { Live.stop(); } }
-                    if !Live.busy || Live.pulling: IconButton { icon: "send"; label: "Отправить"; primary: true; enabled: root.can-send; clicked => { root.submit(); } }
+                    // One button, so the sign can turn from sending into stopping.
+                    IconButton {
+                        property <bool> stops: Live.busy && !Live.pulling;
+                        icon: self.stops ? "stop" : "send";
+                        label: self.stops ? @tr("Остановить ответ") : @tr("Отправить");
+                        primary: true;
+                        weight: 0.9;
+                        enabled: self.stops || root.can-send;
+                        clicked => { if (self.stops) { Live.stop(); } else { root.submit(); } }
+                    }
                 }
             }
         }
@@ -133,20 +181,21 @@ export component IntelligencePage inherits Page {
             VerticalLayout {
                 spacing: Theme.u * 2;
                 Choice {
-                    label: "Кто отвечает";
-                    model: ["Этот компьютер", "Облако"];
+                    label: @tr("Кто отвечает");
+                    model: [@tr("Этот компьютер"), @tr("Облако")];
                     controlled: true;
                     index: Live.cloud ? 1 : 0;
                     enabled: !Live.busy;
                     selected(i) => { Live.set-cloud(i == 1); }
                 }
-                if !Live.cloud: VerticalLayout {
+                Pane {
+                    on: !Live.cloud;
                     HorizontalLayout {
                         Note { text: Live.ollama-text; horizontal-stretch: 1; }
-                        IconButton { icon: "refresh"; label: "Обновить список моделей"; clicked => { Live.refresh-models(); } }
+                        IconButton { icon: "refresh"; label: @tr("Обновить список моделей"); clicked => { Live.refresh-models(); } }
                     }
                     if Live.models.length > 0: Select {
-                        label: "Модель";
+                        label: @tr("Модель");
                         strong: true;
                         model: Live.models;
                         controlled: true;
@@ -155,44 +204,46 @@ export component IntelligencePage inherits Page {
                         selected(i) => { Live.choose-model(i); }
                     }
                     if Live.ollama && !Live.has-qwen && !Live.pulling: TextAction {
-                        text: "Скачать Qwen 3 (2,5 ГБ)";
+                        text: @tr("Скачать Qwen 3 (2,5 ГБ)");
                         icon: "download";
                         enabled: !Live.busy;
                         clicked => { Live.pull(); }
                     }
                     if Live.pulling: HorizontalLayout {
                         spacing: Theme.gap;
-                        Bar { label: "Загрузка модели"; value: Live.progress * 100; bold: true; height: Theme.u * 9; horizontal-stretch: 1; }
-                        IconButton { icon: "stop"; label: "Остановить загрузку"; clicked => { Live.stop(); } }
+                        Bar { label: @tr("Загрузка модели"); value: Live.progress * 100; bold: true; height: Theme.u * 9; horizontal-stretch: 1; }
+                        IconButton { icon: "stop"; label: @tr("Остановить загрузку"); clicked => { Live.stop(); } }
                     }
-                    if !Live.ollama: Note { text: "Установите Ollama и запустите: systemctl start ollama"; }
+                    if !Live.ollama: Note { text: @tr("Установите и запустите Ollama"); }
+                    if !Live.ollama: Command { line: "sudo systemctl start ollama"; copied(t) => { Live.copy(t); } }
                 }
-                if Live.cloud: VerticalLayout {
-                    spacing: Theme.u;
-                    Note { text: "Адрес сервера"; }
-                    address := Field { label: "Адрес сервера"; placeholder: "https://api.openai.com/v1"; text: Live.endpoint; }
-                    Note { text: "Модель"; }
-                    remote := Field { label: "Модель"; placeholder: "Название модели"; text: Live.remote-model; }
-                    Note { text: "Ключ API"; }
-                    key := Field { label: "Ключ API"; placeholder: Live.cloud-ready ? "Сохранён, можно заменить" : "Вставьте ключ"; masked: true; }
+                Pane {
+                    on: Live.cloud;
+                    Note { text: @tr("Адрес сервера"); }
+                    address := Field { label: @tr("Адрес сервера"); placeholder: "https://api.openai.com/v1"; text: Live.endpoint; }
                     Rectangle { height: Theme.u * 2; }
+                    Note { text: @tr("Модель"); }
+                    remote := Field { label: @tr("Модель"); placeholder: @tr("Название модели"); text: Live.remote-model; }
+                    Rectangle { height: Theme.u * 2; }
+                    Note { text: @tr("Ключ API"); }
+                    key := Field { label: @tr("Ключ API"); placeholder: Live.cloud-ready ? @tr("Сохранён, можно заменить") : @tr("Вставьте ключ"); masked: true; }
+                    Rectangle { height: Theme.u * 3; }
                     HorizontalLayout {
                         spacing: Theme.u * 5;
                         alignment: start;
                         Button {
-                            text: "Сохранить";
+                            text: @tr("Сохранить");
                             enabled: !Live.busy && remote.text != "" && (key.text != "" || Live.cloud-ready);
                             clicked => { Live.credentials(address.text, key.text, remote.text); key.text = ""; }
                         }
-                        if Live.cloud-ready: ConfirmAction { action: "Удалить ключ"; enabled: !Live.busy; confirmed => { Live.forget(); } }
+                        if Live.cloud-ready: ConfirmAction { action: @tr("Удалить ключ"); enabled: !Live.busy; confirmed => { Live.forget(); } }
                     }
                 }
-                Rectangle { height: Theme.u * 2; }
                 VerticalLayout {
-                    Label { text: "Что видит помощник"; font-weight: 700; height: Theme.u * 9; }
+                    Word { text: @tr("Что видит помощник"); height: Theme.u * 9; }
                     Rectangle { height: 1px; background: Theme.line-strong; }
-                    SwitchRow { title: "Показания датчиков"; note: "Нагрузка, температура, память"; checked <=> Live.attach; toggled => { Live.save(); } }
-                    SwitchRow { title: "Названия процессов"; note: "Пять самых активных программ"; last: true; enabled: Live.attach; checked <=> Live.include-processes; toggled => { Live.save(); } }
+                    SwitchRow { title: @tr("Показания датчиков"); checked <=> Live.attach; toggled => { Live.save(); } }
+                    SwitchRow { title: @tr("Названия процессов"); last: true; enabled: Live.attach; checked <=> Live.include-processes; toggled => { Live.save(); } }
                 }
             }
         }
@@ -204,8 +255,8 @@ export component IntelligencePage inherits Page {
         Note {
             horizontal-stretch: 1;
             wrap: no-wrap;
-            text: !Live.attach ? "Помощник видит только ваши сообщения и файлы" : Live.cloud ? "Показания датчиков уходят в облако вместе с каждым вопросом" : "Показания датчиков остаются на этом компьютере";
+            text: !Live.attach ? @tr("Помощник видит только ваши сообщения и файлы") : Live.cloud ? @tr("Показания датчиков уходят в облако вместе с каждым вопросом") : @tr("Показания датчиков остаются на этом компьютере");
         }
-        if root.talking: ConfirmAction { action: "Очистить беседу"; question: "Точно очистить"; enabled: !Live.busy; confirmed => { Live.clear-chat(); } }
+        if root.talking: ConfirmAction { action: @tr("Очистить беседу"); question: @tr("Точно очистить"); enabled: !Live.busy; confirmed => { Live.clear-chat(); } }
     }
 }

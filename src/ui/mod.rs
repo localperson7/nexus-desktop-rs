@@ -19,8 +19,11 @@ slint::include_modules!();
 mod chat;
 #[cfg(any(test, feature = "demo"))]
 mod demo;
+mod desk;
+mod files;
 mod live;
 mod preferences;
+mod reveal;
 mod tools;
 mod tray;
 mod venom;
@@ -35,18 +38,28 @@ struct View {
 
 fn toast(app: &AppWindow, result: Result<String, String>) {
     let l = app.global::<Live>();
+    l.set_can_undo(false);
+    l.on_undo_clip(|| {});
     l.set_toast_error(result.is_err());
     l.set_toast(result.unwrap_or_else(|e| e).into());
     let id = l.get_toast_id().wrapping_add(1);
     l.set_toast_id(id);
     l.set_toast_open(true);
-    let time = Duration::from_secs(if l.get_toast_error() { 7 } else { 4 });
+    // The matter takes part in what happened.
+    let stage = app.global::<Stage>();
+    if l.get_toast_error() {
+        stage.set_winces(stage.get_winces().wrapping_add(1));
+    } else {
+        stage.set_cheers(stage.get_cheers().wrapping_add(1));
+    }
+    let time = Duration::from_secs(if l.get_toast_error() { 12 } else { 6 });
     let weak = app.as_weak();
     slint::Timer::single_shot(time, move || {
         if let Some(app) = weak.upgrade() {
             let l = app.global::<Live>();
             if l.get_toast_id() == id {
                 l.set_toast_open(false);
+                l.on_undo_clip(|| {});
             }
         }
     });
@@ -55,7 +68,7 @@ fn toast(app: &AppWindow, result: Result<String, String>) {
 /// Says when a copy of the deleted secret remains in a damaged settings file.
 fn removed(what: &str) -> String {
     match AppConfig::backup() {
-        Some(copy) => format!("{what}. Копия осталась в {}", copy.display()),
+        Some(copy) => crate::tr!("{}. Копия осталась в {}", what, copy.display()),
         None => what.into(),
     }
 }
@@ -86,9 +99,9 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     let t = app.global::<Telemetry>();
     let percent = |v: Option<f32>| v.filter(|v| v.is_finite()).unwrap_or(-1.0);
     let amount = |used: u64, total: u64| {
-        format!(
+        crate::tr!(
             "{} из {}",
-            format_gib(used).trim_end_matches(" ГБ"),
+            format_gib(used).trim_end_matches(crate::lang::t(" ГБ")),
             format_gib(total)
         )
     };
@@ -96,9 +109,10 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     t.set_cpu(percent(snap.cpu.total_usage_percent));
     t.set_cpu_model(snap.cpu.model_name.clone().into());
     t.set_cpu_cores_text(
-        format!(
-            "{} ядер, {} потоков",
-            snap.cpu.physical_cores, snap.cpu.logical_cores
+        crate::tr!(
+            "Ядер: {}, потоков: {}",
+            snap.cpu.physical_cores,
+            snap.cpu.logical_cores
         )
         .into(),
     );
@@ -107,7 +121,7 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
         snap.cpu
             .average_frequency_mhz
             .map_or("—".into(), |mhz| {
-                format!("{} ГГц", telemetry::format_number(mhz as f64 / 1000.0))
+                crate::tr!("{} ГГц", telemetry::format_number(mhz as f64 / 1000.0))
             })
             .into(),
     );
@@ -135,7 +149,7 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     t.set_ram_text(amount(snap.memory.used_bytes, snap.memory.total_bytes).into());
     t.set_swap_text(
         if snap.memory.swap_used_bytes > 0 {
-            format!("Подкачка {}", format_gib(snap.memory.swap_used_bytes))
+            crate::tr!("Подкачка {}", format_gib(snap.memory.swap_used_bytes))
         } else {
             String::new()
         }
@@ -182,6 +196,40 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     t.set_ready(true);
 }
 
+/// A load that lasts is marked beside the sections. With the window out of sight the word goes to
+/// the notifications instead, at most once in ten minutes.
+fn show_strain(app: &AppWindow, rt: &Handle, part: Option<telemetry::strain::Part>) {
+    use telemetry::strain::Part;
+    if cfg!(feature = "demo") {
+        return;
+    }
+    let l = app.global::<Live>();
+    l.set_strain(part.map_or(0, |p| p as i32));
+    let seen = UI.with(|ui| ui.borrow().as_ref().is_none_or(|ui| ui.1.borrow().visible));
+    let recently = NOTIFIED
+        .get()
+        .is_some_and(|at| at.elapsed() < Duration::from_secs(600));
+    let Some(part) = part.filter(|_| l.get_alert() && !seen && !recently) else {
+        return;
+    };
+    NOTIFIED.set(Some(std::time::Instant::now()));
+    let text = crate::lang::t(match part {
+        Part::Cpu => "Процессор занят больше минуты",
+        Part::Gpu => "Видеокарта занята больше минуты",
+        Part::Ram => "Память почти заполнена больше минуты",
+    });
+    let (weak, rt) = (app.as_weak(), rt.clone());
+    rt.clone().spawn(async move {
+        if crate::automations::offer(text, crate::lang::t("Открыть монитор")).await {
+            let _ = weak.upgrade_in_event_loop(move |app| {
+                app.global::<Live>().set_lead(part as i32 - 1);
+                app.set_active_page(2);
+                tray::open(&app, &rt);
+            });
+        }
+    });
+}
+
 fn series(index: i32) -> fn(&HistorySample) -> Option<f32> {
     match index {
         0 => |s| s.cpu,
@@ -200,6 +248,11 @@ fn wire_plot(app: &AppWindow) -> Rc<RefCell<HistoryRing>> {
         });
     app.global::<Stage>()
         .on_ruler(|count, major, w, h| ruler(count, major, w, h).into());
+    let stage = app.global::<Stage>();
+    stage.on_orbit(|part, w, h| orbit(part, w, h).into());
+    stage.on_scramble(|text, phase, large| crate::lang::scramble(&text, phase, large).into());
+    stage.on_bearing(|text| crate::lang::bearing(&text));
+    stage.on_veil(|text, front| crate::lang::veil(&text, front).into());
     history
 }
 
@@ -218,10 +271,44 @@ fn ruler(count: i32, major: i32, w: f32, h: f32) -> String {
     out
 }
 
+/// Marks around an ellipse as filled shapes, from the lower left clockwise over 270 degrees, up to
+/// the given part of them. The ring lies in space, so its near side is cut a little heavier.
+fn orbit(part: f32, w: f32, h: f32) -> String {
+    use std::fmt::Write;
+    const MARKS: i32 = 100;
+    let mut out = String::new();
+    for i in 0..=(MARKS as f32 * part.clamp(0.0, 1.0) + 0.001) as i32 {
+        let way = (135.0 + 2.7 * i as f32).to_radians();
+        let (s, c) = way.sin_cos();
+        let near = 1.0 + 0.35 * s;
+        let deep = match i {
+            i if i % 25 == 0 => 0.115,
+            i if i % 5 == 0 => 0.075,
+            _ => 0.042,
+        };
+        let point = |r: f32, across: f32| {
+            let x = w * 0.5 * (1.0 + r * c) - across * s * (w / h.max(1.0)).min(1.6);
+            let y = h * 0.5 * (1.0 + r * s) + across * c;
+            format!("{x:.2} {y:.2}")
+        };
+        let half = (if i % 25 == 0 { 0.95 } else { 0.55 }) * near * (w / 540.0).max(0.8);
+        let (outer, inner) = (1.0, 1.0 - deep * near);
+        let _ = write!(
+            out,
+            "M{} L{} L{} L{} Z ",
+            point(outer, -half),
+            point(outer, half),
+            point(inner, half),
+            point(inner, -half)
+        );
+    }
+    out
+}
+
 fn span_label(interval_ms: u64) -> String {
     match interval_ms * 60 / 1000 {
-        s if s < 60 => format!("{s} с"),
-        s => format!("{} мин", s / 60),
+        s if s < 60 => crate::tr!("{} с", s),
+        s => crate::tr!("{} мин", s / 60),
     }
 }
 
@@ -288,11 +375,43 @@ pub fn run_app(
         live::connect(&app, &runtime, models.clone(), config.clone(), view_rx)
     })));
 
+    // Everything that was put into words here is said again in the other language.
+    let weak = app.as_weak();
+    let (cfg, sensors, assistants, rt) = (
+        config.clone(),
+        controls.clone(),
+        models.clone(),
+        runtime.clone(),
+    );
+    l.on_respeak(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let cfg = cfg.lock().unwrap().clone();
+        live::show_profiles(&app, &cfg);
+        live::show_tools(&app, &rt);
+        app.global::<Telemetry>()
+            .set_span(span_label(cfg.refresh_interval_ms).into());
+        sensors.force_refresh.notify_one();
+        assistants.notify_one();
+        tray::respeak();
+        // A paused reading is not sent again, so the last one is said once more.
+        if let Some(snap) = LAST.with_borrow(Clone::clone) {
+            show_telemetry(&app, &snap);
+        }
+        app.global::<Live>().set_chat_state("".into());
+        #[cfg(feature = "demo")]
+        demo::fill(&app);
+    });
+
     let page_view = view.clone();
     let page_controls = controls.clone();
     l.on_page(move |page| {
         page_view.send_modify(|v| v.page = page);
         set_detail(&page_controls, *page_view.borrow());
+    });
+    let page_controls = controls.clone();
+    l.on_rank(move |by_memory| {
+        page_controls.by_memory.store(by_memory, Ordering::Relaxed);
+        page_controls.force_refresh.notify_one();
     });
     let mic_view = view.clone();
     let weak = app.as_weak();
@@ -356,7 +475,12 @@ pub fn run_app(
             RefCell::new(u64::MAX),
         ));
         UI.with(|ui| *ui.borrow_mut() = Some(shared));
-        spawn_telemetry_loop(&runtime, controls, move |snap| {
+        let (strained, rt) = (app.as_weak(), runtime.clone());
+        let on_strain = move |part: Option<telemetry::strain::Part>| {
+            let rt = rt.clone();
+            let _ = strained.upgrade_in_event_loop(move |app| show_strain(&app, &rt, part));
+        };
+        let on_snapshot = move |snap: TelemetrySnapshot| {
             let drawn = frames.load(Ordering::Relaxed);
             let _ = weak.upgrade_in_event_loop(move |app| {
                 let Some(shared) = UI.with(|ui| ui.borrow().clone()) else {
@@ -372,11 +496,13 @@ pub fn run_app(
                 }
                 *history.borrow_mut() = snap.history.clone();
                 show_telemetry(&app, &snap);
+                LAST.set(Some(snap));
                 let t = app.global::<Telemetry>();
                 t.set_tick(t.get_tick().wrapping_add(1));
                 app.window().request_redraw();
             });
-        });
+        };
+        spawn_telemetry_loop(&runtime, controls, on_snapshot, on_strain);
     }
 
     #[cfg(feature = "demo")]
@@ -396,7 +522,7 @@ pub fn run_app(
     if damaged {
         toast(
             &app,
-            Err("Файл настроек повреждён, действуют настройки по умолчанию. При сохранении старый файл останется рядом".into()),
+            Err(crate::lang::t("Файл настроек повреждён, действуют настройки по умолчанию. При сохранении старый файл останется рядом").into()),
         );
     }
 
@@ -487,6 +613,10 @@ type Shared = (
 thread_local! {
     /// UI-thread state for samples that arrive from the telemetry task.
     static UI: RefCell<Option<Rc<Shared>>> = const { RefCell::new(None) };
+    /// The last readings on screen, to say them again in another language.
+    static LAST: RefCell<Option<telemetry::TelemetrySnapshot>> = const { RefCell::new(None) };
+    /// When a load was last put into the notifications.
+    static NOTIFIED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
     /// The word on screen: leaving a state takes more than entering it.
     static STATE: std::cell::Cell<state::State> = const { std::cell::Cell::new(state::State::Unknown) };
 }

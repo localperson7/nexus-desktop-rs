@@ -63,7 +63,8 @@ struct Window {
 }
 
 fn parse_window(json: &str) -> Result<Window> {
-    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| "Нет активного окна")?;
+    let v: serde_json::Value =
+        serde_json::from_str(json).map_err(|_| crate::lang::t("Нет активного окна"))?;
     let class = v["class"].as_str().unwrap_or_default().to_lowercase();
     let address = v["address"]
         .as_str()
@@ -73,7 +74,7 @@ fn parse_window(json: &str) -> Result<Window> {
                     && hex.bytes().all(|b| b.is_ascii_hexdigit())
             })
         })
-        .ok_or("Нет активного окна")?;
+        .ok_or(crate::lang::t("Нет активного окна"))?;
     Ok(Window {
         address: address.into(),
         class,
@@ -145,14 +146,14 @@ trait Desk {
 async fn replace(desk: &mut impl Desk, mode: Mode) -> Result<String> {
     let window = desk.active().await?;
     if is_unsupported(&window.class) {
-        return Err("В терминалах и менеджерах паролей замена отключена".into());
+        return Err(crate::lang::t("В терминалах и менеджерах паролей замена отключена").into());
     }
     let before = desk.clipboard().await;
     let mut selected = false;
     let work = replace_in(desk, &window, mode, &mut selected);
     let result = match tokio::time::timeout(LIMIT, work).await {
         Ok(result) => result,
-        Err(_) => Err("Программа не ответила вовремя".into()),
+        Err(_) => Err(crate::lang::t("Программа не ответила вовремя").into()),
     };
     // A selection left behind would be overwritten by the next key the user presses.
     if selected {
@@ -167,8 +168,8 @@ async fn replace(desk: &mut impl Desk, mode: Mode) -> Result<String> {
         let _ = desk.set_clipboard(&old).await;
     }
     result.map(|outcome| match outcome {
-        Outcome::Replaced(text) => format!("Исправлено: {text}"),
-        Outcome::Unchanged => "Нечего исправлять".into(),
+        Outcome::Replaced(text) => crate::tr!("Исправлено: {}", text),
+        Outcome::Unchanged => crate::lang::t("Нечего исправлять").into(),
     })
 }
 
@@ -189,7 +190,7 @@ async fn replace_in(
             .copy_after(window, &[])
             .await?
             .filter(|t| !(copies_line_without_selection(&window.class) && t.ends_with('\n')))
-            .ok_or(NOT_SELECTED)?,
+            .ok_or(crate::lang::t(NOT_SELECTED))?,
         Mode::LastWord => select_last_word(desk, window, selected).await?,
     };
     let converted = convert(&source);
@@ -197,14 +198,16 @@ async fn replace_in(
         return Ok(Outcome::Unchanged);
     }
     if desk.active().await? != *window {
-        return Err("Окно сменилось, текст не изменён".into());
+        return Err(crate::lang::t("Окно сменилось, текст не изменён").into());
     }
     desk.set_clipboard(&converted).await?;
     if desk.clipboard().await.as_deref() != Some(converted.as_str()) {
-        return Err("Буфер обмена занят другой программой, текст не изменён".into());
+        return Err(
+            crate::lang::t("Буфер обмена занят другой программой, текст не изменён").into(),
+        );
     }
     if desk.active().await? != *window {
-        return Err("Окно сменилось, текст не изменён".into());
+        return Err(crate::lang::t("Окно сменилось, текст не изменён").into());
     }
     desk.press(window, &[PASTE]).await?;
     *selected = false;
@@ -224,18 +227,18 @@ async fn select_last_word(
         .copy_after(window, &[SELECT_TO_LINE_START])
         .await?
         .filter(|t| !(copies_line_without_selection(&window.class) && t.ends_with('\n')))
-        .ok_or(NO_WORD)?;
+        .ok_or(crate::lang::t(NO_WORD))?;
     desk.press(window, &[COLLAPSE_RIGHT]).await?;
     *selected = false;
-    let word = last_word(&line).ok_or(NO_WORD)?;
+    let word = last_word(&line).ok_or(crate::lang::t(NO_WORD))?;
     let length = word.chars().count();
     if length > MAX_WORD {
-        return Err("Слово слишком длинное, выделите его вручную".into());
+        return Err(crate::lang::t("Слово слишком длинное, выделите его вручную").into());
     }
     *selected = true;
     let copied = desk.copy_after(window, &vec![SELECT_LEFT; length]).await?;
     if copied.as_deref() != Some(word) {
-        return Err("Не удалось выделить последнее слово".into());
+        return Err(crate::lang::t("Не удалось выделить последнее слово").into());
     }
     Ok(word.into())
 }
@@ -299,15 +302,18 @@ impl ClipboardWatch {
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()
-            .map_err(|_| "Установите wl-clipboard")?;
-        let stdout = child.stdout.take().ok_or("Буфер обмена недоступен")?;
+            .map_err(|_| crate::lang::t("Установите wl-clipboard"))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or(crate::lang::t("Буфер обмена недоступен"))?;
         let mut watch = Self {
             _child: child,
             lines: BufReader::new(stdout).lines(),
         };
         // The first line describes the current state; anything after it is new.
         if !watch.changed(Duration::from_secs(1)).await {
-            return Err("Буфер обмена недоступен".into());
+            return Err(crate::lang::t("Буфер обмена недоступен").into());
         }
         Ok(watch)
     }
@@ -328,7 +334,7 @@ pub(crate) async fn read_clipboard() -> Result<String> {
         .stderr(Stdio::null())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|_| "Установите wl-clipboard")?;
+        .map_err(|_| crate::lang::t("Установите wl-clipboard"))?;
     let mut raw = Vec::new();
     let read = async {
         if let Some(out) = child.stdout.take() {
@@ -338,15 +344,15 @@ pub(crate) async fn read_clipboard() -> Result<String> {
     };
     tokio::time::timeout(Duration::from_secs(2), read)
         .await
-        .map_err(|_| "Буфер обмена не отвечает")?
-        .map_err(|_| "Не удалось прочитать буфер обмена")?;
+        .map_err(|_| crate::lang::t("Буфер обмена не отвечает"))?
+        .map_err(|_| crate::lang::t("Не удалось прочитать буфер обмена"))?;
     if raw.is_empty() {
-        return Err("В буфере обмена нет текста".into());
+        return Err(crate::lang::t("В буфере обмена нет текста").into());
     }
     if raw.len() > MAX_TEXT {
-        return Err("Текст больше 64 КБ".into());
+        return Err(crate::lang::t("Текст больше 64 КБ").into());
     }
-    String::from_utf8(raw).map_err(|_| "В буфере обмена не текст".into())
+    String::from_utf8(raw).map_err(|_| crate::lang::t("В буфере обмена не текст").into())
 }
 
 async fn write_clipboard(text: &str) -> Result<()> {
@@ -357,16 +363,19 @@ async fn write_clipboard(text: &str) -> Result<()> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "Установите wl-clipboard")?;
-    let mut stdin = child.stdin.take().ok_or("Буфер обмена недоступен")?;
+        .map_err(|_| crate::lang::t("Установите wl-clipboard"))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or(crate::lang::t("Буфер обмена недоступен"))?;
     stdin
         .write_all(text.as_bytes())
         .await
-        .map_err(|_| "Не удалось записать в буфер обмена")?;
+        .map_err(|_| crate::lang::t("Не удалось записать в буфер обмена"))?;
     drop(stdin);
     match tokio::time::timeout(Duration::from_secs(2), child.wait()).await {
         Ok(Ok(status)) if status.success() => Ok(()),
-        _ => Err("Не удалось записать в буфер обмена".into()),
+        _ => Err(crate::lang::t("Не удалось записать в буфер обмена").into()),
     }
 }
 
@@ -378,11 +387,11 @@ pub async fn run(mode: Mode) -> Result<String> {
 }
 
 fn single_instance() -> Result<std::fs::File> {
-    let dir = std::env::var_os("XDG_RUNTIME_DIR").ok_or("Нет XDG_RUNTIME_DIR")?;
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").ok_or(crate::lang::t("Нет XDG_RUNTIME_DIR"))?;
     let file = std::fs::File::create(std::path::Path::new(&dir).join("nexus-smart-layout.lock"))
         .map_err(|e| e.to_string())?;
     file.try_lock()
-        .map_err(|_| "Предыдущая замена ещё выполняется")?;
+        .map_err(|_| crate::lang::t("Предыдущая замена ещё выполняется"))?;
     Ok(file)
 }
 

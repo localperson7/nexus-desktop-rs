@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Offline gate. Does not contact GitHub, create a tag or modify settings.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+revision=$(git rev-parse HEAD)
+name=NEXUS-CachyOS-0.2.0-preview-$(git rev-parse --short HEAD)-x86_64
+[[ -z $(git status --porcelain) ]] || { echo 'Сначала сохраните изменения в Git'; exit 1; }
+(
+  cd target
+  sha256sum --check "$name.tar.gz.sha256"
+  [[ $(tar xOf "$name.tar.gz" "$name/REVISION") == "$revision" ]] || exit 1
+)
+bash packaging/test-package "target/$name.tar.gz"
+cp packaging/portable.md "target/$name.md"
+printf '\nСборка %s\n' "$revision" >> "target/$name.md"
+printf '%s\n' "Готово для проверки — target/$name.tar.gz, target/$name.tar.gz.sha256, target/$name.md"

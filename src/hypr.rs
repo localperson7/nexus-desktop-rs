@@ -32,10 +32,12 @@ pub(crate) async fn eval(r: &impl Runner, script: &str) -> Result<()> {
     let reply = r.run("hyprctl", &["eval", script]).await?;
     match reply.trim() {
         "ok" => Ok(()),
-        "unknown request" => Err("Нужен Hyprland 0.55 или новее (конфигурация на Lua)".into()),
+        "unknown request" => {
+            Err(crate::lang::t("Нужен Hyprland 0.55 или новее (конфигурация на Lua)").into())
+        }
         other => Err(format!(
             "Hyprland: {}",
-            other.lines().next().unwrap_or("нет ответа")
+            other.lines().next().unwrap_or(crate::lang::t("нет ответа"))
         )),
     }
 }
@@ -56,10 +58,17 @@ pub enum Hotkey {
     Word,
     Ocr,
     Picker,
+    Clipboard,
 }
 
 impl Hotkey {
-    pub const ALL: [Hotkey; 4] = [Hotkey::Layout, Hotkey::Word, Hotkey::Ocr, Hotkey::Picker];
+    pub const ALL: [Hotkey; 5] = [
+        Hotkey::Layout,
+        Hotkey::Word,
+        Hotkey::Ocr,
+        Hotkey::Picker,
+        Hotkey::Clipboard,
+    ];
 
     pub fn from_id(id: i32) -> Option<Self> {
         Self::ALL.get(usize::try_from(id).ok()?).copied()
@@ -89,6 +98,13 @@ impl Hotkey {
                 "--ocr",
                 "NEXUS: текст с экрана",
             ),
+            Hotkey::Clipboard => (
+                "SUPER + ALT + V",
+                72,
+                "V",
+                "--clip-hud",
+                "NEXUS: действие для буфера",
+            ),
             Hotkey::Picker => (
                 "SUPER + ALT + P",
                 72,
@@ -104,6 +120,7 @@ impl Hotkey {
             Hotkey::Layout => "Super+Shift+R",
             Hotkey::Word => "Super+Shift+W",
             Hotkey::Ocr => "Super+Shift+O",
+            Hotkey::Clipboard => "Super+Alt+V",
             Hotkey::Picker => "Super+Alt+P",
         }
     }
@@ -116,7 +133,7 @@ impl Hotkey {
             "hl.bind({}, hl.dsp.exec_cmd({}), {{ description = {} }})",
             lua_str(combo),
             lua_str(&format!("{} {flag}", shell_quote(exe))),
-            lua_str(description)
+            lua_str(crate::lang::t(description))
         )
     }
 }
@@ -129,11 +146,11 @@ enum Owner {
 }
 
 /// Lua binds expose only an opaque handler number in `arg`, so ownership is decided
-/// by the description NEXUS sets on its own binds.
+/// by the description NEXUS sets on its own binds, in whichever language it was set.
 fn owner(binds: &str, key: Hotkey) -> Result<Owner> {
     let (_, modmask, letter, _, description) = key.spec();
-    let binds: Vec<Value> =
-        serde_json::from_str(binds).map_err(|_| "Не удалось прочитать сочетания Hyprland")?;
+    let binds: Vec<Value> = serde_json::from_str(binds)
+        .map_err(|_| crate::lang::t("Не удалось прочитать сочетания Hyprland"))?;
     let mut found = Owner::Free;
     for bind in &binds {
         let same = bind["modmask"].as_u64() == Some(modmask)
@@ -145,7 +162,7 @@ fn owner(binds: &str, key: Hotkey) -> Result<Owner> {
             continue;
         }
         let text = bind["description"].as_str().unwrap_or_default();
-        if text != description {
+        if text != description && Some(text) != crate::lang::english_of(description) {
             return Ok(Owner::Other(text.into()));
         }
         found = Owner::Nexus;
@@ -177,7 +194,7 @@ pub(crate) async fn set_hotkey(
             } else {
                 format!(" («{what}»)")
             };
-            return Err(format!("{} уже занято в Hyprland{what}", key.label()));
+            return Err(crate::tr!("{} уже занято в Hyprland{}", key.label(), what));
         }
         // Rebind even when present: the executable may have moved since.
         Owner::Nexus => eval(r, &unbind).await?,
@@ -188,7 +205,7 @@ pub(crate) async fn set_hotkey(
     }
     eval(r, &key.bind_line(exe)).await?;
     if current_owner(r, key).await? != Owner::Nexus {
-        return Err(format!("Hyprland не подтвердил {}", key.label()));
+        return Err(crate::tr!("Hyprland не подтвердил {}", key.label()));
     }
     Ok(created)
 }
@@ -202,6 +219,23 @@ mod tests {
     // Captured from `hyprctl -j binds` on Hyprland 0.57.2.
     const OURS: &str = r#"[{"modmask":65,"submap":"","key":"R","dispatcher":"HL.Dispatcher(exec_cmd)","arg":"20","description":"NEXUS: исправить раскладку выделенного"}]"#;
     const FOREIGN: &str = r#"[{"modmask":65,"submap":"","key":"r","dispatcher":"HL.Dispatcher(exec_cmd)","arg":"33","description":""}]"#;
+
+    #[test]
+    fn a_shortcut_stays_ours_in_the_other_language() {
+        for english in [false, true] {
+            crate::lang::speak_english(english);
+            for key in Hotkey::ALL {
+                let (_, mask, letter, _, name) = key.spec();
+                for name in [name, crate::lang::english_of(name).unwrap()] {
+                    let binds = serde_json::json!([{
+                        "modmask": mask, "submap": "", "key": letter, "description": name
+                    }]);
+                    assert_eq!(owner(&binds.to_string(), key), Ok(Owner::Nexus), "{name}");
+                }
+            }
+        }
+        crate::lang::speak_english(false);
+    }
 
     #[test]
     fn ownership_uses_description_not_arg() {

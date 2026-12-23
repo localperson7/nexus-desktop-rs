@@ -1,7 +1,6 @@
 import { Ease, Stage, Theme } from "../theme.slint";
 import { Live, Telemetry } from "../live.slint";
-import { LineIcon } from "../components/line_icon.slint";
-import { Arrive, Display, Fact, Foot, Label, Note, FocusRing, Page, Press, Ruler, Stem, TextAction } from "../components/kit.slint";
+import { Arrive, Cue, Digits, Fact, Foot, Note, Letters, FocusRing, Page, Press, Ruler, TextAction } from "../components/kit.slint";
 
 // One reading, tied by a thin line to the body that shows it.
 component Reading inherits Press {
@@ -15,14 +14,18 @@ component Reading inherits Press {
     in property <length> py;
     in property <bool> leftward;
     callback open();
-    property <float> shown: max(0, root.value);
-    animate shown { duration: Theme.travel; easing: Ease.settle; }
-    property <float> drawn: root.on ? 1 : 0;
-    animate drawn { duration: root.on ? Theme.travel * 1.4 : 0ms; delay: root.on && !Theme.reduced-motion ? 260ms + root.order * 70ms : 0ms; easing: Ease.out; }
+    cue := Cue { on: root.on; }
+    property <float> drawn: cue.here || Theme.reduced-motion ? 1 : 0;
+    animate drawn { duration: cue.here ? Theme.travel * 0.9 : 0ms; delay: cue.here && !Theme.reduced-motion ? 120ms + root.order * 45ms : 0ms; easing: Ease.out; }
+    property <float> warm: root.hovered || root.focused ? 1 : 0;
+    animate warm { duration: Theme.normal; easing: Ease.out; }
+    // A body in the hand is not where the line ends: it lets go, and finds it again.
+    property <float> tied: Stage.held ? 0 : 1;
+    animate tied { duration: Stage.held ? Theme.fast : Theme.travel; delay: Stage.held ? 0ms : 260ms; easing: Ease.out; }
     width: Theme.u * 46;
     height: Theme.u * 24;
     accessible-role: button;
-    accessible-label: root.name + ", " + (root.value < 0 ? "нет данных" : round(root.value) + "%");
+    accessible-label: root.name + ", " + (root.value < 0 ? @tr("нет данных") : round(root.value) + "%");
     accessible-description: root.note;
     accessible-action-default => { root.open(); }
     clicked => { root.open(); }
@@ -33,16 +36,24 @@ component Reading inherits Press {
         x: root.leftward ? 0px : root.width - self.width;
         y: 0;
         width: (root.width + Theme.u * 5) * root.drawn;
-        height: root.hovered ? 3px : 1px;
-        background: root.hovered ? Theme.text-1 : Theme.line-strong;
+        height: 1px;
+        background: Theme.line-strong;
+    }
+    // Attention runs along the shelf towards the body.
+    Rectangle {
+        x: root.leftward ? 0px : root.width - self.width;
+        y: 0;
+        width: (root.width + Theme.u * 5) * root.warm;
+        height: 3px;
+        background: Theme.text-1;
     }
     Path {
         width: 100%; height: 100%;
         viewbox-width: self.width / 1px;
         viewbox-height: self.height / 1px;
-        opacity: root.drawn;
+        opacity: root.drawn * root.tied;
         visible: Stage.live;
-        stroke: Theme.line-strong;
+        stroke: root.warm > 0.5 ? Theme.text-1 : Theme.line-strong;
         stroke-width: 1px;
         MoveTo { x: root.knee / 1px; y: 0.5; }
         LineTo { x: (root.px - root.x) / 1px; y: (root.py - root.y) / 1px; }
@@ -50,13 +61,13 @@ component Reading inherits Press {
     Rectangle {
         x: root.px - root.x - self.width / 2;
         y: root.py - root.y - self.height / 2;
-        width: Theme.u * 1.75;
+        width: Theme.u * (1.75 + 1.25 * root.warm);
         height: self.width;
         border-radius: self.width / 2;
         background: Theme.text-1;
         border-width: 1px;
         border-color: Theme.on-solid;
-        opacity: root.drawn;
+        opacity: root.drawn * root.tied;
         visible: Stage.live;
     }
     VerticalLayout {
@@ -66,15 +77,17 @@ component Reading inherits Press {
         alignment: start;
         HorizontalLayout {
             spacing: Theme.u * 3;
-            Display {
+            Digits {
+                on: root.on;
                 size: Theme.u * 13;
                 width: Theme.u * 20;
-                text: root.value < 0 ? "—" : round(root.shown) + "%";
                 room: Theme.u * 20;
+                value: root.value;
+                unit: "%";
             }
             VerticalLayout {
                 alignment: end;
-                Label { text: root.name; font-weight: 700; height: Theme.fs-m; }
+                Letters { text: root.name; height: Theme.fs-m; }
             }
         }
         Ruler { value: root.value / 100; }
@@ -86,9 +99,9 @@ export component HomePage inherits Page {
     callback open(int);
     property <length> right: root.width - root.m - Theme.u * 46;
     scene: {
-        word: Telemetry.state,
-        x: root.m, y: root.top + root.body * 0.075,
-        size: root.body * 0.44, room: root.width * 0.66,
+        word: Telemetry.state, reserve: @tr("НАГРУЗКА"),
+        x: root.m, y: root.top + root.body * 0.08,
+        size: root.body * 0.34, room: root.width * 0.60,
         cx: root.width * 0.535, cy: root.top + root.body * 0.55, half: min(root.body * 0.435, root.width * 0.222), floor: 1, form: 0,
     };
 
@@ -96,28 +109,28 @@ export component HomePage inherits Page {
     Reading {
         on: root.on; order: 0;
         x: root.right; y: root.top + root.body * 0.10;
-        name: "Процессор"; value: Telemetry.cpu; note: Telemetry.cpu-temp + ", " + Telemetry.cpu-freq;
-        px: Stage.at-x(0.32); py: Stage.at-y(0.55);
+        name: @tr("Процессор"); value: Telemetry.cpu; note: Telemetry.cpu-temp + ", " + Telemetry.cpu-freq;
+        px: Stage.at-x(0.43); py: Stage.at-y(0.36);
         open => { root.open(2); }
     }
     Reading {
         on: root.on; order: 1;
         x: root.right; y: root.top + root.body * 0.40;
-        name: "Видеокарта"; value: Telemetry.gpu; note: Telemetry.has-gpu ? Telemetry.gpu-temp + ", " + Telemetry.gpu-power : "Нет датчика NVIDIA";
+        name: @tr("Видеокарта"); value: Telemetry.gpu; note: Telemetry.has-gpu ? Telemetry.gpu-temp + ", " + Telemetry.gpu-power : @tr("Нет датчика NVIDIA");
         px: Stage.at-x(0.90); py: Stage.at-y(-0.06);
         open => { root.open(2); }
     }
     Reading {
         on: root.on; order: 2;
         x: root.right; y: root.top + root.body * 0.82;
-        name: "Диск"; value: Telemetry.disk; note: Telemetry.disk-text;
+        name: @tr("Диск"); value: Telemetry.disk; note: Telemetry.disk-text;
         px: Stage.at-x(0.29); py: Stage.at-y(-0.66);
         open => { root.open(2); }
     }
     Reading {
         on: root.on; order: 3; leftward: true;
         x: root.m; y: root.top + root.body * 0.435;
-        name: "Память"; value: Telemetry.ram; note: Telemetry.ram-text;
+        name: @tr("Память"); value: Telemetry.ram; note: Telemetry.ram-text;
         px: Stage.at-x(-0.78); py: Stage.at-y(-0.24);
         open => { root.open(2); }
     }
@@ -129,11 +142,11 @@ export component HomePage inherits Page {
         width: Theme.u * 64;
         height: facts.preferred-height;
         facts := VerticalLayout {
-            Note { text: Live.paused ? "Датчики не опрашиваются" : Telemetry.state-note; height: Theme.u * 9; wrap: no-wrap; }
+            Note { text: Live.paused ? @tr("Датчики не опрашиваются") : Telemetry.state-note; height: Theme.u * 9; wrap: no-wrap; }
             Rectangle { height: 1px; background: Theme.line-strong; }
-            Fact { name: "Система"; value: Telemetry.os; }
-            Fact { name: "Работает"; value: Telemetry.uptime; }
-            if root.height > 700px: Fact { name: "NEXUS занимает"; value: Telemetry.self-memory; last: true; }
+            Fact { name: @tr("Система"); value: Telemetry.os; }
+            Fact { name: @tr("Работает"); value: Telemetry.uptime; last: root.height <= 700px; }
+            if root.height > 700px: Fact { name: @tr("NEXUS занимает"); value: Telemetry.self-memory; last: true; }
         }
     }
 
@@ -142,17 +155,13 @@ export component HomePage inherits Page {
         on: root.on;
         HorizontalLayout {
             spacing: Theme.u * 8;
-            TextAction { text: "Снимок области"; icon: "crop"; enabled: !Live.action-busy; clicked => { Live.action(0); } }
-            TextAction { text: "Текст с экрана"; icon: "text"; clicked => { Live.run-ocr(); } }
-            TextAction { text: "Цвет с экрана"; icon: "drop"; clicked => { Live.run-color-picker(); } }
-            TextAction { text: "Заблокировать"; label: "Заблокировать экран"; icon: "lock"; enabled: !Live.action-busy; clicked => { Live.action(4); } }
-            if root.width > 1080px: TextAction { text: "Загрузки"; label: "Папка загрузок"; icon: "folder"; clicked => { Live.action(3); } }
+            TextAction { text: @tr("Снимок области"); icon: "crop"; enabled: !Live.action-busy; clicked => { Live.action(0); } }
+            TextAction { text: @tr("Текст с экрана"); icon: "text"; clicked => { Live.run-ocr(); } }
+            TextAction { text: @tr("Цвет с экрана"); icon: "drop"; clicked => { Live.run-color-picker(); } }
+            TextAction { text: @tr("Заблокировать"); label: @tr("Заблокировать экран"); icon: "lock"; enabled: !Live.action-busy; clicked => { Live.action(4); } }
+            if root.width > 1080px: TextAction { text: @tr("Загрузки"); label: @tr("Папка загрузок"); icon: "folder"; clicked => { Live.action(3); } }
         }
         Rectangle { horizontal-stretch: 1; }
-        HorizontalLayout {
-            spacing: Theme.u * 2;
-            Note { text: "Профиль"; wrap: no-wrap; }
-            TextAction { text: Live.active-profile; label: "Сменить профиль, сейчас " + Live.active-profile; clicked => { root.open(8); } }
-        }
+        TextAction { text: @tr("Профиль: {}", Live.profile-title); label: @tr("Сменить профиль, сейчас {}", Live.profile-title); clicked => { root.open(8); } }
     }
 }

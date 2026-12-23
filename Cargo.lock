@@ -2894,6 +2894,7 @@ dependencies = [
 name = "nexus-desktop-rs"
 version = "0.2.0"
 dependencies = [
+ "ab_glyph",
  "chrono",
  "glow",
  "http",
@@ -2903,6 +2904,7 @@ dependencies = [
  "nvml-wrapper",
  "regex",
  "reqwest",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "slint",
@@ -2911,6 +2913,8 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-native-tls",
+ "wayland-client",
+ "wayland-protocols-wlr",
 ]
 
 [[package]]

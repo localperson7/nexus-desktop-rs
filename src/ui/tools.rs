@@ -53,7 +53,10 @@ impl Shutdown {
             (profile, awake, hotkeys),
             (Ok(Ok(())), Ok(Ok(())), Ok(Ok(())))
         ) {
-            eprintln!("Не удалось подтвердить возврат системных настроек");
+            eprintln!(
+                "{}",
+                crate::tr!("Не удалось подтвердить возврат системных настроек")
+            );
         }
     }
 }
@@ -75,6 +78,7 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
     let jobs = converter_tools(app, rt, config.clone());
     let code = CopiedCode::default();
     one_click_tools(app, rt);
+    files::wire(app, rt);
 
     let l = app.global::<Live>();
     let initial = config.lock().unwrap().options.automation.clone();
@@ -106,9 +110,9 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             let rules = next.options.automation.clone();
             let l = app.global::<Live>();
             let result = if rules.layout && automations::parse(&rules.rules).is_none() {
-                Err("Правила записываются так: kitty=0,telegram=1".to_string())
+                Err(crate::lang::t("Правила записываются так: kitty=0,telegram=1").to_string())
             } else {
-                next.save().map_err(|e| format!("Не сохранено: {e}"))
+                next.save().map_err(|e| crate::tr!("Не сохранено: {}", e))
             };
             if let Err(e) = result {
                 show_rules(&l, &cfg.options.automation);
@@ -150,6 +154,7 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             r.hotkey_word = l.get_hotkey_word();
             r.hotkey_ocr = l.get_hotkey_ocr();
             r.hotkey_picker = l.get_hotkey_picker();
+            r.hotkey_clipboard = l.get_hotkey_clipboard();
         });
         // A failed save has put the switches back, so read them again.
         seen.set((l.get_performance(), l.get_stream_mic()));
@@ -168,7 +173,10 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         let Some(app) = weak.upgrade() else { return };
         let (email, password) = (email.trim().to_string(), password.replace(' ', ""));
         if !email.contains('@') || password.is_empty() {
-            toast(&app, Err("Введите адрес Gmail и пароль приложения".into()));
+            toast(
+                &app,
+                Err(crate::lang::t("Введите адрес Gmail и пароль приложения").into()),
+            );
             return;
         }
         if save(&|r| {
@@ -178,7 +186,10 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         }) {
             // Check at once even if nothing changed and the watcher is backing off.
             recheck.send_modify(|_| {});
-            toast(&app, Ok("Сохранено, проверяю вход в почту…".into()));
+            toast(
+                &app,
+                Ok(crate::lang::t("Сохранено, проверяю вход в почту…").into()),
+            );
         }
     });
     let weak = app.as_weak();
@@ -190,7 +201,7 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             r.gmail_app_password.clear();
         }) && let Some(app) = weak.upgrade()
         {
-            toast(&app, Ok(removed("Адрес и пароль удалены")));
+            toast(&app, Ok(removed(crate::lang::t("Адрес и пароль удалены"))));
         }
     });
 
@@ -207,7 +218,15 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         let line = key.bind_line(&bind_exe);
         report(&handle, &weak, async move {
             automations::copy_text(&line, false).await?;
-            Ok("Строка для конфигурации Hyprland скопирована".into())
+            Ok(crate::lang::t("Строка для конфигурации Hyprland скопирована").into())
+        });
+    });
+
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_copy(move |line| {
+        report(&handle, &weak, async move {
+            automations::copy_text(&line, false).await?;
+            Ok(crate::lang::t("Команда скопирована").into())
         });
     });
 
@@ -228,6 +247,7 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
                     Hotkey::Word => l.set_hotkey_word(false),
                     Hotkey::Ocr => l.set_hotkey_ocr(false),
                     Hotkey::Picker => l.set_hotkey_picker(false),
+                    Hotkey::Clipboard => l.set_hotkey_clipboard(false),
                 }
                 l.invoke_automate();
             }
@@ -323,6 +343,7 @@ fn show_rules(l: &Live, r: &Rules) {
     l.set_hotkey_word(r.hotkey_word);
     l.set_hotkey_ocr(r.hotkey_ocr);
     l.set_hotkey_picker(r.hotkey_picker);
+    l.set_hotkey_clipboard(r.hotkey_clipboard);
 }
 
 const GAMING: &str = "Игровой";
@@ -375,12 +396,12 @@ fn profile_effects(
             let sound = crate::profiles::dispatch(&Linux, volume, unmute).await;
             let blur = crate::profiles::blur(&Linux, no_blur, &mut saved).await;
             let result = match (sound, blur) {
-                (Ok(a), Ok(b)) => Ok([format!("Профиль «{name}»"), a, b]
+                (Ok(a), Ok(b)) => Ok([crate::tr!("Профиль «{}»", name), a, b]
                     .into_iter()
                     .filter(|s| !s.is_empty())
                     .collect::<Vec<_>>()
                     .join(" · ")),
-                (Err(e), _) | (_, Err(e)) => Err(format!("Профиль «{name}»: {e}")),
+                (Err(e), _) | (_, Err(e)) => Err(crate::tr!("Профиль «{}»: {}", name, e)),
             };
             let _ = weak.upgrade_in_event_loop(move |a| toast(&a, result));
         }
@@ -391,18 +412,159 @@ fn profile_effects(
     (stop, worker)
 }
 
+fn wire_text_actions(app: &AppWindow, rt: &Handle) {
+    let live = app.global::<Live>();
+    let job = Rc::new(RefCell::new(None::<JoinHandle<()>>));
+    let cancel = job.clone();
+    live.on_cancel_text(move || {
+        if let Some(task) = cancel.borrow_mut().take() {
+            task.abort();
+        }
+    });
+    let weak = app.as_weak();
+    let handle = rt.clone();
+    live.on_text_action(move |action| {
+        let Some(app) = weak.upgrade() else { return };
+        let l = app.global::<Live>();
+        let source = l.get_clip_original().to_string();
+        if action != 0 && (l.get_text_busy() || !l.get_text_mode() || source.is_empty()) {
+            return;
+        }
+        l.invoke_clear_preview();
+        l.set_text_mode(true);
+        l.set_text_busy(true);
+        if action != 0 {
+            l.set_clip_original(source.clone().into());
+        }
+        let id = l.get_clip_generation();
+        let model = l.get_model_name().to_string();
+        let english = crate::lang::english();
+        let target = weak.clone();
+        let task = handle.spawn(async move {
+            let result = if action == 0 {
+                automations::text_source().await
+            } else {
+                crate::intelligence::text::process(model, action, english, source).await
+            };
+            let _ = target.upgrade_in_event_loop(move |a| {
+                let l = a.global::<Live>();
+                if id != l.get_clip_generation() {
+                    return;
+                }
+                l.set_text_busy(false);
+                match result {
+                    Ok(text) if action == 0 => l.set_clip_original(text.into()),
+                    Ok(text) => l.set_clip_result(text.into()),
+                    Err(e) => {
+                        l.invoke_clear_preview();
+                        toast(&a, Err(e));
+                        return;
+                    }
+                }
+                let w = a.as_weak();
+                slint::Timer::single_shot(Duration::from_secs(120), move || {
+                    if let Some(a) = w.upgrade() {
+                        let l = a.global::<Live>();
+                        if l.get_clip_generation() == id {
+                            l.invoke_clear_preview();
+                        }
+                    }
+                });
+            });
+        });
+        *job.borrow_mut() = Some(task);
+    });
+}
+
 fn one_click_tools(app: &AppWindow, rt: &Handle) {
+    wire_text_actions(app, rt);
     let l = app.global::<Live>();
     let (weak, handle) = (app.as_weak(), rt.clone());
-    l.on_clip(move |url| {
-        report(&handle, &weak, async move {
-            automations::clipboard(url).await?;
-            Ok(if url {
-                "Ссылка очищена от меток"
-            } else {
-                "Раскладка в буфере исправлена, вставьте текст"
-            }
-            .into())
+    l.on_preview_clip(move || {
+        let Some(a) = weak.upgrade() else { return };
+        let l = a.global::<Live>();
+        l.invoke_clear_preview();
+        let id = l.get_clip_generation();
+        let app = weak.clone();
+        handle.spawn(async move {
+            let result = automations::preview().await;
+            let _ = app.upgrade_in_event_loop(move |a| {
+                let live = a.global::<Live>();
+                if live.get_clip_generation() != id {
+                    return;
+                }
+                let (old, new, url) = match result {
+                    Ok(v) => v,
+                    Err(e) => return toast(&a, Err(e)),
+                };
+                live.set_clip_original(old.into());
+                live.set_clip_result(new.into());
+                live.set_clip_url(url);
+                let w = a.as_weak();
+                slint::Timer::single_shot(Duration::from_secs(20), move || {
+                    if let Some(a) = w.upgrade() {
+                        let l = a.global::<Live>();
+                        if l.get_clip_generation() == id {
+                            l.invoke_clear_preview();
+                        }
+                    }
+                });
+            });
+        });
+    });
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_clip(move |url, preview| {
+        let Some(a) = weak.upgrade() else { return };
+        let l = a.global::<Live>();
+        if preview && l.get_clip_result().is_empty() {
+            return;
+        }
+        let replacement = (preview && l.get_text_mode()).then(|| l.get_clip_result().to_string());
+        let expected = preview.then(|| l.get_clip_original().to_string());
+        l.invoke_clear_preview();
+        let app = weak.clone();
+        let rt = handle.clone();
+        handle.spawn(async move {
+            let generated = replacement.is_some();
+            let result = match (expected, replacement) {
+                (Some(old), Some(new)) => automations::replace_text(old, new).await,
+                (original, _) => automations::clipboard(url, original).await,
+            };
+            let _ = app.upgrade_in_event_loop(move |a| {
+                let change = match result {
+                    Ok(change) => change,
+                    Err(e) => return toast(&a, Err(e)),
+                };
+                toast(
+                    &a,
+                    Ok(crate::lang::t(if generated {
+                        "Результат в буфере"
+                    } else if url {
+                        "Ссылка очищена от меток"
+                    } else {
+                        "Раскладка в буфере исправлена, вставьте текст"
+                    })
+                    .into()),
+                );
+                if let Some(change) = change {
+                    let live = a.global::<Live>();
+                    let id = live.get_toast_id();
+                    live.set_can_undo(true);
+                    let weak = a.as_weak();
+                    let mut pending = Some(change);
+                    live.on_undo_clip(move || {
+                        let Some(app) = weak.upgrade() else { return };
+                        let l = app.global::<Live>();
+                        if l.get_toast_id() != id || !l.get_toast_open() {
+                            return;
+                        }
+                        if let Some(change) = pending.take() {
+                            l.set_can_undo(false);
+                            report(&rt, &weak, change.undo());
+                        }
+                    });
+                }
+            });
         });
     });
     let (weak, handle) = (app.as_weak(), rt.clone());
@@ -425,7 +587,7 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
                 }
                 g.set_picked_hex(shown.into());
             });
-            Ok(format!("Цвет {hex} скопирован"))
+            Ok(crate::tr!("Цвет {} скопирован", hex))
         });
     });
 
@@ -435,7 +597,7 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
         let code = app.global::<Live>().get_otp_code().to_string();
         report(&handle, &weak, async move {
             automations::copy_text(&code, true).await?;
-            Ok("Код скопирован".into())
+            Ok(crate::lang::t("Код скопирован").into())
         });
     });
     let weak = app.as_weak();
@@ -444,6 +606,17 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
             app.global::<Live>().set_otp_code("".into());
         }
     });
+}
+
+/// What is left to read on the page after work that brought no file.
+fn ending(error: &str, stopped: bool, part: f32) -> String {
+    if !stopped {
+        crate::tr!("Не получилось: {}", error)
+    } else if part > 0.0 {
+        crate::tr!("Остановлено на {}%", (part * 100.0).round())
+    } else {
+        crate::lang::t(converter::STOPPED).into()
+    }
 }
 
 fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) -> Jobs {
@@ -462,6 +635,7 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
                 current.fetch_add(1, Ordering::Relaxed);
                 l.set_converted(false);
                 l.set_has_result_image(false);
+                l.set_job_note("".into());
                 if before.0 != source {
                     l.set_has_source_image(false);
                     let kind = std::path::Path::new(source.as_str())
@@ -577,7 +751,7 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             let opened = if std::path::Path::new(dir).is_dir() {
                 Linux.launch("xdg-open", &[dir]).await
             } else {
-                Err(format!("Папки больше нет: {dir}"))
+                Err(crate::tr!("Папки больше нет: {}", dir))
             };
             if let Err(e) = opened {
                 let _ = w.upgrade_in_event_loop(move |a| toast(&a, Err(e)));
@@ -598,6 +772,7 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         }
         l.set_working(true);
         l.set_working_download(download);
+        l.set_job_note("".into());
         l.set_fraction(0.);
         l.set_media_speed("".into());
         l.set_media_eta("".into());
@@ -644,11 +819,22 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             drop(running);
             let _ = w.upgrade_in_event_loop(move |a| {
                 let l = a.global::<Live>();
+                let part = l.get_fraction();
                 l.set_working(false);
                 l.set_fraction(0.);
                 let path = match result {
                     Ok(path) => path,
-                    Err(e) => return toast(&a, Err(e)),
+                    Err(e) => {
+                        // Stopped by the user is an answer, not a mistake.
+                        let stopped = e == crate::lang::t(converter::STOPPED);
+                        l.set_job_download(download);
+                        l.set_job_failed(!stopped);
+                        l.set_job_note(ending(&e, stopped, part).into());
+                        if !stopped {
+                            toast(&a, Err(e));
+                        }
+                        return;
+                    }
                 };
                 if let Some((task, number)) = mine
                     && task.load(Ordering::Relaxed) == number
@@ -673,14 +859,18 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
                         .into(),
                     path: path.into(),
                 };
-                let rows = std::iter::once(row).chain(old.iter()).take(8);
-                let rows: ModelRc<FileRow> = Rc::new(VecModel::from_iter(rows)).into();
-                if download {
-                    l.set_downloads(rows);
+                // Put in front of the others, so only the new line has to arrive.
+                if let Some(rows) = old.as_any().downcast_ref::<VecModel<FileRow>>() {
+                    rows.insert(0, row);
+                    while rows.row_count() > 8 {
+                        rows.remove(8);
+                    }
+                } else if download {
+                    l.set_downloads(model([row]));
                 } else {
-                    l.set_conversions(rows);
+                    l.set_conversions(model([row]));
                 }
-                toast(&a, Ok("Файл готов".into()));
+                toast(&a, Ok(crate::lang::t("Файл готов").into()));
             });
         });
     });
@@ -749,7 +939,10 @@ fn publish_code(
             let g = a.global::<Live>();
             g.set_otp_code(shown.into());
             g.set_otp_source(source.into());
-            toast(&a, copied.map(|()| "Код входа скопирован на минуту".into()));
+            toast(
+                &a,
+                copied.map(|()| crate::lang::t("Код входа скопирован на минуту").into()),
+            );
         });
         tokio::time::sleep(Duration::from_secs(60)).await;
         automations::forget_copied(&code).await;
@@ -790,7 +983,8 @@ async fn watch_mail(
                 last = Some(news.last);
                 if std::mem::take(&mut just_saved) {
                     let _ = app.upgrade_in_event_loop(|a| {
-                        let text = "Вход выполнен, почта проверяется раз в 30 секунд";
+                        let text =
+                            crate::lang::t("Вход выполнен, почта проверяется раз в 30 секунд");
                         toast(&a, Ok(text.into()));
                     });
                 }
@@ -804,7 +998,7 @@ async fn watch_mail(
             }
             Err(e) => {
                 failures += 1;
-                offline = e == automations::mail::OFFLINE;
+                offline = e == crate::lang::t(automations::mail::OFFLINE);
                 // Codes that came while the network was down are stale by now.
                 if offline {
                     last = None;
@@ -828,7 +1022,7 @@ async fn watch_mail(
     }
 }
 
-/// Night profile and the GPU load warning.
+/// Night profile.
 async fn watch_schedule(app: slint::Weak<AppWindow>, mut rx: watch::Receiver<(Rules, String)>) {
     let mut was_night = false;
     let mut enabled = false;
@@ -842,25 +1036,17 @@ async fn watch_schedule(app: slint::Weak<AppWindow>, mut rx: watch::Receiver<(Ru
         let night = rules.night && !(7..23).contains(&hour);
         let switch = night && !was_night;
         was_night = night;
-        let gpu = rules.gpu;
         let alive = app.upgrade_in_event_loop(move |a| {
             if switch {
                 switch_profile(&a, "Ночной");
             }
-            let l = a.global::<Live>();
-            l.set_alert(
-                gpu && !l.get_quiet()
-                    && !l.get_paused()
-                    && a.global::<Telemetry>().get_gpu() >= 95.,
-            );
         });
         if alive.is_err() {
             break;
         }
-        let idle = !(rules.night || rules.gpu);
         tokio::select! {
             changed = rx.changed() => if changed.is_err() { break },
-            _ = tokio::time::sleep(Duration::from_secs(10)), if !idle => {}
+            _ = tokio::time::sleep(Duration::from_secs(10)), if rules.night => {}
         }
     }
 }

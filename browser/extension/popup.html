@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="popup.css">
+<title>NEXUS</title>
+<header><strong>NEXUS</strong><bdi id="host"></bdi></header>
+<main>
+<h1 id="word" data-text="wordForm"></h1>
+<p id="report" role="status" data-text="reportIdle"></p>
+<button id="check" data-text="check"></button>
+<button id="focus" data-text="focus" hidden></button>
+<section>
+<h2 data-text="draft"></h2>
+<p id="state"></p>
+<div><button id="save" data-text="save"></button><button id="restore" data-text="restore" hidden></button><button id="forget" data-text="forget" hidden></button></div>
+<p id="message" role="status"></p>
+</section>
+<footer data-text="footer"></footer>
+</main>
+<script type="module" src="popup.mjs"></script>
+</html>

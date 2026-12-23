@@ -5,5 +5,5 @@ Comment=Пульт управления Linux-станцией
 Exec=nexus-desktop-rs
 Icon=nexus-desktop
 Terminal=false
-Categories=System;Utility;
+Categories=System;
 StartupWMClass=nexus-desktop

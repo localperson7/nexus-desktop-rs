@@ -7,14 +7,14 @@ use std::time::Duration;
 const MAX_REPLY: usize = 4 * 1024 * 1024;
 
 pub fn endpoint(raw: &str) -> Result<Url, String> {
-    let mut url = Url::parse(raw.trim()).map_err(|_| "Проверьте адрес сервера")?;
+    let mut url = Url::parse(raw.trim()).map_err(|_| crate::lang::t("Проверьте адрес сервера"))?;
     if url.scheme() != "https"
         || !url.username().is_empty()
         || url.password().is_some()
         || url.query().is_some()
         || url.fragment().is_some()
     {
-        return Err("Укажите HTTPS-адрес без параметров и данных входа".into());
+        return Err(crate::lang::t("Укажите HTTPS-адрес без параметров и данных входа").into());
     }
     let path = url.path().trim_end_matches('/');
     let path = if path.is_empty() {
@@ -33,7 +33,7 @@ pub async fn complete(opts: &Options, messages: &[Message]) -> Result<String, St
         client
             .execute(request)
             .await
-            .map_err(|_| "Нет ответа от API. Проверьте адрес и подключение".into())
+            .map_err(|_| crate::lang::t("Нет ответа от API. Проверьте адрес и подключение").into())
     })
     .await
 }
@@ -44,7 +44,7 @@ async fn complete_with(
     send: impl AsyncFnOnce(Client, reqwest::Request) -> Result<reqwest::Response, String>,
 ) -> Result<String, String> {
     if opts.key.trim().is_empty() || opts.model.trim().is_empty() {
-        return Err("Укажите ключ и модель".into());
+        return Err(crate::lang::t("Укажите ключ и модель").into());
     }
     let url = endpoint(&opts.endpoint)?;
     let client = Client::builder()
@@ -54,32 +54,39 @@ async fn complete_with(
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(120))
         .build()
-        .map_err(|_| "Не удалось создать HTTPS-клиент")?;
+        .map_err(|_| crate::lang::t("Не удалось создать HTTPS-клиент"))?;
     let req = client
         .post(url)
         .bearer_auth(&opts.key)
         .json(&json!({"model":opts.model,"messages":messages,"stream":false}))
         .build()
-        .map_err(|_| "Проверьте API-ключ")?;
+        .map_err(|_| crate::lang::t("Проверьте API-ключ"))?;
     let response = send(client, req).await?;
     if !response.status().is_success() {
-        return Err(format!("Ошибка API · HTTP {}", response.status().as_u16()));
+        return Err(crate::tr!(
+            "Ошибка API · HTTP {}",
+            response.status().as_u16()
+        ));
     }
     let mut response = response;
     let mut body = Vec::new();
-    while let Some(part) = response.chunk().await.map_err(|_| "Ответ API оборвался")?
+    while let Some(part) = response
+        .chunk()
+        .await
+        .map_err(|_| crate::lang::t("Ответ API оборвался"))?
     {
         body.extend_from_slice(&part);
         if body.len() > MAX_REPLY {
-            return Err("Ответ API слишком большой".into());
+            return Err(crate::lang::t("Ответ API слишком большой").into());
         }
     }
-    let v: Value = serde_json::from_slice(&body).map_err(|_| "Некорректный ответ API")?;
+    let v: Value =
+        serde_json::from_slice(&body).map_err(|_| crate::lang::t("Некорректный ответ API"))?;
     v["choices"][0]["message"]["content"]
         .as_str()
         .filter(|s| !s.trim().is_empty())
         .map(str::to_owned)
-        .ok_or_else(|| "Ответ без текста".into())
+        .ok_or_else(|| crate::lang::t("Ответ без текста").into())
 }
 #[cfg(test)]
 mod tests {

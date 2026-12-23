@@ -13,11 +13,15 @@ async fn volume(r: &impl Runner, mic: bool, value: &str) -> Result<String> {
     Ok(format!(
         "{} {n}%{}",
         if mic {
-            "Микрофон"
+            crate::lang::t("Микрофон")
         } else {
-            "Громкость"
+            crate::lang::t("Громкость")
         },
-        if mute { " (выкл.)" } else { "" }
+        if mute {
+            crate::lang::t(" (выкл.)")
+        } else {
+            ""
+        }
     ))
 }
 pub async fn dispatch(r: &impl Runner, level: Option<u8>, unmute_mic: bool) -> Result<String> {
@@ -37,13 +41,13 @@ pub async fn blur(r: &impl Runner, gaming: bool, saved: &mut Option<bool>) -> Re
     let data = r
         .run("hyprctl", &["-j", "getoption", "decoration:blur:enabled"])
         .await?;
-    let value: serde_json::Value =
-        serde_json::from_str(&data).map_err(|_| "Hyprland не сообщил состояние размытия")?;
+    let value: serde_json::Value = serde_json::from_str(&data)
+        .map_err(|_| crate::lang::t("Hyprland не сообщил состояние размытия"))?;
     // Reported as `bool` since the Lua configuration, as `int` before.
     let current = value["bool"]
         .as_bool()
         .or_else(|| value["int"].as_i64().map(|n| n != 0))
-        .ok_or("Hyprland не сообщил состояние размытия")?;
+        .ok_or(crate::lang::t("Hyprland не сообщил состояние размытия"))?;
     let target = if gaming {
         false
     } else {
@@ -63,9 +67,9 @@ pub async fn blur(r: &impl Runner, gaming: bool, saved: &mut Option<bool>) -> Re
         *saved = None
     }
     Ok(if target {
-        "Размытие включено"
+        crate::lang::t("Размытие включено")
     } else {
-        "Размытие выключено"
+        crate::lang::t("Размытие выключено")
     }
     .into())
 }

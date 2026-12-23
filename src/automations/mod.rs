@@ -1,3 +1,5 @@
+pub mod archive;
+pub mod downloads;
 pub mod mail;
 pub mod otp;
 pub mod watchers;
@@ -20,6 +22,7 @@ pub struct Rules {
     pub rules: String,
     pub game: bool,
     pub night: bool,
+    /// Word about a load that lasts, of any part: the name in the file is older than the rule.
     pub gpu: bool,
     pub otp_dbus: bool,
     pub gmail_enabled: bool,
@@ -30,6 +33,7 @@ pub struct Rules {
     pub hotkey_word: bool,
     pub hotkey_ocr: bool,
     pub hotkey_picker: bool,
+    pub hotkey_clipboard: bool,
 }
 
 impl Rules {
@@ -39,6 +43,7 @@ impl Rules {
             Hotkey::Word => self.hotkey_word,
             Hotkey::Ocr => self.hotkey_ocr,
             Hotkey::Picker => self.hotkey_picker,
+            Hotkey::Clipboard => self.hotkey_clipboard,
         }
     }
 }
@@ -75,6 +80,7 @@ impl Default for Rules {
             hotkey_word: false,
             hotkey_ocr: false,
             hotkey_picker: false,
+            hotkey_clipboard: false,
         }
     }
 }
@@ -122,6 +128,23 @@ pub async fn notify(text: impl AsRef<str>) {
         .await;
 }
 
+/// Desktop notification with one button. `true` when the button was pressed; a notification that
+/// is ignored or put away does nothing.
+pub async fn offer(text: &str, button: &str) -> bool {
+    let shown = Command::new("notify-send")
+        .args(["--app-name=NEXUS", "--expire-time=15000", "--urgency=low"])
+        .arg(format!("--action=open={button}"))
+        .args(["--", "NEXUS", text])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    // Some notification centres never report that a message is gone.
+    tokio::time::timeout(std::time::Duration::from_secs(120), shown)
+        .await
+        .is_ok_and(|out| out.is_ok_and(|o| o.stdout.trim_ascii() == b"open"))
+}
+
 /// Puts text into the clipboard. `sensitive` asks history managers not to store it.
 pub async fn copy_text(text: &str, sensitive: bool) -> Result<(), String> {
     let mut cmd = Command::new("wl-copy");
@@ -134,16 +157,19 @@ pub async fn copy_text(text: &str, sensitive: bool) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "Установите wl-clipboard")?;
-    let mut stdin = child.stdin.take().ok_or("Буфер обмена недоступен")?;
+        .map_err(|_| crate::lang::t("Установите wl-clipboard"))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or(crate::lang::t("Буфер обмена недоступен"))?;
     stdin
         .write_all(text.as_bytes())
         .await
-        .map_err(|_| "Не удалось записать в буфер обмена")?;
+        .map_err(|_| crate::lang::t("Не удалось записать в буфер обмена"))?;
     drop(stdin);
     match tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await {
         Ok(Ok(status)) if status.success() => Ok(()),
-        _ => Err("Не удалось записать в буфер обмена".into()),
+        _ => Err(crate::lang::t("Не удалось записать в буфер обмена").into()),
     }
 }
 
@@ -167,13 +193,19 @@ pub async fn ocr_region_cli() -> Result<String, String> {
     let languages = Linux
         .run("tesseract", &["--list-langs"])
         .await
-        .map_err(|_| "Установите tesseract, tesseract-data-rus и tesseract-data-eng")?;
+        .map_err(|_| {
+            crate::lang::t("Установите tesseract, tesseract-data-rus и tesseract-data-eng")
+        })?;
     let has = |lang: &str| languages.lines().any(|l| l.trim() == lang);
     let lang = match (has("rus"), has("eng")) {
         (true, true) => "rus+eng",
         (true, false) => "rus",
         (false, true) => "eng",
-        (false, false) => return Err("Установите tesseract-data-rus и tesseract-data-eng".into()),
+        (false, false) => {
+            return Err(
+                crate::lang::t("Установите tesseract-data-rus и tesseract-data-eng").into(),
+            );
+        }
     };
     let region = select_region().await?;
     let grim = tokio::time::timeout(
@@ -187,15 +219,15 @@ pub async fn ocr_region_cli() -> Result<String, String> {
             .output(),
     )
     .await
-    .map_err(|_| "Снимок экрана не удался: grim не ответил")?
-    .map_err(|_| "Установите grim")?;
+    .map_err(|_| crate::lang::t("Снимок экрана не удался: grim не ответил"))?
+    .map_err(|_| crate::lang::t("Установите grim"))?;
     if !grim.status.success() || grim.stdout.is_empty() {
-        return Err("Не удалось снять область экрана".into());
+        return Err(crate::lang::t("Не удалось снять область экрана").into());
     }
     let text = run_tesseract_stdin(&grim.stdout, lang).await?;
     let text = text.trim();
     if text.is_empty() {
-        return Err("В выбранной области текст не найден".into());
+        return Err(crate::lang::t("В выбранной области текст не найден").into());
     }
     copy_text(text, false).await?;
     // The text itself stays out of notifications: it may be a password or a recovery code.
@@ -203,21 +235,21 @@ pub async fn ocr_region_cli() -> Result<String, String> {
     let hint = if has("rus") {
         ""
     } else {
-        ". Для русского текста установите tesseract-data-rus"
+        crate::lang::t(". Для русского текста установите tesseract-data-rus")
     };
-    Ok(format!("Текст скопирован, знаков: {count}{hint}"))
+    Ok(crate::tr!("Текст скопирован, знаков: {}{}", count, hint))
 }
 
 pub(crate) async fn select_region() -> Result<String, String> {
     let region = Linux.run("slurp", &[]).await.map_err(|e| {
-        if e.starts_with("Не найден") {
-            "Установите slurp"
+        if e.starts_with(crate::lang::t("Не найден")) {
+            crate::lang::t("Установите slurp")
         } else {
-            "Выбор области отменён"
+            crate::lang::t("Выбор области отменён")
         }
     })?;
     match region.trim() {
-        "" => Err("Выбор области отменён".into()),
+        "" => Err(crate::lang::t("Выбор области отменён").into()),
         r => Ok(r.into()),
     }
 }
@@ -230,20 +262,21 @@ async fn run_tesseract_stdin(png: &[u8], lang: &str) -> Result<String, String> {
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|_| "Не удалось запустить tesseract".to_string())?;
+        .map_err(|_| crate::lang::t("Не удалось запустить tesseract").to_string())?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(png)
             .await
-            .map_err(|_| "Ошибка передачи изображения в tesseract".to_string())?;
+            .map_err(|_| crate::lang::t("Ошибка передачи изображения в tesseract").to_string())?;
     }
     let out = tokio::time::timeout(std::time::Duration::from_secs(15), child.wait_with_output())
         .await
-        .map_err(|_| "Таймаут tesseract".to_string())?
-        .map_err(|_| "Ошибка tesseract".to_string())?;
+        .map_err(|_| crate::lang::t("Таймаут tesseract").to_string())?
+        .map_err(|_| crate::lang::t("Ошибка tesseract").to_string())?;
     if !out.status.success() {
-        return Err(format!(
-            "tesseract ({lang}): установите tesseract-data-rus / tesseract-data-eng"
+        return Err(crate::tr!(
+            "tesseract ({}): установите tesseract-data-rus / tesseract-data-eng",
+            lang
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -263,18 +296,18 @@ pub async fn pick_color_hex() -> Result<String, String> {
             .output(),
     )
     .await
-    .map_err(|_| "Таймаут пипетки цвета".to_string())?
-    .map_err(|_| "Установите hyprpicker (pacman -S hyprpicker)".to_string())?;
+    .map_err(|_| crate::lang::t("Таймаут пипетки цвета").to_string())?
+    .map_err(|_| crate::lang::t("Установите hyprpicker (pacman -S hyprpicker)").to_string())?;
 
     if !out.status.success() {
-        return Err("Выбор цвета отменён".into());
+        return Err(crate::lang::t("Выбор цвета отменён").into());
     }
     let raw = String::from_utf8_lossy(&out.stdout).trim().to_uppercase();
     if is_valid_hex_color(&raw) {
         copy_text(&raw, false).await?;
         Ok(raw)
     } else {
-        Err("Не удалось определить HEX-цвет".into())
+        Err(crate::lang::t("Не удалось определить HEX-цвет").into())
     }
 }
 
@@ -293,7 +326,7 @@ pub async fn strip_clipboard_formatting() -> Result<String, String> {
         .replace(['\u{FEFF}', '\u{200B}'], "")
         .replace("\r\n", "\n");
     copy_text(&plain, secret).await?;
-    Ok("В буфере остался чистый текст".into())
+    Ok(crate::lang::t("В буфере остался чистый текст").into())
 }
 
 pub fn clean_url(text: &str) -> Option<String> {
@@ -350,23 +383,223 @@ pub fn clean_url(text: &str) -> Option<String> {
     })
 }
 
-pub async fn clipboard(url: bool) -> Result<(), String> {
-    let secret = clipboard_is_secret().await;
+pub struct ClipChange {
+    before: String,
+    after: String,
+}
+
+impl ClipChange {
+    fn original(&self, current: &str, protected: bool) -> Option<&str> {
+        (!protected && current == self.after).then_some(self.before.as_str())
+    }
+
+    pub async fn undo(self) -> Result<String, String> {
+        let types = Linux.run("wl-paste", &["--list-types"]).await;
+        let protected =
+            types.is_err() || types.is_ok_and(|t| t.contains("x-kde-passwordManagerHint"));
+        let current = read_clipboard().await?;
+        let original = self
+            .original(&current, protected)
+            .ok_or(crate::lang::t("Буфер изменился. Отмена недоступна"))?;
+        copy_text(original, false).await?;
+        Ok(crate::lang::t("Исходный текст восстановлен").into())
+    }
+}
+
+async fn protected_clipboard() -> bool {
+    Linux
+        .run("wl-paste", &["--list-types"])
+        .await
+        .map_or(true, |types| {
+            types.trim().is_empty() || types.contains("x-kde-passwordManagerHint")
+        })
+}
+
+/// Why there is no text to work with: a missing program is not the fault of the clipboard.
+async fn refusal(r: &impl Runner, reason: &str) -> String {
+    match r.run("wl-paste", &["--version"]).await {
+        Err(e) if e.starts_with(crate::lang::t("Не найден")) => {
+            crate::lang::t("Установите wl-clipboard").into()
+        }
+        _ => crate::lang::t(reason).into(),
+    }
+}
+
+fn suitable(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    !text.trim().is_empty()
+        && text.chars().count() <= 2048
+        && text.chars().any(char::is_alphabetic)
+        && otp::extract_otp(text).is_none()
+        && ![
+            "bearer ",
+            "password=",
+            "password:",
+            "пароль:",
+            "access_token",
+            "api_key",
+            "api-key",
+            "private key",
+            "sk-",
+            "ghp_",
+            "github_pat_",
+            "authorization:",
+            "cookie:",
+        ]
+        .iter()
+        .any(|s| lower.contains(s))
+        && !text.split_whitespace().any(|word| {
+            reqwest::Url::parse(word)
+                .is_ok_and(|url| !url.username().is_empty() || url.password().is_some())
+        })
+}
+
+pub(crate) async fn text_source() -> Result<String, String> {
+    let blocked =
+        || crate::lang::t("Нужен обычный текст до 2048 знаков без кодов и секретов").to_owned();
+    if protected_clipboard().await {
+        return Err(refusal(&Linux, &blocked()).await);
+    }
+    let text = read_clipboard().await?;
+    if !suitable(&text) || protected_clipboard().await || read_clipboard().await? != text {
+        return Err(blocked());
+    }
+    Ok(text)
+}
+
+pub(crate) async fn replace_text(
+    before: String,
+    after: String,
+) -> Result<Option<ClipChange>, String> {
+    if after.trim().is_empty()
+        || before == after
+        || protected_clipboard().await
+        || read_clipboard().await? != before
+    {
+        return Err(
+            crate::lang::t("Буфер изменился или результат совпадает с исходным текстом").into(),
+        );
+    }
+    copy_text(&after, false).await?;
+    Ok(Some(ClipChange { before, after }))
+}
+
+fn suggestion(text: &str) -> Option<(String, bool)> {
+    if text.is_empty()
+        || text.chars().count() > 512
+        || otp::extract_otp(text).is_some()
+        || text.chars().all(|c| !c.is_alphabetic())
+    {
+        return None;
+    }
+    if let Ok(url) = reqwest::Url::parse(text) {
+        if !url.username().is_empty() || url.password().is_some() {
+            return None;
+        }
+        return clean_url(text).map(|new| (new, true));
+    }
+    let new = convert(text);
+    (new != text).then_some((new, false))
+}
+
+pub async fn preview() -> Result<(String, String, bool), String> {
+    let blocked = || crate::lang::t("Нет подходящего текста или ссылки с метками").to_owned();
+    if protected_clipboard().await {
+        return Err(refusal(&Linux, &blocked()).await);
+    }
     let old = read_clipboard().await?;
+    let (new, url) = suggestion(&old).ok_or_else(blocked)?;
+    if protected_clipboard().await || read_clipboard().await? != old {
+        return Err(blocked());
+    }
+    Ok((old, new, url))
+}
+
+pub async fn clipboard(url: bool, expected: Option<String>) -> Result<Option<ClipChange>, String> {
+    let secret = protected_clipboard().await;
+    let old = read_clipboard().await?;
+    if expected
+        .as_ref()
+        .is_some_and(|value| secret || value != &old)
+    {
+        return Err(crate::lang::t("Буфер изменился. Повторите просмотр").into());
+    }
     let new = if url {
-        clean_url(&old).ok_or("В буфере нет ссылки с метками")?
+        clean_url(&old).ok_or(crate::lang::t("В буфере нет ссылки с метками"))?
     } else {
         convert(&old)
     };
     if old == new || read_clipboard().await? != old {
-        return Err("В буфере нечего исправлять".into());
+        return Err(crate::lang::t("В буфере нечего исправлять").into());
     }
-    copy_text(&new, secret).await
+    copy_text(&new, secret).await?;
+    Ok(
+        (!secret && (!url || expected.is_some())).then_some(ClipChange {
+            before: old,
+            after: new,
+        }),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn undo_only_matching_unprotected_text() {
+        let change = ClipChange {
+            before: "ghbdtn".into(),
+            after: "привет".into(),
+        };
+        assert_eq!(change.original("привет", false), Some("ghbdtn"));
+        assert_eq!(change.original("привет", true), None);
+        assert_eq!(change.original("новый текст", false), None);
+    }
+
+    #[tokio::test]
+    async fn a_missing_program_is_named() {
+        use crate::actions::tests::Mock;
+        for (answer, said) in [
+            ("missing", "Установите wl-clipboard"),
+            ("2.2.1", "Нет текста"),
+        ] {
+            let r = Mock(std::sync::Mutex::new(vec![("wl-paste --version", answer)]));
+            assert_eq!(refusal(&r, "Нет текста").await, said);
+        }
+    }
+
+    #[test]
+    fn preview_is_local_and_bounded() {
+        assert_eq!(suggestion("Ghbdtn"), Some(("Привет".into(), false)));
+        assert_eq!(
+            suggestion("https://example.org/a?utm_source=x&id=42#p"),
+            Some(("https://example.org/a?id=42#p".into(), true))
+        );
+        for input in [
+            "123456",
+            "Your verification code is 123456",
+            "https://example.org/",
+            "https://user:pass@test.org/?utm_source=x",
+            &"a".repeat(513),
+        ] {
+            assert_eq!(suggestion(input), None);
+        }
+    }
+
+    #[test]
+    fn text_input_guard() {
+        for s in [
+            "",
+            "otp code: 123456",
+            "API_KEY=abc",
+            "Authorization: Bearer abc",
+            "https://user:pass@example.org",
+            &"a".repeat(2049),
+        ] {
+            assert!(!suitable(s), "{s}");
+        }
+        assert!(suitable("File not found\nОшибка чтения"));
+    }
 
     #[test]
     fn saved_rules() {

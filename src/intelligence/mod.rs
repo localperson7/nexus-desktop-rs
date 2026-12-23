@@ -1,3 +1,4 @@
+pub(crate) mod text;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,11 +15,11 @@ impl OllamaStatus {
     pub fn short_label(&self) -> String {
         if self.available {
             match &self.version {
-                Some(v) if !v.is_empty() => format!("Ollama {v} работает"),
-                _ => "Ollama работает".to_string(),
+                Some(v) if !v.is_empty() => crate::tr!("Ollama {} работает", v),
+                _ => crate::lang::t("Ollama работает").to_string(),
             }
         } else {
-            "Ollama не запущена".to_string()
+            crate::lang::t("Ollama не запущена").to_string()
         }
     }
 }
@@ -166,15 +167,15 @@ impl Ndjson {
     fn feed(&mut self, chunk: &[u8], mut receive: impl FnMut(Frame)) -> Result<(), String> {
         for part in chunk.split_inclusive(|b| *b == b'\n') {
             if self.bytes.len() + part.len() > 2_000_000 {
-                return Err("Слишком большой фрагмент Ollama".into());
+                return Err(crate::lang::t("Слишком большой фрагмент Ollama").into());
             }
             self.bytes.extend_from_slice(part);
             if !part.ends_with(b"\n") {
                 continue;
             }
             if !self.bytes.iter().all(u8::is_ascii_whitespace) {
-                let frame: Frame =
-                    serde_json::from_slice(&self.bytes).map_err(|_| "Некорректный поток Ollama")?;
+                let frame: Frame = serde_json::from_slice(&self.bytes)
+                    .map_err(|_| crate::lang::t("Некорректный поток Ollama"))?;
                 if let Some(reason) = frame.error {
                     return Err(reason);
                 }
@@ -259,7 +260,7 @@ async fn stream_with(
         let chunk = response
             .chunk()
             .await
-            .map_err(|e| format!("Поток прерван: {e}"))?;
+            .map_err(|e| crate::tr!("Поток прерван: {}", e))?;
         parser.feed(chunk.as_deref().unwrap_or(b"\n"), |frame| {
             if pull {
                 let status = frame.status.unwrap_or_default();
@@ -268,7 +269,10 @@ async fn stream_with(
                     (Some(n), Some(total)) if total > 0 => {
                         let fraction = (n as f32 / total as f32).clamp(0., 1.);
                         publish(
-                            format!("Загрузка Qwen · {:.1}%", fraction * 100.),
+                            crate::tr!(
+                                "Загрузка Qwen · {}%",
+                                format_args!("{:.1}", fraction * 100.)
+                            ),
                             Some(fraction),
                         );
                     }
@@ -287,7 +291,7 @@ async fn stream_with(
             return Ok(());
         }
         if chunk.is_none() {
-            return Err("Ollama прервала ответ".into());
+            return Err(crate::lang::t("Ollama прервала ответ").into());
         }
     }
 }
@@ -400,7 +404,7 @@ pub fn system_prompt(telemetry: &str) -> String {
     format!(
         "Ты — NEXUS Интеллект, встроенный системный помощник на Linux (Arch Linux, Hyprland, Wayland).\n\
          Правила ответа:\n\
-         1. Отвечай кратко, по делу и на чистом русском языке.\n\
+         1. Отвечай кратко, по делу и на том языке, на котором задан вопрос.\n\
          2. НИКОГДА не используй Markdown-разметку (никаких звёздочек **, решёток ###, обратных кавычек ` и блоков ```). Для списков используй обычный текст, дефисы или нумерацию.\n\
          3. НИКОГДА не упоминай Windows, Диспетчер задач Windows или macOS (Activity Monitor), если пользователь сам о них не спросил. Давай команды и советы только для Linux / Arch / Hyprland.\n\
          4. Опирайся на показания датчиков ниже. Если их нет, скажи, что не видишь состояние компьютера, и не выдумывай цифры.\n\

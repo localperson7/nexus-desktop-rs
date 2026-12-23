@@ -13,6 +13,7 @@ pub fn collect_top_processes(
     system: &System,
     limit: usize,
     baseline_ready: bool,
+    by_memory: bool,
 ) -> Vec<ProcessEntry> {
     let logical_cpus = system.cpus().len().max(1) as f32;
     let mut rows: Vec<ProcessEntry> = system
@@ -38,7 +39,8 @@ pub fn collect_top_processes(
         })
         .collect();
 
-    rows.sort_by(|a, b| match (a.cpu_percent, b.cpu_percent) {
+    let cpu = |p: &ProcessEntry| p.cpu_percent.filter(|_| !by_memory);
+    rows.sort_by(|a, b| match (cpu(a), cpu(b)) {
         (Some(ac), Some(bc)) => bc
             .partial_cmp(&ac)
             .unwrap_or(Ordering::Equal)

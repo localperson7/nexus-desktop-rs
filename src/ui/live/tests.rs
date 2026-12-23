@@ -60,6 +60,8 @@ fn window_scenarios() {
     let mut old = AppConfig::default();
     // Choices made in the interface of 0.2; none of them is a default.
     let o = &mut old.options;
+    // This scenario starts with an existing Russian profile, regardless of host locale.
+    o.language = "ru".into();
     (o.theme, o.accent, o.glow, o.radius, o.opacity) = (1, 4, 15, 4, 70);
     let config = Arc::new(Mutex::new(old));
     let store = path.clone();
@@ -79,7 +81,12 @@ fn window_scenarios() {
     chat::tests::context_follows_the_switches(&app);
     assistant_is_honest(&app, &path);
     audio_controls_send_commands(&app);
+    // Capture fully visible settled pages; animation timing is covered separately.
+    app.global::<Theme>().set_reduced_motion(true);
     pages_render(&app);
+    living_matter_matrix(&app, &path);
+    crowded_audio(&app);
+    system_and_files(&app);
     app.hide().unwrap();
 }
 
@@ -172,6 +179,8 @@ fn settings_survive_restart(app: &AppWindow, path: &Path, controls: &TelemetryCo
     app.set_active_page(7);
     settle();
     press(app, "Светлое");
+    press(app, "Материя");
+    settle();
     press(app, "Экономия");
     element(app, "Сила материи").invoke_accessible_decrement_action();
     l.set_user_name("Алекс".into());
@@ -198,6 +207,18 @@ fn settings_survive_restart(app: &AppWindow, path: &Path, controls: &TelemetryCo
     preferences::apply(app, &saved);
     assert_eq!((theme.get_mode(), theme.get_matter()), (1, 75.0));
 
+    // The language changes at once, everywhere, and stays.
+    press(app, "Вид");
+    settle();
+    press(app, "English");
+    settle();
+    assert!(AppConfig::load_from(path).options.english());
+    assert_eq!(crate::lang::t("Код скопирован"), "Code copied");
+    element(app, "Language");
+    press(app, "Русский");
+    settle();
+    element(app, "Язык");
+
     l.invoke_set_reduced_motion(false);
     theme.set_mode(0);
     theme.set_quality(1);
@@ -215,6 +236,9 @@ fn assistant_is_honest(app: &AppWindow, path: &Path) {
     let l = app.global::<Live>();
     app.set_active_page(3);
     settle();
+    // Answers are written at the pace of the wall clock, which stands still here.
+    let theme = app.global::<Theme>();
+    theme.set_reduced_motion(true);
     l.invoke_diagnose(0);
     let answer = l.get_messages().row_data(1).unwrap();
     assert!(!answer.user && answer.body.contains("firefox"));
@@ -278,6 +302,7 @@ fn assistant_is_honest(app: &AppWindow, path: &Path) {
     assert_eq!(AppConfig::load_from(path).options.local_model, "gemma3:4b");
     l.invoke_choose_model(0);
     assert_eq!(l.get_model_index(), 0);
+    theme.set_reduced_motion(false);
     l.set_models(names);
 }
 
@@ -299,22 +324,37 @@ fn audio_controls_send_commands(app: &AppWindow) {
     );
 
     // Regression: after the first use a row kept its own number, even for another program.
+    let mixed = Rc::new(RefCell::new(Vec::new()));
+    let log = mixed.clone();
+    l.on_mix(move |voice, v| log.borrow_mut().push((voice.id, voice.name.to_string(), v)));
+    let sound = |volume| crate::audio::Sound {
+        id: 32,
+        program: "Плеер".into(),
+        title: String::new(),
+        volume,
+        muted: false,
+    };
+    desk::show(app, vec![sound(45)]);
     let row = "Громкость: Плеер";
     element(app, row).invoke_accessible_increment_action();
-    let mut rows: Vec<Stream> = l.get_streams().iter().collect();
-    let before = rows[0].clone();
-    rows[0].volume = 20;
-    update_rows(l.get_streams(), rows.clone(), |_| unreachable!());
+    settle();
+    assert_eq!(
+        mixed.borrow().last(),
+        Some(&(32, "Плеер".to_string(), 50)),
+        "{mixed:?}"
+    );
+    desk::show(app, vec![sound(20)]);
     settle();
     assert_eq!(element(app, row).accessible_value().unwrap(), "20");
-    rows[0] = before;
-    update_rows(l.get_streams(), rows, |_| unreachable!());
-    settle();
+    press(app, "Выключить: Плеер");
+    assert_eq!(mixed.borrow().last().unwrap().2, -1);
 }
 
 fn pages_render(app: &AppWindow) {
     let l = app.global::<Live>();
     let theme = app.global::<Theme>();
+    fill(app);
+    settle();
     l.set_downloads(model([FileRow {
         name: "Обзор ядра Linux 7.3.mp4".into(),
         path: "/tmp/a.mp4".into(),
@@ -383,14 +423,34 @@ fn pages_render(app: &AppWindow) {
     settle();
     shot(app, "state-download");
     l.set_working(false);
+    app.set_active_page(4);
+    settle();
+    press(app, "Буфер");
+    settle();
+    l.set_text_mode(true);
+    l.set_clip_original("File not found".into());
+    settle();
+    element(app, "На русский");
+    element(app, "На английский");
+    element(app, "Объяснить");
+    shot(app, "local-text");
+    press(app, "Отмена");
+    settle();
+    assert!(!l.get_text_mode() && l.get_clip_original().is_empty());
+    l.set_clip_original("ghbdtn".into());
+    l.set_clip_result("привет".into());
+    settle();
+    element(app, "Заменить в буфере");
+    shot(app, "clipboard-preview");
     l.set_otp_code("482910".into());
     l.set_otp_source("Уведомление, Telegram".into());
     l.set_picked_hex("#00E5FF".into());
     l.set_picked_color(slint::Color::from_rgb_u8(0, 229, 255));
-    app.set_active_page(4);
     settle();
-    press(app, "Коды");
+    element(app, "Очистить оформление в буфере");
+    press(app, "Код получен");
     settle();
+    assert!(l.get_clip_result().is_empty() && l.get_clip_original().is_empty());
     press(app, "Настроить");
     settle();
     shot(app, "state-automation");
@@ -408,8 +468,11 @@ fn pages_render(app: &AppWindow) {
     settle();
 
     let with_toast = shot(app, "state-toast");
-    mock_elapsed_time(Duration::from_secs(8));
+    assert!(l.get_toast_open());
+    // Errors remain readable for 12 seconds, unlike success notifications.
+    mock_elapsed_time(Duration::from_secs(13));
     settle();
+    assert!(!l.get_toast_open());
     assert!(
         with_toast != shot(app, "state-toast-gone"),
         "сообщение само исчезает"
@@ -419,11 +482,290 @@ fn pages_render(app: &AppWindow) {
     t.set_gpu(-1.0);
     t.set_processes(ModelRc::default());
     l.set_paused(true);
-    l.set_streams(ModelRc::default());
+    desk::show(app, Vec::new());
     app.set_active_page(2);
     settle();
     shot(app, "state-nogpu");
     app.set_active_page(1);
     settle();
     shot(app, "state-silent");
+}
+
+/// Physical scale factors from the compositor, at a 960×640 logical window.
+/// The software testing backend verifies layout and controls, not the OpenGL matter.
+fn living_matter_matrix(app: &AppWindow, path: &Path) {
+    use slint::platform::WindowEvent;
+    let l = app.global::<Live>();
+    let theme = app.global::<Theme>();
+    let sections = [
+        "Пульт",
+        "Монитор",
+        "Звук",
+        "Интеллект",
+        "Автоматика",
+        "Профили",
+        "Конвертер",
+        "Видео",
+        "Настройки",
+    ];
+    let pages = [0, 2, 1, 3, 4, 8, 5, 6, 7];
+    l.set_editing(false);
+    l.set_working(false);
+    l.set_working_download(false);
+    l.set_paused(false);
+    l.set_strain(0);
+    for language in [0, 1] {
+        l.invoke_set_language(language);
+        assert_eq!(AppConfig::load_from(path).options.english(), language == 1);
+        // Refresh the test fixture just as the production language callback does.
+        show_profiles(app, &AppConfig::load_from(path));
+        fill(app);
+        theme.set_reduced_motion(true);
+        for mode in [0, 1] {
+            theme.set_mode(mode);
+            for scale in [1.5, 2.0] {
+                app.window()
+                    .dispatch_event(WindowEvent::ScaleFactorChanged {
+                        scale_factor: scale,
+                    });
+                let width = (960.0 * scale) as u32;
+                let height = (640.0 * scale) as u32;
+                app.window()
+                    .set_size(slint::PhysicalSize::new(width, height));
+                // The testing adapter's set_size treats physical pixels as logical.
+                // Deliver the logical resize the Wayland backend would send.
+                app.window().dispatch_event(WindowEvent::Resized {
+                    size: slint::LogicalSize::new(960.0, 640.0),
+                });
+                settle();
+                let mut last_right = 0.0;
+                for section in sections {
+                    let tab = element(app, crate::lang::t(section));
+                    let x = tab.absolute_position().x;
+                    let right = x + tab.size().width;
+                    assert!(
+                        x >= last_right - 1.0 && right <= 960.0,
+                        "tab {section}: {x}..{right}"
+                    );
+                    last_right = right;
+                }
+                for (section, page) in sections.into_iter().zip(pages) {
+                    press(app, crate::lang::t(section));
+                    settle();
+                    assert_eq!(app.get_active_page(), page);
+                    let frame = shot(app, &format!("matrix-{language}-{mode}-{scale}-{page}"));
+                    assert_eq!(frame.len(), (width * height * 4) as usize);
+                }
+            }
+        }
+    }
+    l.invoke_set_language(0);
+    theme.set_reduced_motion(false);
+    app.window()
+        .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.0 });
+}
+
+/// A long mixer must remain navigable without touching a live sound server.
+fn crowded_audio(app: &AppWindow) {
+    app.global::<Theme>().set_reduced_motion(true);
+    app.window().set_size(slint::PhysicalSize::new(960, 640));
+    app.set_active_page(1);
+    let sounds = (0..24)
+        .map(|id| crate::audio::Sound {
+            id: 100 + id,
+            program: if id < 4 {
+                "Browser".into()
+            } else {
+                format!("Player {id}")
+            },
+            title: if id < 4 {
+                format!("Tab {id}")
+            } else {
+                String::new()
+            },
+            volume: 42,
+            muted: false,
+        })
+        .collect();
+    desk::show(app, sounds);
+    desk::unfold(app, "Browser");
+    settle();
+    assert_eq!(app.global::<Live>().get_voices().row_count(), 25);
+    let first = element(app, "Громкость: Browser");
+    assert!(
+        ElementHandle::find_by_accessible_label(app, "Громкость: Player 23")
+            .next()
+            .is_none()
+    );
+    shot(app, "crowded-audio-start");
+    first.scroll(0.0, -10000.0);
+    settle();
+    let last = element(app, "Громкость: Player 23");
+    assert!(
+        last.absolute_position().x >= 0.0
+            && last.absolute_position().x + last.size().width <= 960.0
+    );
+    shot(app, "crowded-audio-end");
+}
+
+/// Downloads, an archive and a load that lasts: in both languages, both scenes, the smallest
+/// window and without motion. No folder is read and no program is started.
+fn system_and_files(app: &AppWindow) {
+    use crate::automations::archive;
+    use crate::lang::t;
+    use slint::platform::{Key, WindowEvent};
+    let l = app.global::<Live>();
+    let theme = app.global::<Theme>();
+    app.window().set_size(slint::PhysicalSize::new(960, 640));
+    let asked = Rc::new(RefCell::new(Vec::<String>::new()));
+    let log = asked.clone();
+    l.on_list_recent(move || log.borrow_mut().push("список".into()));
+    let log = asked.clone();
+    l.on_copy_path(move |p| log.borrow_mut().push(format!("путь {p}")));
+    let log = asked.clone();
+    l.on_read_archive(move |p| log.borrow_mut().push(format!("архив {p}")));
+    let log = asked.clone();
+    l.on_action(move |id| log.borrow_mut().push(format!("действие {id}")));
+    let absent = |label: &str| {
+        ElementHandle::find_by_accessible_label(app, label)
+            .next()
+            .is_none()
+    };
+    let long =
+        "Очень длинное имя файла, которое не помещается в строку целиком ни при каком окне.tar.zst";
+    let file = |name: &str, archive| Fetched {
+        name: name.into(),
+        path: format!("/tmp/Загрузки/{name}").into(),
+        note: "1,2 МБ, 5 мин назад".into(),
+        archive,
+    };
+    for language in [0, 1] {
+        l.invoke_set_language(language);
+        // A change of language applies the saved settings anew.
+        theme.set_reduced_motion(true);
+        fill(app);
+        for mode in [0, 1] {
+            theme.set_mode(mode);
+            app.set_active_page(4);
+            settle();
+            press(app, t("Система"));
+            settle();
+            asked.borrow_mut().clear();
+            press(app, t("Показать загрузки"));
+            assert!(l.get_recent_open() && l.get_recent_busy());
+            l.set_recent_busy(false);
+            l.set_recent(model([file(long, true), file("отчёт.pdf", false)]));
+            settle();
+            press(app, &crate::tr!("Скопировать путь: {}", "отчёт.pdf"));
+            assert!(absent(&crate::tr!("Что внутри: {}", "отчёт.pdf")));
+            let look = element(app, &crate::tr!("Что внутри: {}", long));
+            let copy = element(app, &crate::tr!("Скопировать путь: {}", long));
+            assert!(look.absolute_position().x + look.size().width <= copy.absolute_position().x);
+            shot(app, &format!("files-list-{language}-{mode}"));
+            let edge = copy.absolute_position().x + copy.size().width;
+            let switch = element(app, t("Подсказывать о долгой нагрузке"));
+            let rest = switch.absolute_position().x + switch.size().width;
+            assert!(
+                (edge - rest).abs() < 8.0,
+                "длинное имя раздвигает строку: {edge}, {rest}"
+            );
+            press(app, &crate::tr!("Что внутри: {}", long));
+            press(app, t("Открыть загрузки"));
+            assert_eq!(
+                *asked.borrow(),
+                [
+                    "список".to_string(),
+                    "путь /tmp/Загрузки/отчёт.pdf".into(),
+                    format!("архив /tmp/Загрузки/{long}"),
+                    "действие 3".into()
+                ]
+            );
+            let item = |name: &str, size, outside| archive::Item {
+                name: name.into(),
+                size,
+                outside,
+            };
+            files::show_listing(
+                app,
+                &archive::Listing {
+                    items: vec![
+                        item("../../.bashrc", 512, true),
+                        item("проект/README.md", 4096, false),
+                        item("проект/данные.bin", 6 << 30, false),
+                    ],
+                    files: 240,
+                    total: 6 << 30,
+                    outside: 1,
+                    partial: false,
+                },
+                1 << 20,
+            );
+            settle();
+            assert!(!l.get_archive_busy());
+            assert!(l.get_archive_warning().contains("6144"));
+            assert_eq!(
+                l.get_archive_more(),
+                crate::tr!("Показаны первые {}", 3).as_str()
+            );
+            shot(app, &format!("files-{language}-{mode}"));
+            // Escape puts the archive away and leaves the list.
+            for event in [
+                WindowEvent::KeyPressed {
+                    text: Key::Escape.into(),
+                },
+                WindowEvent::KeyReleased {
+                    text: Key::Escape.into(),
+                },
+            ] {
+                app.window().dispatch_event(event);
+            }
+            settle();
+            assert!(l.get_archive_path().is_empty() && l.get_archive_rows().row_count() == 0);
+            assert_eq!(l.get_recent().row_count(), 2);
+
+            // An archive chosen from the disk is shown in its own place.
+            l.invoke_look_inside("/tmp/x.zip".into(), "x.zip".into(), true);
+            settle();
+            shot(app, &format!("files-picked-{language}-{mode}"));
+            press(app, t("Закрыть архив"));
+            settle();
+
+            // Nothing of it outlives the section.
+            press(app, t("Экран"));
+            settle();
+            assert!(!l.get_recent_open() && l.get_recent().row_count() == 0);
+
+            // The word about a load: only when it is wanted, and it leads to the processes.
+            let words = t("Память занята больше минуты. Открыть монитор");
+            l.set_strain(3);
+            l.set_gpu(false);
+            settle();
+            assert!(!l.get_alert() && absent(words));
+            l.set_gpu(true);
+            l.set_quiet(true);
+            assert!(!l.get_alert(), "тихий профиль");
+            l.set_quiet(false);
+            l.set_paused(true);
+            assert!(!l.get_alert(), "датчики на паузе");
+            l.set_paused(false);
+            settle();
+            shot(app, &format!("strain-{language}-{mode}"));
+            let ranked = Rc::new(std::cell::Cell::new(false));
+            let seen = ranked.clone();
+            l.on_rank(move |by_memory| seen.set(by_memory));
+            press(app, words);
+            settle();
+            assert_eq!((app.get_active_page(), l.get_lead()), (2, 2));
+            assert!(ranked.get(), "процессы по памяти");
+            shot(app, &format!("strain-monitor-{language}-{mode}"));
+            l.set_strain(0);
+            l.set_gpu(false);
+            l.set_lead(0);
+            settle();
+            assert!(absent(words) && !ranked.get());
+        }
+    }
+    l.invoke_set_language(0);
+    theme.set_mode(0);
+    theme.set_reduced_motion(false);
 }

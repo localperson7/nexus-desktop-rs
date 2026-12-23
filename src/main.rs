@@ -1,4 +1,4 @@
-use nexus_desktop_rs::{automations, smart_layout, ui};
+use nexus_desktop_rs::{automations, config::AppConfig, smart_layout, ui};
 
 const USAGE: &str = "NEXUS Desktop
 
@@ -8,6 +8,7 @@ const USAGE: &str = "NEXUS Desktop
   nexus-desktop-rs --fix-word      исправить последнее слово перед курсором
   nexus-desktop-rs --ocr           скопировать текст с области экрана
   nexus-desktop-rs --color-picker  скопировать цвет с экрана
+  nexus-desktop-rs --clip-hud      показать действие для буфера
   nexus-desktop-rs --version       показать версию";
 
 fn run_cli(flag: &str) -> Result<String, String> {
@@ -35,19 +36,28 @@ fn run_cli(flag: &str) -> Result<String, String> {
 
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
+    let config = AppConfig::load();
+    config.speak();
     let result = match std::env::args().nth(1).as_deref() {
         None => return open_window(false),
+        Some("--clip-hud") => nexus_desktop_rs::hud::run(config.options.mode == 1),
         Some("--tray") => return open_window(true),
         Some(flag @ ("--fix-layout" | "--fix-word" | "--ocr" | "--color-picker")) => run_cli(flag),
         Some("--version" | "-V") => Ok(format!("nexus-desktop-rs {}", env!("CARGO_PKG_VERSION"))),
-        Some("--help" | "-h") => Ok(USAGE.into()),
-        Some(other) => Err(format!("Неизвестный параметр: {other}\n\n{USAGE}")),
+        Some("--help" | "-h") => Ok(nexus_desktop_rs::lang::t(USAGE).into()),
+        Some(other) => Err(nexus_desktop_rs::tr!(
+            "Неизвестный параметр: {}\n\n{}",
+            other,
+            nexus_desktop_rs::lang::t(USAGE)
+        )),
     };
     match result {
         Ok(text) => {
             // The corrected text may be a password and must not reach the system journal.
             let shown = match text.split_once(": ") {
-                Some((word @ "Исправлено", _)) => word,
+                Some((word, _)) if word == nexus_desktop_rs::lang::t("Исправлено") => {
+                    word
+                }
                 _ => &text,
             };
             println!("{shown}");
@@ -101,14 +111,19 @@ fn open_window(hidden: bool) -> std::process::ExitCode {
     let lock = match only_window() {
         Ok(lock) => lock,
         Err(pid) => {
-            println!("NEXUS уже запущен, показываю его окно");
+            println!(
+                "{}",
+                nexus_desktop_rs::tr!("NEXUS уже запущен, показываю его окно")
+            );
             let shown = pid.parse::<u32>().is_ok()
                 && std::process::Command::new("kill")
                     .args(["-USR1", &pid])
                     .status()
                     .is_ok_and(|s| s.success());
             if !shown {
-                runtime.block_on(automations::notify("NEXUS уже запущен"));
+                runtime.block_on(automations::notify(nexus_desktop_rs::lang::t(
+                    "NEXUS уже запущен",
+                )));
             }
             return std::process::ExitCode::SUCCESS;
         }
@@ -116,7 +131,10 @@ fn open_window(hidden: bool) -> std::process::ExitCode {
     match ui::run_app(runtime.handle().clone(), ui::Launch { hidden, lock }) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("Не удалось открыть окно: {e}");
+            eprintln!(
+                "{}",
+                nexus_desktop_rs::tr!("Не удалось открыть окно: {}", e)
+            );
             std::process::ExitCode::FAILURE
         }
     }

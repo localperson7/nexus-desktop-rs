@@ -1,7 +1,7 @@
-import { Theme } from "../theme.slint";
+import { Ease, Theme } from "../theme.slint";
 import { Live } from "../live.slint";
-import { FileList, JobProgress } from "../components/files.slint";
-import { Arrive, Button, Choice, Field, Foot, IconButton, Label, Note, Page, Select, Stem, TextAction } from "../components/kit.slint";
+import { FileList, JobNote, JobProgress } from "../components/files.slint";
+import { Arrive, Button, Command, Choice, Field, Foot, IconButton, Label, Note, Page, Select, TextAction, Word } from "../components/kit.slint";
 
 export component MediaPage inherits Page {
     property <int> kind;
@@ -10,16 +10,17 @@ export component MediaPage inherits Page {
     property <length> left: max(root.width * 0.52, 500px);
     property <length> right: root.width - root.left - root.m * 3;
     scene: {
-        word: root.mine ? round(Live.fraction * 100) + "%" : Live.media-probing ? "СМОТРЮ" : Live.media-preview-title != "" ? "НАШЛОСЬ" : "ССЫЛКА",
-        x: root.m, y: root.top + root.body * 0.075,
-        size: root.body * 0.42, room: root.width * 0.6,
-        cx: root.width * 0.74, cy: root.top + root.body * 0.36, half: root.body * 0.285, floor: 0, form: 6,
+        digits: root.mine && Live.fraction > 0, number: Live.fraction * 100,
+        word: root.mine ? @tr("КАЧАЮ") : Live.media-probing ? @tr("СМОТРЮ") : Live.media-preview-title != "" ? @tr("НАШЛОСЬ") : @tr("ССЫЛКА"), reserve: @tr("НАШЛОСЬ"),
+        x: root.m, y: root.top + root.body * 0.08,
+        size: root.body * 0.34, room: root.width * 0.6,
+        cx: root.width * 0.70, cy: root.top + root.body * 0.36, half: root.body * 0.31, floor: 0, form: 6,
         a: root.mine ? Live.fraction : 0.12, b: root.mine ? 1 : 0,
     };
 
     Arrive {
         on: root.on; order: 1;
-        x: root.m; y: root.top + root.body * 0.40;
+        x: root.m; y: root.top + root.body * 0.38;
         width: root.left; height: root.bottom - self.y - Theme.u * 3;
         VerticalLayout {
             alignment: start;
@@ -27,7 +28,7 @@ export component MediaPage inherits Page {
             HorizontalLayout {
                 spacing: Theme.u * 4;
                 url := Field {
-                    label: "Ссылка на видео";
+                    label: @tr("Ссылка на видео");
                     placeholder: "https://…";
                     size: Theme.fs-xl;
                     accepted => { if (self.text != "") { Live.probe-media(self.text); } }
@@ -36,59 +37,64 @@ export component MediaPage inherits Page {
                 VerticalLayout {
                     alignment: end;
                     TextAction {
-                        text: Live.media-probing ? "Проверка…" : "Проверить";
-                        label: "Проверить ссылку";
+                        text: @tr("Проверить");
+                        busy: Live.media-probing;
+                        label: @tr("Проверить ссылку");
                         icon: "";
                         enabled: url.text != "" && !Live.media-probing && Live.has-ytdlp;
                         clicked => { Live.probe-media(url.text); }
                     }
                 }
             }
+            // What was found behind the link.
             VerticalLayout {
                 height: Theme.u * 13;
                 alignment: center;
-                Label { text: Live.media-preview-title != "" ? Live.media-preview-title : "Проверка покажет название и длительность"; font-weight: Live.media-preview-title != "" ? 700 : 400; color: Live.media-preview-title != "" ? Theme.text-1 : Theme.text-2; min-width: 0px; }
+                Word { text: Live.media-preview-title; }
                 if Live.media-preview-meta != "": Note { text: Live.media-preview-meta; wrap: no-wrap; overflow: elide; }
             }
-            Choice { label: "Что сохранить"; model: ["Видео", "Звук", "Обложка"]; size: Theme.fs-l; index <=> root.kind; selected => { root.quality = 0; } }
+            Choice { label: @tr("Что сохранить"); model: [@tr("Видео"), @tr("Звук"), @tr("Обложка")]; size: Theme.fs-l; index <=> root.kind; selected => { root.quality = 0; } }
             HorizontalLayout {
                 height: Theme.u * 12;
                 spacing: Theme.u * 5;
-                Label { text: root.kind == 2 ? "Формат" : "Качество"; font-weight: 700; horizontal-stretch: 0; width: Theme.u * 22; }
+                Word { text: root.kind == 2 ? @tr("Формат") : @tr("Качество"); horizontal-stretch: 0; width: Theme.u * 22; }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
                     Select {
-                        label: root.kind == 2 ? "Формат" : "Качество";
+                        label: root.kind == 2 ? @tr("Формат") : @tr("Качество");
                         upwards: true;
-                        model: root.kind == 0 ? ["Лучшее", "До 1080p", "До 720p", "До 480p"] : root.kind == 1 ? ["MP3, лучшее", "MP3, 320 кбит/с"] : ["JPG", "PNG"];
+                        model: root.kind == 0 ? [@tr("Лучшее"), @tr("До 1080p"), @tr("До 720p"), @tr("До 480p")] : root.kind == 1 ? [@tr("MP3, лучшее"), @tr("MP3, 320 кбит/с")] : ["JPG", "PNG"];
                         index <=> root.quality;
                     }
                 }
             }
             HorizontalLayout {
                 spacing: Theme.u * 5;
-                Label { text: "Папка"; font-weight: 700; horizontal-stretch: 0; width: Theme.u * 22; }
-                Field { label: "Папка для загрузок"; placeholder: "~/Downloads"; text <=> Live.media-dir; }
-                TextAction { text: "Выбрать"; label: "Выбрать папку"; icon: ""; clicked => { Live.pick-media-dir(); } }
+                Word { text: @tr("Папка"); horizontal-stretch: 0; width: Theme.u * 22; }
+                Field { label: @tr("Папка для загрузок"); placeholder: "~/Downloads"; text <=> Live.media-dir; }
+                TextAction { text: @tr("Выбрать"); label: @tr("Выбрать папку"); icon: ""; clicked => { Live.pick-media-dir(); } }
             }
             Rectangle { height: Theme.u * 2; }
-            if root.mine: JobProgress { name: "Загрузка"; }
+            if root.mine: JobProgress { name: @tr("Загрузка"); }
+            if !root.mine && Live.job-note != "" && Live.job-download: JobNote { }
             if !root.mine: HorizontalLayout {
                 spacing: Theme.u * 5;
                 alignment: start;
                 Button {
-                    text: "Скачать";
+                    text: @tr("Скачать");
                     icon: "download";
                     primary: true;
+                    weight: 1.2;
                     enabled: url.text != "" && !Live.working && Live.has-ytdlp;
                     clicked => {
                         Live.start(true, url.text, root.kind == 2 ? 2 + root.quality : root.kind,
                             root.kind == 1 && root.quality == 1 ? 4 : root.kind == 0 ? root.quality : 0);
                     }
                 }
+                if !Live.has-ytdlp: Command { text: @tr("Нужен yt-dlp"); line: "sudo pacman -S yt-dlp"; copied(t) => { Live.copy(t); } }
                 Note {
-                    text: !Live.has-ytdlp ? "Нужен yt-dlp: sudo pacman -S yt-dlp" : Live.working ? "Идёт преобразование файла, загрузка начнётся после него" : "";
+                    text: Live.working ? @tr("Начнётся после преобразования файла") : "";
                 }
             }
         }
@@ -99,9 +105,8 @@ export component MediaPage inherits Page {
         x: root.width - root.m - root.right; y: root.top + root.body * 0.66;
         width: root.right; height: root.bottom - self.y - Theme.u * 3;
         FileList {
-            title: "Загрузки";
+            title: @tr("Загрузки");
             files: Live.downloads;
-            empty-note: "Здесь появятся файлы, скачанные с момента запуска";
         }
     }
 
@@ -111,9 +116,9 @@ export component MediaPage inherits Page {
         HorizontalLayout {
             spacing: Theme.u * 2;
             horizontal-stretch: 1;
-            VerticalLayout { alignment: center; IconButton { icon: "prev"; label: "Предыдущий трек"; enabled: Live.player != ""; clicked => { Live.media(0); } } }
-            VerticalLayout { alignment: center; IconButton { icon: Live.playback == "Playing" ? "pause" : "play"; label: Live.playback == "Playing" ? "Пауза" : "Воспроизвести"; active: true; enabled: Live.player != ""; clicked => { Live.media(1); } } }
-            VerticalLayout { alignment: center; IconButton { icon: "next"; label: "Следующий трек"; enabled: Live.player != ""; clicked => { Live.media(2); } } }
+            VerticalLayout { alignment: center; IconButton { icon: "prev"; label: @tr("Предыдущий трек"); enabled: Live.player != ""; clicked => { Live.media(0); } } }
+            VerticalLayout { alignment: center; IconButton { icon: Live.playback == "Playing" ? "pause" : "play"; label: Live.playback == "Playing" ? @tr("Пауза") : @tr("Воспроизвести"); active: true; enabled: Live.player != ""; clicked => { Live.media(1); } } }
+            VerticalLayout { alignment: center; IconButton { icon: "next"; label: @tr("Следующий трек"); enabled: Live.player != ""; clicked => { Live.media(2); } } }
             Rectangle { width: Theme.u * 2; }
             if Live.player != "": Label { text: Live.title != "" ? Live.title : Live.player; font-weight: 700; horizontal-stretch: 0; }
             Note {
@@ -121,7 +126,7 @@ export component MediaPage inherits Page {
                 min-width: 0px;
                 wrap: no-wrap;
                 overflow: elide;
-                text: Live.player == "" ? (Live.media-state != "" ? Live.media-state : "Здесь появится управление, когда заиграет музыка или видео") : (Live.artist != "" ? Live.artist + ", " : "") + Live.player;
+                text: Live.player == "" ? (Live.media-state != "" ? Live.media-state : @tr("Ничего не играет")) : (Live.artist != "" ? Live.artist + ", " : "") + Live.player;
             }
         }
     }

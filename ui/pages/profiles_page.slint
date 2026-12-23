@@ -1,31 +1,45 @@
 import { Ease, Theme } from "../theme.slint";
 import { Live, Preset } from "../live.slint";
-import { Arrive, Button, ConfirmAction, Display, Field, FocusRing, Fold, Foot, Label, Note, Page, Press, Scroll, Slider, Switch, SwitchRow, TextAction } from "../components/kit.slint";
+import { Arrive, Button, ConfirmAction, Digits, Field, FocusRing, Fold, Foot, Label, Letters, Note, Page, Press, Scroll, Slider, Switch, SwitchRow, TextAction, Word } from "../components/kit.slint";
 
 component Name inherits Press {
     in property <Preset> preset;
     in property <bool> active;
-    property <string> level: root.preset.volume < 0 ? "Громкость прежняя" : "Громкость " + root.preset.volume + "%";
+    property <string> level: root.preset.volume < 0 ? @tr("Громкость прежняя") : @tr("Громкость {}%", root.preset.volume);
     accessible-role: radio-button;
-    accessible-label: root.preset.name;
-    accessible-description: root.preset.description + ". " + root.level + (root.preset.quiet ? ", без предупреждений" : "") + (root.preset.reduced ? ", без анимаций" : "");
+    accessible-label: root.preset.title;
+    accessible-description: root.preset.description + ". " + root.level + (root.preset.quiet ? ", " + @tr("без предупреждений") : "") + (root.preset.reduced ? ", " + @tr("без анимаций") : "");
     accessible-checkable: true;
     accessible-checked: root.active;
     accessible-action-default => { root.clicked(); }
+    weight: 1;
     height: Theme.u * 11.5;
     vertical-stretch: 0;
-    property <float> warm: root.active ? 1 : root.hovered ? 0.5 : 0;
-    animate warm { duration: Theme.normal; easing: Ease.out; }
+    property <float> warm: root.active ? 1 : root.hovered || root.focused ? 0.5 : 0;
+    animate warm { duration: Theme.travel; easing: Ease.out; }
+    property <float> lit: root.active ? 1 : 0;
+    animate lit { duration: Theme.travel; easing: Ease.settle; }
     FocusRing { shown: root.focused; }
     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-    Rectangle { x: 0; y: parent.height - 3px; height: 3px; width: parent.width * (root.active ? root.warm : 0); background: Theme.text-1; }
+    Rectangle { x: 0; y: parent.height - 3px; height: 3px; width: parent.width * root.lit; background: Theme.text-1; }
     HorizontalLayout {
         spacing: Theme.u * 4;
         padding-left: root.warm * Theme.u * 3;
-        Label { text: root.preset.name; font-size: Theme.fs-l; font-weight: 700; color: root.active || root.hovered ? Theme.text-1 : Theme.text-2; horizontal-stretch: 0; }
+        Letters { text: root.preset.title; size: Theme.fs-l; ink: root.active || root.hovered ? Theme.text-1 : Theme.text-2; animate ink { duration: Theme.normal; } horizontal-stretch: 0; min-width: self.preferred-width; }
         Note { text: root.preset.description; horizontal-stretch: 1; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
-        Note { text: root.level; width: Theme.u * 33; wrap: no-wrap; horizontal-alignment: right; color: Theme.text-1; }
-        if root.preset.custom: VerticalLayout { alignment: center; ConfirmAction { action: "Удалить"; subject: "профиль " + root.preset.name; confirmed => { Live.remove(root.preset.name); } } }
+        // How loud it will be, as a short scale.
+        if root.preset.volume >= 0: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Theme.u * 16;
+                height: Theme.u * 2;
+                Rectangle { height: 1px; background: Theme.line-strong; }
+                Rectangle { x: 0; height: 3px; width: parent.width * root.preset.volume / 100; background: root.warm > 0 ? Theme.text-1 : Theme.text-2; animate background { duration: Theme.normal; } }
+            }
+        }
+        if root.preset.volume >= 0: Digits { y: (parent.height - self.height) / 2; width: Theme.u * 9; size: Theme.u * 6; value: root.preset.volume; ink: root.active || root.hovered ? Theme.text-1 : Theme.text-2; }
+        if root.preset.volume < 0: Rectangle { width: Theme.u * 29; }
+        if root.preset.custom: VerticalLayout { alignment: center; ConfirmAction { action: @tr("Удалить"); subject: @tr("профиль {}", root.preset.title); confirmed => { Live.remove(root.preset.name); } } }
     }
 }
 
@@ -41,18 +55,19 @@ export component ProfilesPage inherits Page {
     Timer { interval: 60ms; running: root.opening; triggered => { root.opening = false; name.take-focus(); } }
     property <length> left: max(root.width * 0.48, 470px);
     scene: {
-        word: Live.active-profile.to-uppercase(),
-        x: root.m, y: root.top + root.body * 0.095,
-        size: root.body * 0.42, room: root.width - root.m * 2,
-        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.47, cy: root.top + root.body * 0.53,
-        half: min(root.body * 0.37, (root.width - root.left - root.m * 2) * 0.52), floor: 1,
+        // The matter takes the old name away and writes the new one.
+        word: Live.profile-title.to-uppercase(), turn: root.at, reserve: @tr("СТРИМ / МЕДИА"),
+        x: root.m, y: root.top + root.body * 0.08,
+        size: root.body * 0.34, room: root.width - root.m * 2,
+        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.47, cy: root.top + root.body * 0.49,
+        half: min(root.body * 0.41, (root.width - root.left - root.m * 2) * 0.55), floor: 1,
         form: root.at < 0 ? 13 : root.at < 5 ? 8 + root.at : 13,
         a: root.at < 5 ? 0 : mod(root.at * 0.37, 1),
     };
 
     Arrive {
         on: root.on; order: 1;
-        x: root.m; y: root.top + root.body * 0.40;
+        x: root.m; y: root.top + root.body * 0.375;
         width: root.left; height: root.bottom - self.y - Theme.u * 2;
         list := Scroll {
             width: 100%;
@@ -62,31 +77,31 @@ export component ProfilesPage inherits Page {
                 VerticalLayout {
                     spacing: Theme.u * 3;
                     padding-bottom: Theme.u * 6;
-                    name := Field { placeholder: "Название"; size: Theme.fs-xl; }
-                    about := Field { placeholder: "Описание, если нужно"; }
+                    name := Field { placeholder: @tr("Название"); size: Theme.fs-xl; }
+                    about := Field { placeholder: @tr("Описание, если нужно"); }
                     HorizontalLayout {
                         spacing: Theme.gap;
-                        VerticalLayout { alignment: center; sets-volume := Switch { label: "Менять громкость"; checked: true; } }
-                        Label { text: sets-volume.checked ? "Громкость " + round(level.value) + "%" : "Громкость не менять"; width: Theme.u * 46; }
-                        VerticalLayout { alignment: center; level := Slider { label: "Громкость профиля"; value: 40; enabled: sets-volume.checked; } }
+                        VerticalLayout { alignment: center; sets-volume := Switch { label: @tr("Менять громкость"); checked: true; } }
+                        Label { text: sets-volume.checked ? @tr("Громкость {}%", round(level.value)) : @tr("Громкость не менять"); width: Theme.u * 46; }
+                        VerticalLayout { alignment: center; level := Slider { label: @tr("Громкость профиля"); value: 40; enabled: sets-volume.checked; } }
                     }
                     HorizontalLayout {
                         spacing: Theme.gap;
-                        VerticalLayout { alignment: center; quiet := Switch { label: "Без предупреждений NEXUS"; } }
-                        Label { text: "Без предупреждений"; }
+                        VerticalLayout { alignment: center; quiet := Switch { label: @tr("Без предупреждений NEXUS"); } }
+                        Label { text: @tr("Без предупреждений"); }
                         Rectangle { width: Theme.u * 6; }
-                        VerticalLayout { alignment: center; still := Switch { label: "Без анимаций"; } }
-                        Label { text: "Без анимаций"; horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; still := Switch { label: @tr("Без анимаций"); } }
+                        Label { text: @tr("Без анимаций"); horizontal-stretch: 1; }
                     }
                     if Live.profile-error != "": Label { text: Live.profile-error; font-weight: 700; }
                     HorizontalLayout {
                         alignment: start;
                         Button {
-                            text: "Создать и включить";
+                            text: @tr("Создать и включить");
                             primary: true;
                             enabled: name.text != "";
                             clicked => {
-                                Live.create({ name: name.text, description: about.text, volume: sets-volume.checked ? round(level.value) : -1, quiet: quiet.checked, reduced: still.checked });
+                                Live.create({ name: name.text, title: name.text, description: about.text, volume: sets-volume.checked ? round(level.value) : -1, quiet: quiet.checked, reduced: still.checked });
                                 if (Live.profile-error == "") { name.text = ""; about.text = ""; }
                             }
                         }
@@ -101,12 +116,12 @@ export component ProfilesPage inherits Page {
                 changed focused => { if (self.focused) { root.peek = i; } else if (root.peek == i) { root.peek = -1; } }
             }
             Rectangle { height: Theme.u * 5; }
-            Label { text: "Переключать автоматически"; font-weight: 700; height: Theme.u * 9; }
+            Word { text: @tr("Переключать автоматически"); height: Theme.u * 9; }
             Rectangle { height: 1px; background: Theme.line-strong; }
-            SwitchRow { title: "«Игровой», когда открыта игра из Steam"; note: "Прежний профиль после игры выберите сами"; checked <=> Live.game; toggled => { Live.automate(); } }
-            SwitchRow { title: "«Ночной» после 23:00"; note: "Утром прежний профиль выберите сами"; checked <=> Live.night; toggled => { Live.automate(); } }
-            SwitchRow { title: "В «Игровом» отключать размытие Hyprland"; note: "Вернётся при смене профиля или выходе из NEXUS"; checked <=> Live.performance; toggled => { Live.automate(); } }
-            SwitchRow { title: "В «Стрим / Медиа» включать микрофон"; last: true; checked <=> Live.stream-mic; toggled => { Live.automate(); } }
+            SwitchRow { title: @tr("«Игровой», когда открыта игра из Steam"); checked <=> Live.game; toggled => { Live.automate(); } }
+            SwitchRow { title: @tr("«Ночной» после 23:00"); checked <=> Live.night; toggled => { Live.automate(); } }
+            SwitchRow { title: @tr("В «Игровом» отключать размытие Hyprland"); checked <=> Live.performance; toggled => { Live.automate(); } }
+            SwitchRow { title: @tr("В «Стрим / Медиа» включать микрофон"); last: true; checked <=> Live.stream-mic; toggled => { Live.automate(); } }
         }
     }
 
@@ -114,16 +129,15 @@ export component ProfilesPage inherits Page {
         y: root.bottom;
         on: root.on;
         TextAction {
-            text: Live.editing ? "Отмена" : "Новый профиль";
+            text: Live.editing ? @tr("Отмена") : @tr("Новый профиль");
             icon: Live.editing ? "close" : "plus";
             clicked => { Live.editing = !Live.editing; Live.profile-error = ""; }
         }
         Rectangle { horizontal-stretch: 1; }
         Note {
             wrap: no-wrap;
-            text: root.now.name + ": " + (root.now.volume < 0 ? "громкость не меняется" : "громкость " + root.now.volume + "%")
-                + (root.now.quiet ? ", без предупреждений" : "") + (root.now.reduced ? ", без анимаций" : "")
-                + (root.now.name == "Ночной" ? ", тёмная сцена" : "");
+            text: (root.now.quiet ? @tr("Без предупреждений") : "") + (root.now.reduced ? (root.now.quiet ? ", " + @tr("без анимаций") : @tr("Без анимаций")) : "")
+                + (root.now.name == "Ночной" ? (root.now.quiet || root.now.reduced ? ", " : "") + @tr("тёмная сцена") : "");
         }
     }
 }

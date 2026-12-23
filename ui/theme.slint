@@ -29,6 +29,10 @@ export global Theme {
     in-out property <float> matter: 80;
     // 0 maximum, 1 balanced, 2 economical
     in-out property <int> quality: 1;
+    // Most pictures of the matter per second, 0 for every refresh of the display.
+    in-out property <int> rate: 0;
+    // How lively everything moves, percent.
+    in-out property <float> energy: 100;
 
     out property <bool> light: mode == 1 || (mode == 2 && Palette.color-scheme == ColorScheme.light);
 
@@ -80,7 +84,14 @@ export global Ease {
 
 // How a page is staged: its largest word, a second one at the right edge, and the form the matter takes behind the controls.
 export struct Scene {
-    word: string, end: string, x: length, y: length, size: length, room: length,
+    word: string, end: string,
+    // The longest word that may stand here: all of them get the size that this one needs.
+    reserve: string,
+    // The word changes together with this number: then the matter itself rewrites it.
+    turn: int,
+    // A number instead of a word.
+    digits: bool, number: float, held: bool,
+    x: length, y: length, size: length, room: length,
     cx: length, cy: length, half: length, floor: float, form: int,
     a: float, b: float, c: float, d: float,
 }
@@ -106,7 +117,25 @@ export global Stage {
     in-out property <float> pointer-x;
     in-out property <float> pointer-y;
     in-out property <bool> pointer-in;
-    in-out property <bool> pressed;
+    // The matter itself is held with the pointer.
+    in-out property <bool> held;
+    // Something was pressed at this point of the window / went well / went wrong. The counters are
+    // answered once each: a wave from the control, raised needles, a shudder.
+    in-out property <float> tap-x;
+    in-out property <float> tap-y;
+    in-out property <float> tap-power;
+    in-out property <int> taps;
+    in-out property <int> cheers;
+    in-out property <int> winces;
+    public function tap(at: Point, power: float) {
+        if (Theme.reduced-motion) { return; }
+        tap-x = at.x / 1px;
+        tap-y = at.y / 1px;
+        tap-power = power;
+        taps += 1;
+    }
+    // Refreshes of the display per second, as measured; 0 until known.
+    in-out property <int> refresh;
     // Counts requests to give the focus back to the window, so its shortcuts keep working.
     in-out property <int> unfocus;
 
@@ -114,6 +143,16 @@ export global Stage {
     public pure function at-x(x: float) -> length { return (center-x + x * half) * 1px; }
     public pure function at-y(y: float) -> length { return (center-y - y * half) * 1px; }
 
+    // Where the centre of the matter really is: it has mass and arrives later than it is asked to.
+    in-out property <float> body-x;
+
     // Path of a ruler: tick marks along the width, a long one every `major`.
     pure callback ruler(int, int, length, length) -> string;
+    // The same around an ellipse, up to a part of its 270 degrees.
+    pure callback orbit(float, length, length) -> string;
+    // Letters on their way to their places (phase 0 to 1), and a word that is only partly there.
+    pure callback scramble(string, float, bool) -> string;
+    pure callback veil(string, float) -> string;
+    // How far the ink of the first letter stands from its left edge, in parts of the type size.
+    pure callback bearing(string) -> float;
 }
