@@ -1926,3 +1926,12 @@ msgstr "CODES ON"
 
 msgid "КОДЫ ВЫКЛ"
 msgstr "CODES OFF"
+
+msgid "Отменить"
+msgstr "Undo"
+
+msgid "Исходный текст восстановлен"
+msgstr "Original text restored"
+
+msgid "Буфер изменился. Отмена недоступна"
+msgstr "Clipboard changed. Cannot undo"

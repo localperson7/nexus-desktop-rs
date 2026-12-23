@@ -91,6 +91,8 @@ export global Live {
     callback automate();
     callback copy-bind(int);
     callback clip(bool);
+    callback undo-clip();
+    in-out property <bool> can-undo;
     callback strip-formatting();
     callback run-ocr();
     callback run-color-picker();

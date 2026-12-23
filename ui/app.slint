@@ -291,12 +291,13 @@ export component AppWindow inherits Window {
 
     // One message at a time; a newer one replaces the older. Rust starts the countdown.
     message := Rectangle {
+        property <length> extra: Live.can-undo ? Theme.u * 30 : 0px;
         property <float> shown: Live.toast-open ? 1 : 0;
         animate shown { duration: Theme.normal; easing: Ease.out; }
         // Under the sections, over the title: hides no controls.
         x: (root.width - self.width) / 2;
         y: Theme.nav + Theme.u * 3 - Theme.u * 4 * (1 - self.shown);
-        width: min(root.width - 2 * Theme.margin, min(Theme.u * 170, words.preferred-width + Theme.u * 21));
+        width: min(root.width - 2 * Theme.margin, min(Theme.u * 170, words.preferred-width + Theme.u * 21 + message.extra));
         height: words.preferred-height + Theme.u * 8;
         visible: self.shown > 0.01;
         opacity: self.shown;
@@ -311,7 +312,7 @@ export component AppWindow inherits Window {
         LineIcon { x: Theme.u * 5; symbol: Live.toast-error ? "alert" : "check"; ink: Theme.on-solid; size: Theme.icon * 1.1; }
         words := Text {
             x: Theme.u * 14;
-            width: parent.width - Theme.u * 20;
+            width: parent.width - Theme.u * 20 - message.extra;
             text: Live.toast;
             color: Theme.on-solid;
             font-size: Theme.fs-m;
@@ -320,5 +321,15 @@ export component AppWindow inherits Window {
             accessible-role: none;
         }
         TouchArea { clicked => { Live.toast-open = false; } }
+        if Live.can-undo && Live.toast-open: Press {
+            x: message.width - message.extra;
+            width: message.extra;
+            height: message.height;
+            accessible-role: button;
+            accessible-label: @tr("Отменить");
+            accessible-action-default => { self.clicked(); }
+            clicked => { Live.undo-clip(); }
+            Text { text: @tr("Отменить"); color: Theme.on-solid; font-size: Theme.fs-m; font-weight: 700; horizontal-alignment: center; opacity: parent.hovered || parent.focused ? 1 : 0.8; }
+        }
     }
 }

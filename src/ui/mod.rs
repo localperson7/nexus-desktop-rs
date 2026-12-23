@@ -37,6 +37,8 @@ struct View {
 
 fn toast(app: &AppWindow, result: Result<String, String>) {
     let l = app.global::<Live>();
+    l.set_can_undo(false);
+    l.on_undo_clip(|| {});
     l.set_toast_error(result.is_err());
     l.set_toast(result.unwrap_or_else(|e| e).into());
     let id = l.get_toast_id().wrapping_add(1);
@@ -56,6 +58,7 @@ fn toast(app: &AppWindow, result: Result<String, String>) {
             let l = app.global::<Live>();
             if l.get_toast_id() == id {
                 l.set_toast_open(false);
+                l.on_undo_clip(|| {});
             }
         }
     });

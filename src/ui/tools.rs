@@ -412,14 +412,43 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
     let l = app.global::<Live>();
     let (weak, handle) = (app.as_weak(), rt.clone());
     l.on_clip(move |url| {
-        report(&handle, &weak, async move {
-            automations::clipboard(url).await?;
-            Ok(if url {
-                crate::lang::t("Ссылка очищена от меток")
-            } else {
-                crate::lang::t("Раскладка в буфере исправлена, вставьте текст")
-            }
-            .into())
+        let app = weak.clone();
+        let rt = handle.clone();
+        handle.spawn(async move {
+            let result = automations::clipboard(url).await;
+            let _ = app.upgrade_in_event_loop(move |a| {
+                let change = match result {
+                    Ok(change) => change,
+                    Err(e) => return toast(&a, Err(e)),
+                };
+                toast(
+                    &a,
+                    Ok(crate::lang::t(if url {
+                        "Ссылка очищена от меток"
+                    } else {
+                        "Раскладка в буфере исправлена, вставьте текст"
+                    })
+                    .into()),
+                );
+                if let Some(change) = change {
+                    let live = a.global::<Live>();
+                    let id = live.get_toast_id();
+                    live.set_can_undo(true);
+                    let weak = a.as_weak();
+                    let mut pending = Some(change);
+                    live.on_undo_clip(move || {
+                        let Some(app) = weak.upgrade() else { return };
+                        let l = app.global::<Live>();
+                        if l.get_toast_id() != id || !l.get_toast_open() {
+                            return;
+                        }
+                        if let Some(change) = pending.take() {
+                            l.set_can_undo(false);
+                            report(&rt, &weak, change.undo());
+                        }
+                    });
+                }
+            });
         });
     });
     let (weak, handle) = (app.as_weak(), rt.clone());

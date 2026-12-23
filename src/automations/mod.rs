@@ -360,8 +360,34 @@ pub fn clean_url(text: &str) -> Option<String> {
     })
 }
 
-pub async fn clipboard(url: bool) -> Result<(), String> {
-    let secret = clipboard_is_secret().await;
+pub struct ClipChange {
+    before: String,
+    after: String,
+}
+
+impl ClipChange {
+    fn original(&self, current: &str, protected: bool) -> Option<&str> {
+        (!protected && current == self.after).then_some(self.before.as_str())
+    }
+
+    pub async fn undo(self) -> Result<String, String> {
+        let types = Linux.run("wl-paste", &["--list-types"]).await;
+        let protected =
+            types.is_err() || types.is_ok_and(|t| t.contains("x-kde-passwordManagerHint"));
+        let current = read_clipboard().await?;
+        let original = self
+            .original(&current, protected)
+            .ok_or(crate::lang::t("Буфер изменился. Отмена недоступна"))?;
+        copy_text(original, false).await?;
+        Ok(crate::lang::t("Исходный текст восстановлен").into())
+    }
+}
+
+pub async fn clipboard(url: bool) -> Result<Option<ClipChange>, String> {
+    let secret = Linux
+        .run("wl-paste", &["--list-types"])
+        .await
+        .map_or(true, |t| t.contains("x-kde-passwordManagerHint"));
     let old = read_clipboard().await?;
     let new = if url {
         clean_url(&old).ok_or(crate::lang::t("В буфере нет ссылки с метками"))?
@@ -371,12 +397,27 @@ pub async fn clipboard(url: bool) -> Result<(), String> {
     if old == new || read_clipboard().await? != old {
         return Err(crate::lang::t("В буфере нечего исправлять").into());
     }
-    copy_text(&new, secret).await
+    copy_text(&new, secret).await?;
+    Ok((!secret && !url).then_some(ClipChange {
+        before: old,
+        after: new,
+    }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn undo_only_matching_unprotected_text() {
+        let change = ClipChange {
+            before: "ghbdtn".into(),
+            after: "привет".into(),
+        };
+        assert_eq!(change.original("привет", false), Some("ghbdtn"));
+        assert_eq!(change.original("привет", true), None);
+        assert_eq!(change.original("новый текст", false), None);
+    }
 
     #[test]
     fn saved_rules() {
