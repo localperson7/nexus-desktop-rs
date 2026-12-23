@@ -26,6 +26,8 @@ struct Pen {
     end: Option<i32>,
     last: Instant,
     tick: u32,
+    /// Turns since everything was shown.
+    calm: usize,
     timer: slint::Timer,
 }
 
@@ -43,7 +45,8 @@ struct Parts {
 }
 
 /// Cuts at words only: half a word would jump to the next line when the rest of it arrives.
-fn parts(shown: &str, tick: u32) -> Parts {
+/// `calm` counts the last turns, in which the wave runs out of the finished text.
+fn parts(shown: &str, tick: u32, calm: usize) -> Parts {
     let start = shown.rfind('\n').map_or(0, |i| i + 1);
     let paragraph = &shown[start..];
     let back = |text: &str, words: usize| {
@@ -53,15 +56,16 @@ fn parts(shown: &str, tick: u32) -> Parts {
         }
         end
     };
-    let last = back(paragraph, 1);
+    let cut = |words: usize| back(paragraph, words.saturating_sub(calm));
+    let (first, second, last) = (cut(4), cut(2), cut(1));
     let phase = (tick % 13) as f32 / 14.0;
     Parts {
         body: shown[..start.saturating_sub(1)].into(),
-        draft: paragraph[..back(paragraph, 4)].into(),
-        near: paragraph[..back(paragraph, 2)].into(),
+        draft: paragraph[..first].into(),
+        near: paragraph[first..second].into(),
         far: format!(
             "{}{}",
-            &paragraph[..last],
+            &paragraph[second..last],
             crate::lang::scramble(&paragraph[last..], phase * 0.5, false)
         ),
     }
@@ -92,13 +96,14 @@ impl Pen {
     }
 }
 
-fn edit(app: &AppWindow, change: impl FnOnce(&mut Entry)) {
+fn edit(app: &AppWindow, change: impl FnOnce(&mut Entry) -> bool) {
     let list = app.global::<Live>().get_messages();
     let Some(last) = list.row_count().checked_sub(1) else {
         return;
     };
-    if let Some(mut row) = list.row_data(last).filter(|r| !r.user) {
-        change(&mut row);
+    if let Some(mut row) = list.row_data(last).filter(|r| !r.user)
+        && change(&mut row)
+    {
         list.set_row_data(last, row);
     }
 }
@@ -111,7 +116,15 @@ fn settle(app: &AppWindow, text: &str, state: i32) {
             state,
             ..Default::default()
         };
+        true
     });
+}
+
+/// Shows the rest of the answer at once: the next question is about to stand below it.
+pub(super) fn finish(app: &AppWindow) {
+    if let Some(pen) = PEN.with_borrow_mut(Option::take) {
+        settle(app, &pen.full, pen.end.unwrap_or(DONE));
+    }
 }
 
 fn turn(app: &AppWindow) {
@@ -121,12 +134,23 @@ fn turn(app: &AppWindow) {
         let dt = (now - pen.last).as_secs_f32().min(0.1);
         pen.last = now;
         if pen.step(dt) {
-            return pen.end.map(|end| (pen.full.clone(), end));
+            pen.calm += 1;
+            if pen.calm > 4 {
+                return pen.end.map(|end| (pen.full.clone(), end));
+            }
         }
         let shown = &pen.full[..whole(&pen.full, pen.shown, pen.end.is_some())];
         if !shown.is_empty() {
-            let p = parts(shown, pen.tick / 4);
+            let p = parts(shown, pen.tick / 2, pen.calm);
             edit(app, |row| {
+                // The same words need no new layout.
+                if row.state == WRITES
+                    && row.body == p.body.as_str()
+                    && row.far == p.far.as_str()
+                    && row.near == p.near.as_str()
+                {
+                    return false;
+                }
                 row.state = WRITES;
                 if row.body != p.body.as_str() {
                     row.body = p.body.into();
@@ -134,6 +158,7 @@ fn turn(app: &AppWindow) {
                 row.draft = p.draft.into();
                 row.near = p.near.into();
                 row.far = p.far.into();
+                true
             });
         }
         None
@@ -165,6 +190,7 @@ pub(super) fn write(app: &AppWindow, text: String, end: Option<i32>) {
             end: None,
             last: Instant::now(),
             tick: 0,
+            calm: 0,
             timer: slint::Timer::default(),
         });
         // Cleaning may change what was shown already; go on from where both agree.
@@ -177,6 +203,7 @@ pub(super) fn write(app: &AppWindow, text: String, end: Option<i32>) {
         pen.shown = agreed;
         pen.full = text;
         pen.end = end;
+        pen.calm = 0;
         new
     });
     if new {
@@ -184,7 +211,7 @@ pub(super) fn write(app: &AppWindow, text: String, end: Option<i32>) {
         let timer = slint::Timer::default();
         timer.start(
             slint::TimerMode::Repeated,
-            Duration::from_millis(16),
+            Duration::from_millis(33),
             move || {
                 if let Some(app) = weak.upgrade() {
                     turn(&app);
@@ -213,12 +240,13 @@ mod tests {
         let p = parts(
             "Первый абзац.\n\nНагрузка видна по датчикам прямо сейчас",
             0,
+            0,
         );
         assert_eq!(p.body, "Первый абзац.\n");
         assert_eq!(p.draft, "Нагрузка видна");
-        assert_eq!(p.near, "Нагрузка видна по датчикам");
-        assert!(p.far.starts_with("Нагрузка видна по датчикам прямо "));
-        assert_eq!(parts("Да", 0).draft, "");
+        assert_eq!(p.near, " по датчикам");
+        assert!(p.far.starts_with(" прямо "));
+        assert_eq!(parts("Да", 0, 0).draft, "");
         assert_eq!(whole("раз два", "раз ".len() + 2, false), "раз".len());
         assert_eq!(whole("раз два", "раз ".len() + 2, true), "раз два".len());
     }
@@ -232,6 +260,7 @@ mod tests {
             end: Some(DONE),
             last: Instant::now(),
             tick: 0,
+            calm: 0,
             timer: slint::Timer::default(),
         };
         let mut passed = 0.0;

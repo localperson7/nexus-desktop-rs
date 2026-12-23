@@ -1,7 +1,7 @@
 import { Ease, Theme } from "../theme.slint";
 import { Live } from "../live.slint";
-import { FileList, JobProgress } from "../components/files.slint";
-import { Arrive, Button, Choice, Field, Foot, IconButton, Label, Note, Page, Select, TextAction, Word } from "../components/kit.slint";
+import { FileList, JobNote, JobProgress } from "../components/files.slint";
+import { Arrive, Button, Command, Choice, Field, Foot, IconButton, Label, Note, Page, Select, TextAction, Word } from "../components/kit.slint";
 
 export component MediaPage inherits Page {
     property <int> kind;
@@ -12,15 +12,15 @@ export component MediaPage inherits Page {
     scene: {
         digits: root.mine && Live.fraction > 0, number: Live.fraction * 100,
         word: root.mine ? @tr("КАЧАЮ") : Live.media-probing ? @tr("СМОТРЮ") : Live.media-preview-title != "" ? @tr("НАШЛОСЬ") : @tr("ССЫЛКА"), reserve: @tr("НАШЛОСЬ"),
-        x: root.m, y: root.top + root.body * 0.075,
-        size: root.body * 0.42, room: root.width * 0.6,
-        cx: root.width * 0.74, cy: root.top + root.body * 0.36, half: root.body * 0.285, floor: 0, form: 6,
+        x: root.m, y: root.top + root.body * 0.08,
+        size: root.body * 0.34, room: root.width * 0.6,
+        cx: root.width * 0.70, cy: root.top + root.body * 0.36, half: root.body * 0.31, floor: 0, form: 6,
         a: root.mine ? Live.fraction : 0.12, b: root.mine ? 1 : 0,
     };
 
     Arrive {
         on: root.on; order: 1;
-        x: root.m; y: root.top + root.body * 0.40;
+        x: root.m; y: root.top + root.body * 0.38;
         width: root.left; height: root.bottom - self.y - Theme.u * 3;
         VerticalLayout {
             alignment: start;
@@ -77,6 +77,7 @@ export component MediaPage inherits Page {
             }
             Rectangle { height: Theme.u * 2; }
             if root.mine: JobProgress { name: @tr("Загрузка"); }
+            if !root.mine && Live.job-note != "" && Live.job-download: JobNote { }
             if !root.mine: HorizontalLayout {
                 spacing: Theme.u * 5;
                 alignment: start;
@@ -91,8 +92,9 @@ export component MediaPage inherits Page {
                             root.kind == 1 && root.quality == 1 ? 4 : root.kind == 0 ? root.quality : 0);
                     }
                 }
+                if !Live.has-ytdlp: Command { text: @tr("Нужен yt-dlp"); line: "sudo pacman -S yt-dlp"; copied(t) => { Live.copy(t); } }
                 Note {
-                    text: !Live.has-ytdlp ? @tr("Нужен yt-dlp: sudo pacman -S yt-dlp") : Live.working ? @tr("Начнётся после преобразования файла") : "";
+                    text: Live.working ? @tr("Начнётся после преобразования файла") : "";
                 }
             }
         }

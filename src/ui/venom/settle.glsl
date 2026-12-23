@@ -44,11 +44,14 @@ void main() {
     lo = min(lo, c); hi = max(hi, c);
   }
   vec4 now = sum / all;
+  // One broken sample must not live on in the past.
+  if (any(isnan(now)) || any(isinf(now))) now = vec4(0.);
   float mixing = uMix;
   if (uMix < 1.) {
     float wide = size.x / size.y;
     vec2 q = (vec2(vUv.x * wide, vUv.y) - uNow.xy) / uNow.z * uWas.z + uWas.xy;
     vec4 was = sharp(uPast, vec2(q.x / wide, q.y), size);
+    if (any(isnan(was)) || any(isinf(was))) was = now;
     if (uRest < .5) {
       m1 /= 9.;
       vec4 dev = sqrt(max(m2 / 9. - m1 * m1, 0.)) * 1.15 + .004;

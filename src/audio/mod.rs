@@ -223,11 +223,18 @@ pub(crate) async fn mix(r: &impl Runner, id: i32, name: &str, v: i32) -> Result<
     } else {
         ("set-sink-input-volume", format!("{}%", v.min(100)))
     };
+    // A sound may end at any moment; the others are changed all the same.
+    let (mut done, mut failure) = (false, None);
     for sound in all {
-        r.run("pactl", &[cmd, &sound.id.to_string(), &value])
-            .await?;
+        match r.run("pactl", &[cmd, &sound.id.to_string(), &value]).await {
+            Ok(_) => done = true,
+            Err(e) => failure = Some(e),
+        }
     }
-    Ok(())
+    match failure {
+        Some(e) if !done => Err(e),
+        _ => Ok(()),
+    }
 }
 /// Computes real stereo RMS levels (normalized 0.0..=1.0 across -60..0 dBFS) and formatted dBFS labels
 /// from interleaved 16-bit signed little-endian stereo PCM bytes. Returns (0.0, 0.0) on silence.

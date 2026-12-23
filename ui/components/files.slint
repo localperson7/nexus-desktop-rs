@@ -1,5 +1,6 @@
 import { Ease, Theme } from "../theme.slint";
 import { FileRow, Live } from "../live.slint";
+import { LineIcon } from "line_icon.slint";
 import { Bar, Digits, IconButton, Label, Note, Press, FocusRing, Scroll, TextAction, Word, Working } from "kit.slint";
 
 // Progress of the single running job, shown on the page that started it.
@@ -18,6 +19,19 @@ export component JobProgress inherits VerticalLayout {
         TextAction { text: @tr("Остановить"); icon: "stop"; clicked => { Live.cancel-job(); } }
     }
     Bar { value: Live.fraction * 100; label: root.name; bold: true; }
+    Rectangle { height: Theme.u * 3; }
+}
+
+// How the last work ended when nothing came out of it. It stays until the next one.
+export component JobNote inherits VerticalLayout {
+    vertical-stretch: 0;
+    accessible-role: text;
+    accessible-label: Live.job-note;
+    HorizontalLayout {
+        spacing: Theme.u * 3;
+        if Live.job-failed: VerticalLayout { alignment: center; LineIcon { symbol: "alert"; ink: Theme.text-1; } }
+        Label { text: Live.job-note; font-weight: Live.job-failed ? 700 : 400; wrap: word-wrap; horizontal-stretch: 1; min-height: Theme.u * 9; accessible-role: none; }
+    }
     Rectangle { height: Theme.u * 3; }
 }
 

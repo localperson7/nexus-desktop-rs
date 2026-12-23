@@ -1,6 +1,6 @@
 import { Ease, Stage, Theme } from "../theme.slint";
 import { Live, Telemetry } from "../live.slint";
-import { Arrive, Digits, Fact, Foot, Note, FocusRing, Page, Press, Ruler, TextAction, Word } from "../components/kit.slint";
+import { Arrive, Cue, Digits, Fact, Foot, Note, Letters, FocusRing, Page, Press, Ruler, TextAction } from "../components/kit.slint";
 
 // One reading, tied by a thin line to the body that shows it.
 component Reading inherits Press {
@@ -14,10 +14,14 @@ component Reading inherits Press {
     in property <length> py;
     in property <bool> leftward;
     callback open();
-    property <float> drawn: root.on ? 1 : 0;
-    animate drawn { duration: root.on ? Theme.travel * 1.4 : 0ms; delay: root.on && !Theme.reduced-motion ? 260ms + root.order * 70ms : 0ms; easing: Ease.out; }
+    cue := Cue { on: root.on; }
+    property <float> drawn: cue.here || Theme.reduced-motion ? 1 : 0;
+    animate drawn { duration: cue.here ? Theme.travel * 0.9 : 0ms; delay: cue.here && !Theme.reduced-motion ? 120ms + root.order * 45ms : 0ms; easing: Ease.out; }
     property <float> warm: root.hovered || root.focused ? 1 : 0;
     animate warm { duration: Theme.normal; easing: Ease.out; }
+    // A body in the hand is not where the line ends: it lets go, and finds it again.
+    property <float> tied: Stage.held ? 0 : 1;
+    animate tied { duration: Stage.held ? Theme.fast : Theme.travel; delay: Stage.held ? 0ms : 260ms; easing: Ease.out; }
     width: Theme.u * 46;
     height: Theme.u * 24;
     accessible-role: button;
@@ -47,7 +51,7 @@ component Reading inherits Press {
         width: 100%; height: 100%;
         viewbox-width: self.width / 1px;
         viewbox-height: self.height / 1px;
-        opacity: root.drawn;
+        opacity: root.drawn * root.tied;
         visible: Stage.live;
         stroke: root.warm > 0.5 ? Theme.text-1 : Theme.line-strong;
         stroke-width: 1px;
@@ -63,7 +67,7 @@ component Reading inherits Press {
         background: Theme.text-1;
         border-width: 1px;
         border-color: Theme.on-solid;
-        opacity: root.drawn;
+        opacity: root.drawn * root.tied;
         visible: Stage.live;
     }
     VerticalLayout {
@@ -83,7 +87,7 @@ component Reading inherits Press {
             }
             VerticalLayout {
                 alignment: end;
-                Word { text: root.name; height: Theme.fs-m; }
+                Letters { text: root.name; height: Theme.fs-m; }
             }
         }
         Ruler { value: root.value / 100; }
@@ -96,8 +100,8 @@ export component HomePage inherits Page {
     property <length> right: root.width - root.m - Theme.u * 46;
     scene: {
         word: Telemetry.state, reserve: @tr("НАГРУЗКА"),
-        x: root.m, y: root.top + root.body * 0.075,
-        size: root.body * 0.44, room: root.width * 0.66,
+        x: root.m, y: root.top + root.body * 0.08,
+        size: root.body * 0.34, room: root.width * 0.60,
         cx: root.width * 0.535, cy: root.top + root.body * 0.55, half: min(root.body * 0.435, root.width * 0.222), floor: 1, form: 0,
     };
 
@@ -106,7 +110,7 @@ export component HomePage inherits Page {
         on: root.on; order: 0;
         x: root.right; y: root.top + root.body * 0.10;
         name: @tr("Процессор"); value: Telemetry.cpu; note: Telemetry.cpu-temp + ", " + Telemetry.cpu-freq;
-        px: Stage.at-x(0.32); py: Stage.at-y(0.55);
+        px: Stage.at-x(0.43); py: Stage.at-y(0.36);
         open => { root.open(2); }
     }
     Reading {
@@ -158,6 +162,6 @@ export component HomePage inherits Page {
             if root.width > 1080px: TextAction { text: @tr("Загрузки"); label: @tr("Папка загрузок"); icon: "folder"; clicked => { Live.action(3); } }
         }
         Rectangle { horizontal-stretch: 1; }
-        TextAction { text: Live.profile-title; label: @tr("Сменить профиль, сейчас {}", Live.profile-title); clicked => { root.open(8); } }
+        TextAction { text: @tr("Профиль: {}", Live.profile-title); label: @tr("Сменить профиль, сейчас {}", Live.profile-title); clicked => { root.open(8); } }
     }
 }

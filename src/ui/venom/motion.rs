@@ -173,6 +173,12 @@ impl Morph {
                 return true;
             }
             self.hurry = true;
+            // Hardly begun, it goes back the short way instead of showing a form nobody wants.
+            if self.part < 0.5 {
+                std::mem::swap(&mut self.from, &mut self.to);
+                self.part = 1.0 - self.part;
+                return true;
+            }
             return false;
         }
         self.from = self.to;

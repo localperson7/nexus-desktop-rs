@@ -47,6 +47,9 @@ vec2 ramp(vec2 a, vec2 b, vec2 x) { return vec2(ramp(a.x, b.x, x.x), ramp(a.y, b
 
 // Strength of the magnet at the point being looked at; set once in `solid`.
 float gNear = 0.;
+// What reflections and shadows leave out: loose drops, and for shadows the borders of empty cells.
+bool gCalm = false, gSoft = false;
+float border(float far) { return gSoft ? 9. : far; }
 
 vec4 seat(float i, float n) {
   float ph = 2. * PI * fract(i * PHI), z = 1. - (2. * i + 1.) / n, st = sqrt(max(0., 1. - z * z));
@@ -107,7 +110,7 @@ float splash(vec3 p, float R, float L, float n, float seed, float share, vec3 gu
   if (l > R + L * 1.7 + .2) return l - R - L * 1.6;
   vec4 f = lattice(p / max(l, 1e-4), n);
   float id = f.w + seed * 17.;
-  float far = max(.05, sqrt(4. * PI / n) * .34 * l);
+  float far = border(max(.05, sqrt(4. * PI / n) * .34 * l));
   float lee = dot(f.xyz, gust);
   if (hash(id) > share * ramp(-.35, .75, lee) * 1.5) return far;
   // Every arm stretches and draws back in its own time.
@@ -120,7 +123,7 @@ float splash(vec3 p, float R, float L, float n, float seed, float share, vec3 gu
   vec3 q = p - (e * bend + g * bend * .6 + vec3(uFlow * .05, 0.)) * s * s;
   float side = length(q - f.xyz * dot(q, f.xyz));
   float slim = 1. - ramp(0., 1., s);
-  float thread = side - .0028 - .010 * slim - min(.070, reach * .32) * exp(-max(along, 0.) * 13.) * slim;
+  float thread = side - .0028 - .010 * slim - min(min(.070, reach * .32), .30 * sqrt(4. * PI / n) * l) * exp(-max(along, 0.) * 13.) * slim;
   thread = max(thread, along - reach);
   float rb = .012 + .030 * hash(id + 9.3) * hash(id + 2.2);
   vec3 b = q - f.xyz * (R + reach);
@@ -130,6 +133,7 @@ float splash(vec3 p, float R, float L, float n, float seed, float share, vec3 gu
 
 // Loose drops hanging around a body.
 float mist(vec3 p, float R, float spread, float n, float seed) {
+  if (gCalm) return 9.;
   float l = length(p);
   if (uLife < .05 || l > R + spread + .3) return max(l - R - spread, .1);
   vec4 f = lattice(p / max(l, 1e-4), n);
@@ -137,17 +141,18 @@ float mist(vec3 p, float R, float spread, float n, float seed) {
   float far = max(.05, sqrt(4. * PI / n) * .36 * l);
   if (hash(id) > .40 * uLife) return far;
   float sz = .006 + .030 * pow(hash(id + 1.3), 5.);
-  float at = R + spread * (.15 + .85 * hash(id + 4.4)) + .02 * sin(uT * .8 + id);
+  float at = R + spread * (.35 + .65 * hash(id + 4.4)) + .02 * sin(uT * .8 + id);
   return min(length(p - f.xyz * at) - sz, far);
 }
 
 float strand(vec3 p, vec3 a, vec3 b, float r0, float r1, float sag) {
   vec3 q = p - a, d = b - a;
   float h = clamp(dot(q, d) / dot(d, d), 0., 1.);
-  q.y += sag * 4. * h * (1. - h);
+  // Both the sag and the waist run out flat, or the skin would show a cut at the ends.
+  q.y += sag * 16. * h * h * (1. - h) * (1. - h);
   h = clamp(dot(q, d) / dot(d, d), 0., 1.);
   float e = abs(2. * h - 1.);
-  return length(q - d * h) - mix(r1, r0, e * e * e);
+  return length(q - d * h) - mix(r1, r0 * .92, e * e * (3. - 2. * e));
 }
 
 // Free drops keep a distance from the body they came from.
@@ -246,7 +251,7 @@ float driver(vec3 p, vec4 a) {
     float cr = length(c), id = c.x * 7.1 + c.y * 13.7;
     float env = exp(-cr * cr * 5.2) * ramp(.70, .52, cr);
     float e = mix(a.x, a.y, ramp(-.3, .3, c.x));
-    float h = (.06 + 1.25 * pow(e, 1.4) * (.35 + .65 * uLife)) * env * (.80 + .2 * hash(id) + .10 * sin(uT * 9. + id * 3.) * e) + .012 * uLife;
+    float h = (.06 + (1.25 * pow(max(e, 0.), 1.4) + .35 * gNear * step(cr, .70)) * (.35 + .65 * uLife)) * env * (.80 + .2 * hash(id) + .10 * sin(uT * 9. + id * 3.) * e) + .012 * uLife;
     float z0 = -.125 + .10 * exp(-cr * cr * 5.) * (.5 + e);
     float z = p.z - z0 + .02;
     float t = clamp(z / (h + .02), 0., 1.);
@@ -438,16 +443,17 @@ float slabs(vec3 p, vec4 a) { // Рабочий: three plates in order, joined b
     float yy = fract((p.y - .56) / .56 + 1.) * 2. - 1.;
     vec2 o = c + .05 * vec2(hash(id + 1.) - .5, hash(id + 2.) - .5);
     // A bead runs down every thread at an even pace.
-    float bead = .020 * exp(-pow((fract(p.y * .9 + uT * .22 + hash(id + 5.)) - .5) * 16., 2.)) * (1. - pow(abs(yy), 6.));
-    float th = length(g - o) - mix(.0045, .055, pow(abs(yy), 5.)) - bead;
+    float fallen = (fract(p.y * .9 + uT * .22 + hash(id + 5.)) - .5) * 16.;
+    float bead = .020 * exp(-fallen * fallen) * (1. - pow(abs(yy), 6.));
+    float th = length(g - o) - mix(max(.0055, 1.3 / uStage.z), .055, pow(abs(yy), 5.)) - bead;
     d = smin(d, max(th * .5, abs(p.y) - .56), .05);
     // The next cell may hold another thread: never step far beyond this one.
     vec2 e = abs(g - c);
-    d = min(d, abs(.10 - max(e.x, e.y)) + .045);
+    d = min(d, border(abs(.10 - max(e.x, e.y)) + .045));
   } else if (p.y < .60 && p.y > -.62) {
     vec2 e = abs(g - c);
-    d = min(d, abs(.10 - max(e.x, e.y)) + .045);
-  } else d = min(d, .12 + max(0., d));
+    d = min(d, border(abs(.10 - max(e.x, e.y)) + .045));
+  } else d = min(d, border(.12 + max(0., d)));
   return d;
 }
 float moon(vec3 p, vec4 a) { // Ночной: a crescent asleep above still liquid; now and then it lets go of one drop
@@ -623,7 +629,7 @@ float solid(vec3 p) {
     float drop = length(p * vec3(1. - .12 * heat, 1., 1.) - vec3(0., .02, 0.)) - .50 - .10 * ripple(p * 2.2 + uForm.z * 2.) * uForm.w;
     d = mix(mix(from, d, t), drop, .60 * heat) - .02 * heat;
     slow *= .72;
-  } else if (gNear > .015 && form != 0 && form != 3 && form != 8 && form != 11 && form < 14 && d < .3) {
+  } else if (gNear > .015 && form != 0 && form != 1 && form != 3 && form != 4 && form != 6 && form != 7 && form != 8 && form != 11 && form < 14 && d < .3) {
     d -= crests(p);
     slow *= .72;
   }
@@ -664,16 +670,16 @@ float box(vec3 r, vec3 c, vec3 u, vec3 v, vec2 h, float s) {
 }
 vec3 studio(vec3 r, float s) {
   r.xz *= rot(uMood.w);
-  vec3 light = mix(vec3(.020, .028, .034), vec3(.604, .658, .694), pow(ramp(-.10, 1., r.y), 2.6));
-  light = mix(light, vec3(.36, .39, .42), .75 * ramp(-.25, -.95, r.y));
+  vec3 light = mix(vec3(.020, .028, .034), vec3(.250, .272, .290), pow(ramp(-.10, 1., r.y), 2.6));
+  light = mix(light, vec3(.120, .130, .142), .75 * ramp(-.25, -.95, r.y));
   vec3 dark = mix(vec3(.0006, .0010, .0012), vec3(.0040, .0050, .0055), ramp(-.35, .9, r.y));
   vec3 c = mix(light * 1.0, dark * 9., uDark);
   // broad bounce from the walls: it is what draws the volume between the hard lights
   c += mix(vec3(.045), vec3(.115, .122, .134), uDark) * pow(max(dot(r, vec3(-.55, .38, .74)), 0.), 3.);
   c += mix(vec3(.035), vec3(.070, .078, .092), uDark) * pow(max(dot(r, vec3(.90, -.10, .42)), 0.), 4.);
   // a horizon keeps lower halves readable
-  c += mix(vec3(.05), vec3(.030, .032, .036), uDark) * exp(-49. * (r.y + .06) * (r.y + .06));
-  c += vec3(1.) * 4.6 * box(r, vec3(-.532, .726, .436), vec3(.633, 0., .774), vec3(.357, .674, -.647), vec2(.66, .20), .025 + s);
+  c += mix(vec3(.07), vec3(.030, .032, .036), uDark) * exp(-49. * (r.y + .06) * (r.y + .06));
+  c += vec3(1.) * 4.6 * box(r, vec3(-.532, .726, .436), vec3(.633, 0., .774), vec3(.357, .674, -.647), vec2(.66, mix(.11, .20, uDark)), .025 + s);
   c += vec3(.831, .930, 1.) * 3.0 * box(r, vec3(.951, .12, .3), vec3(-.301, 0., .954), vec3(0., 1., 0.), vec2(.10, 1.2), .02 + s);
   c += vec3(1., .930, .847) * 2.0 * box(r, vec3(-.993, -.052, -.104), vec3(-.104, 0., .994), vec3(0., 1., 0.), vec2(.20, .9), .05 + s);
   c += vec3(.791, .888, 1.) * .85 * box(r, vec3(.197, -.936, .295), vec3(1., 0., 0.), vec3(0., .3, .954), vec2(.8, .22), .10 + s);
@@ -756,12 +762,16 @@ void main() {
     // this, thin needles sparkle with single white pixels.
     float bend = length(normalAt(p, max(.0035, foot * 2.8)) - n);
     n = normalize(mix(current(n, p, .085), n, clamp(bend * 2., 0., .7)));
+    // A thread one pixel wide may report a normal that looks away.
+    float away = dot(n, rd);
+    if (away > -.05) n = normalize(n - rd * (away + .05));
     float nv = clamp(dot(n, -rd), 0., 1.);
     float occ = 0., w = 1.;
     for (int i = 1; i <= 3; i++) { float s = .045 * float(i * i); occ += w * max(0., s - map(p + n * s)) / s; w *= .72; }
     float ao = clamp(1. - .52 * occ, .10, 1.);
     vec3 r = reflect(rd, n);
-    float edge = pow(1. - nv, 3.), F = .045 + .955 * pow(1. - nv, 5.);
+    float small = ramp(170., 50., uStage.z);
+    float edge = pow(1. - nv, mix(3., 2., small)) * (1. - .7 * ramp(.2, .8, bend)), F = .045 + .955 * pow(1. - nv, 5.);
     vec3 e = studio(r, .012 + .34 * bend);
     if (ground && r.y < 0.) { // the floor, seen in the body
       float tf = (FLOOR_Y - p.y) / r.y;
@@ -770,19 +780,21 @@ void main() {
     // Bodies see each other, but only where the skin is calm enough to hold a picture.
     float calm = ramp(.14, .03, bend) * uCost.y;
     if (calm > .02) {
-      Hit g = march(p + n * .03, r, .02, 1.7, 20, .006);
+      gCalm = true;
+      Hit g = march(p + n * .03, r, .02, 1.7, 36, .006);
       if (g.near < 1.) {
         // A soft picture of the neighbour: its needles are far smaller than what the skin resolves.
         vec3 m = normalAt(p + n * .03 + r * g.t, .035);
         float k = .10 + .90 * pow(1. - clamp(dot(m, -r), 0., 1.), 4.);
         e = mix(e, k * studio(reflect(r, m), .28), min(calm, 1.) * ramp(1., .3, g.near) * ramp(.02, .25, g.t));
       }
+      gCalm = false;
     }
     vec3 tint = film(1.15 * (1. - nv) + edge * .9 + p.y * .16 + p.x * .10 + .0159155 * uT);
-    c = e * (F + mix(.17, .20, uDark)) * mix(vec3(1.), tint * 1.7, .16 + .50 * edge) * mix(.28, 1., ao);
+    c = e * (F + mix(.17, .20, uDark)) * mix(vec3(1.), tint * 1.7, .16 + .50 * edge * (1. - ramp(.15, .6, bend))) * mix(.28, 1., ao);
     c += vec3(.0060, .0068, .0078) * ao;
     // Against fog the body needs a lit edge, or black on black letters it has no volume.
-    c += mix(vec3(.80, .88, .95) * .13, vec3(.62, .72, .82) * .050, uDark) * edge * ao * (1. + 5. * ramp(170., 50., uStage.z));
+    c += mix(vec3(.80, .88, .95) * .13, vec3(.62, .72, .82) * .050, uDark) * edge * ao * (1. + 2. * small);
     alpha = 1.;
   }
   vec4 body = keep(c, cover * alpha), under = vec4(0.);
@@ -791,8 +803,10 @@ void main() {
     float r = length(p.xz * vec2(.62, 1.));
     float fade = ramp(2.3, .2, r) * uStage.w;
     if (fade > .004) {
-      float occ = 0., w = .52;
-      for (int i = 0; i < 4; i++) { float s = .05 + .21 * float(i); occ += w * clamp(1. - solid(p + vec3(0., s, 0.)) / (s * 1.15 + .03), 0., 1.); w *= .74; }
+      gCalm = gSoft = true;
+      float occ = 0., w = .42;
+      for (int i = 0; i < 6; i++) { float s = .05 + .15 * float(i); occ += w * ramp(0., 1., 1. - solid(p + vec3(0., s, 0.)) / (s * 1.5 + .05)); w *= .80; }
+      gCalm = gSoft = false;
       float shade = clamp(occ * .62, 0., .90) * fade * ramp(2.2, 1.2, r);
       vec3 r3 = reflect(rd, vec3(0., 1., 0.));
       vec3 e = vec3(0.);

@@ -75,28 +75,28 @@ impl Hotkey {
                 65,
                 "R",
                 "--fix-layout",
-                crate::lang::t("NEXUS: исправить раскладку выделенного"),
+                "NEXUS: исправить раскладку выделенного",
             ),
             Hotkey::Word => (
                 "SUPER + SHIFT + W",
                 65,
                 "W",
                 "--fix-word",
-                crate::lang::t("NEXUS: исправить последнее слово"),
+                "NEXUS: исправить последнее слово",
             ),
             Hotkey::Ocr => (
                 "SUPER + SHIFT + O",
                 65,
                 "O",
                 "--ocr",
-                crate::lang::t("NEXUS: текст с экрана"),
+                "NEXUS: текст с экрана",
             ),
             Hotkey::Picker => (
                 "SUPER + ALT + P",
                 72,
                 "P",
                 "--color-picker",
-                crate::lang::t("NEXUS: пипетка"),
+                "NEXUS: пипетка",
             ),
         }
     }
@@ -118,7 +118,7 @@ impl Hotkey {
             "hl.bind({}, hl.dsp.exec_cmd({}), {{ description = {} }})",
             lua_str(combo),
             lua_str(&format!("{} {flag}", shell_quote(exe))),
-            lua_str(description)
+            lua_str(crate::lang::t(description))
         )
     }
 }
@@ -131,7 +131,7 @@ enum Owner {
 }
 
 /// Lua binds expose only an opaque handler number in `arg`, so ownership is decided
-/// by the description NEXUS sets on its own binds.
+/// by the description NEXUS sets on its own binds, in whichever language it was set.
 fn owner(binds: &str, key: Hotkey) -> Result<Owner> {
     let (_, modmask, letter, _, description) = key.spec();
     let binds: Vec<Value> = serde_json::from_str(binds)
@@ -147,7 +147,7 @@ fn owner(binds: &str, key: Hotkey) -> Result<Owner> {
             continue;
         }
         let text = bind["description"].as_str().unwrap_or_default();
-        if text != description {
+        if text != description && Some(text) != crate::lang::english_of(description) {
             return Ok(Owner::Other(text.into()));
         }
         found = Owner::Nexus;
@@ -204,6 +204,23 @@ mod tests {
     // Captured from `hyprctl -j binds` on Hyprland 0.57.2.
     const OURS: &str = r#"[{"modmask":65,"submap":"","key":"R","dispatcher":"HL.Dispatcher(exec_cmd)","arg":"20","description":"NEXUS: исправить раскладку выделенного"}]"#;
     const FOREIGN: &str = r#"[{"modmask":65,"submap":"","key":"r","dispatcher":"HL.Dispatcher(exec_cmd)","arg":"33","description":""}]"#;
+
+    #[test]
+    fn a_shortcut_stays_ours_in_the_other_language() {
+        for english in [false, true] {
+            crate::lang::speak_english(english);
+            for key in Hotkey::ALL {
+                let (_, mask, letter, _, name) = key.spec();
+                for name in [name, crate::lang::english_of(name).unwrap()] {
+                    let binds = serde_json::json!([{
+                        "modmask": mask, "submap": "", "key": letter, "description": name
+                    }]);
+                    assert_eq!(owner(&binds.to_string(), key), Ok(Owner::Nexus), "{name}");
+                }
+            }
+        }
+        crate::lang::speak_english(false);
+    }
 
     #[test]
     fn ownership_uses_description_not_arg() {

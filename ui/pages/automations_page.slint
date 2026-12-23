@@ -58,9 +58,9 @@ export component AutomationsPage inherits Page {
         // The matter itself rewrites the word when the subject changes. All words are as large as
         // the longest one lets them be, so the heading keeps its size.
         turn: root.tab, reserve: "SUPER SHIFT W",
-        x: root.m, y: root.top + root.body * 0.075,
-        size: root.body * 0.36, room: root.width - root.m * 2,
-        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.45, cy: root.top + root.body * 0.63,
+        x: root.m, y: root.top + root.body * 0.08,
+        size: root.body * 0.34, room: root.width - root.m * 2,
+        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.45, cy: root.top + root.body * 0.60,
         half: min(root.body * 0.36, (root.width - root.left - root.m * 2) * 0.31), floor: 1, form: root.tab == 0 ? 4 : 5,
         a: root.tab == 0 ? root.down : root.working ? 1 : 0,
         b: root.tab == 0 ? root.down : 0,

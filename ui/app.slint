@@ -2,7 +2,7 @@ import { Channel, Core, Entry, FileRow, Live, Preset, Process, Storage, Telemetr
 import { Ease, Scene, Stage, Theme } from "theme.slint";
 import { LineIcon } from "components/line_icon.slint";
 import { NexusLogo } from "components/nexus_logo.slint";
-import { Digits, Display, FocusRing, Headline, IconButton, Label, Note, Press, TextAction, Word } from "components/kit.slint";
+import { Digits, Display, FocusRing, Headline, IconButton, Label, Letters, Note, Press, TextAction } from "components/kit.slint";
 import { HomePage } from "pages/home_page.slint";
 import { AudioPage } from "pages/audio_page.slint";
 import { MonitorPage } from "pages/monitor_page.slint";
@@ -20,10 +20,13 @@ struct Section { page: int, title: string }
 component NavItem inherits Press {
     in property <string> title;
     in property <bool> active;
+    in property <bool> ringed;
+    // Part of the work going on behind this word, 0 for none.
+    in property <float> done;
     callback placed(length, length);
     out property <length> span: words.preferred-width;
     accessible-role: tab;
-    accessible-label: root.title;
+    accessible-label: root.title + (root.done > 0 ? ", " + round(root.done * 100) + "%" : "");
     accessible-item-selected: root.active;
     accessible-action-default => { root.clicked(); }
     width: words.preferred-width;
@@ -35,8 +38,17 @@ component NavItem inherits Press {
     changed at => { root.tell(); }
     changed span => { root.tell(); }
     init => { root.tell(); }
-    FocusRing { shown: root.focused; }
-    words := Word {
+    grouped: true;
+    FocusRing { shown: root.ringed; }
+    if root.done > 0 && !root.active: Rectangle {
+        x: 0;
+        y: parent.height - 3px;
+        height: 3px;
+        width: parent.width * clamp(root.done, 0, 1);
+        animate width { duration: Theme.normal; }
+        background: Theme.text-2;
+    }
+    words := Letters {
         height: 100%;
         width: self.preferred-width;
         text: root.title;
@@ -76,6 +88,8 @@ export component AppWindow inherits Window {
 
     in-out property <int> active-page;
     // Page numbers are stored in the settings file; only the order here is free to change.
+    // Where the open page stands in the row of sections.
+    property <int> place: root.active-page == 2 ? 1 : root.active-page == 1 ? 2 : root.active-page == 3 ? 3 : root.active-page == 4 ? 4 : root.active-page == 8 ? 5 : root.active-page == 5 ? 6 : root.active-page == 6 ? 7 : root.active-page == 7 ? 8 : 0;
     property <[Section]> sections: [
         { page: 0, title: @tr("Пульт") },
         { page: 2, title: @tr("Монитор") },
@@ -143,7 +157,7 @@ export component AppWindow inherits Window {
     }
     Display {
         visible: self.text != "";
-        on: self.text != "";
+        on: self.text != "" && title.up;
         x: root.width - Theme.margin - self.width;
         y: root.scene.y;
         width: self.text-width;
@@ -208,8 +222,26 @@ export component AppWindow inherits Window {
                         for s in root.sections: NavItem {
                             title: s.title;
                             active: root.active-page == s.page;
-                            clicked => { root.active-page = s.page; if (!self.focused) { shortcuts.focus(); } }
+                            ringed: rail.has-focus && root.active-page == s.page;
+                            done: Live.working && s.page == (Live.working-download ? 6 : 5) ? max(0.02, Live.fraction) : 0;
+                            clicked => { root.active-page = s.page; shortcuts.focus(); }
                             placed(x, w) => { mark.near = x; mark.far = x + w; }
+                        }
+                    }
+                    // One stop for the Tab key; the arrows walk through the sections.
+                    rail := FocusScope {
+                        focus-on-click: false;
+                        accessible-role: tab-list;
+                        accessible-label: @tr("Разделы");
+                        function walk(by: int) {
+                            if (root.place + by >= 0 && root.place + by < root.sections.length) { root.active-page = root.sections[root.place + by].page; }
+                        }
+                        key-pressed(e) => {
+                            if (e.text == Key.LeftArrow) { self.walk(-1); return accept; }
+                            if (e.text == Key.RightArrow) { self.walk(1); return accept; }
+                            if (e.text == Key.Home) { root.active-page = root.sections[0].page; return accept; }
+                            if (e.text == Key.End) { root.active-page = root.sections[root.sections.length - 1].page; return accept; }
+                            return reject;
                         }
                     }
                     // Both ends of the line travel at their own pace.

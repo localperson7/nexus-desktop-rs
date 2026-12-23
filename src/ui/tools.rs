@@ -220,6 +220,14 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         });
     });
 
+    let (weak, handle) = (app.as_weak(), rt.clone());
+    l.on_copy(move |line| {
+        report(&handle, &weak, async move {
+            automations::copy_text(&line, false).await?;
+            Ok(crate::lang::t("Команда скопирована").into())
+        });
+    });
+
     let problem = |app: &AppWindow| {
         let weak = app.as_weak();
         move |text: String| {
@@ -455,6 +463,17 @@ fn one_click_tools(app: &AppWindow, rt: &Handle) {
     });
 }
 
+/// What is left to read on the page after work that brought no file.
+fn ending(error: &str, stopped: bool, part: f32) -> String {
+    if !stopped {
+        crate::tr!("Не получилось: {}", error)
+    } else if part > 0.0 {
+        crate::tr!("Остановлено на {}%", (part * 100.0).round())
+    } else {
+        crate::lang::t(converter::STOPPED).into()
+    }
+}
+
 fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) -> Jobs {
     let l = app.global::<Live>();
     let (weak, handle) = (app.as_weak(), rt.clone());
@@ -471,6 +490,7 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
                 current.fetch_add(1, Ordering::Relaxed);
                 l.set_converted(false);
                 l.set_has_result_image(false);
+                l.set_job_note("".into());
                 if before.0 != source {
                     l.set_has_source_image(false);
                     let kind = std::path::Path::new(source.as_str())
@@ -607,6 +627,7 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
         }
         l.set_working(true);
         l.set_working_download(download);
+        l.set_job_note("".into());
         l.set_fraction(0.);
         l.set_media_speed("".into());
         l.set_media_eta("".into());
@@ -653,11 +674,22 @@ fn converter_tools(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
             drop(running);
             let _ = w.upgrade_in_event_loop(move |a| {
                 let l = a.global::<Live>();
+                let part = l.get_fraction();
                 l.set_working(false);
                 l.set_fraction(0.);
                 let path = match result {
                     Ok(path) => path,
-                    Err(e) => return toast(&a, Err(e)),
+                    Err(e) => {
+                        // Stopped by the user is an answer, not a mistake.
+                        let stopped = e == crate::lang::t(converter::STOPPED);
+                        l.set_job_download(download);
+                        l.set_job_failed(!stopped);
+                        l.set_job_note(ending(&e, stopped, part).into());
+                        if !stopped {
+                            toast(&a, Err(e));
+                        }
+                        return;
+                    }
                 };
                 if let Some((task, number)) = mine
                     && task.load(Ordering::Relaxed) == number

@@ -31,12 +31,12 @@ void main() {
 }";
 
 /// How many shifted pictures a resting one is averaged over.
-const REFINE: usize = 24;
+const REFINE: usize = 32;
 
 /// Sub-pixel offset of picture `i`: the Halton sequence covers a pixel evenly from the first few on.
 fn jitter(i: usize) -> [f32; 2] {
     let part = |base: usize| {
-        let (mut i, mut f, mut r) = (i % 16 + 1, 1.0, 0.0);
+        let (mut i, mut f, mut r) = (i % 32 + 1, 1.0, 0.0);
         while i > 0 {
             f /= base as f32;
             r += f * (i % base) as f32;
@@ -52,6 +52,8 @@ fn jitter(i: usize) -> [f32; 2] {
 struct Budget {
     /// Most pixels of one picture. A larger window is drawn coarser and put together from several.
     pixels: f32,
+    /// The same for the smooth picture they are put together into.
+    fine: f32,
     steps: f32,
     bounces: f32,
     glow: f32,
@@ -69,6 +71,7 @@ fn budget(quality: i32) -> Budget {
     match quality {
         0 => Budget {
             pixels: 8.3e6,
+            fine: f32::MAX,
             steps: 96.0,
             bounces: 2.0,
             glow: 0.10,
@@ -79,20 +82,23 @@ fn budget(quality: i32) -> Budget {
         },
         1 => Budget {
             pixels: 2.4e6,
+            fine: f32::MAX,
             steps: 72.0,
             bounces: 1.0,
             glow: 0.08,
             busy: Duration::ZERO,
-            idle: Some(Duration::from_micros(16_600)),
-            awake: Duration::from_secs(20),
+            // Close to sixty on every display: breathing alone is not worth more.
+            idle: Some(Duration::from_micros(17_400)),
+            awake: Duration::from_secs(15),
             follow: Duration::from_secs(3),
         },
         _ => Budget {
             pixels: 0.6e6,
+            fine: 2.1e6,
             steps: 56.0,
             bounces: 0.0,
             glow: 0.0,
-            busy: Duration::from_micros(16_600),
+            busy: Duration::from_micros(16_000),
             idle: None,
             awake: Duration::ZERO,
             follow: Duration::from_secs(10),
@@ -127,8 +133,8 @@ impl Pace {
         }
         self.sum += since;
         self.count += 1;
-        if self.count == 8 {
-            let mean = (self.sum / 8.0).clamp(1.0 / 360.0, 1.0 / 30.0);
+        if self.count == 32 {
+            let mean = (self.sum / 32.0).clamp(1.0 / 360.0, 1.0 / 30.0);
             // Faster is the truth at once; slower may only be a busy moment.
             self.period = if mean < self.period {
                 mean
@@ -139,10 +145,21 @@ impl Pace {
         }
     }
 
+    /// The refresh rate as displays are sold, 0 while it is not clear.
+    fn rate(&self) -> i32 {
+        const USUAL: [i32; 13] = [30, 50, 60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 360];
+        let is = 1.0 / self.period;
+        let near = |hz: &&i32| (is / **hz as f32 - 1.0).abs() < 0.035;
+        USUAL.iter().find(near).copied().unwrap_or(0)
+    }
+
     /// Whole refreshes between two pictures that are at least `gap` apart. Whole ones, because an
     /// uneven rhythm looks worse than a slower one.
-    fn stride(&self, gap: Duration) -> f32 {
-        (gap.as_secs_f32() / self.period + 0.15).floor().max(1.0)
+    /// The limit chosen by the user is never exceeded.
+    fn stride(&self, gap: Duration, limit: Duration) -> f32 {
+        let wanted = (gap.as_secs_f32() / self.period + 0.15).floor();
+        let allowed = (limit.as_secs_f32() / self.period - 0.05).ceil();
+        wanted.max(allowed).max(1.0)
     }
 
     /// The time step belonging to a picture: the display shows them evenly, even when this code
@@ -225,6 +242,10 @@ pub struct Venom {
     settle: glow::Program,
     canvas: Canvas,
     pace: Pace,
+    /// How many refreshes in a row were asked for.
+    chain: u8,
+    /// Refreshes one picture has to itself.
+    share: f32,
     relief: Relief,
     /// Which shift of the samples the last picture used.
     frame: usize,
@@ -257,6 +278,10 @@ const CLOCK: f64 = 2000.0 * std::f64::consts::PI;
 struct Clock {
     last: Instant,
     drawn: Instant,
+    /// When the next picture is wanted.
+    due: Instant,
+    /// When the magnet last moved over the matter.
+    touched: Instant,
     /// Last event worth waking up for.
     event: Instant,
     /// Seconds of the matter's own time.
@@ -494,11 +519,15 @@ impl Venom {
                 settle,
                 canvas,
                 pace: Pace::default(),
+                chain: 0,
+                share: 1.0,
                 relief: Relief::default(),
                 frame: 0,
                 clock: Clock {
                     last: now,
                     drawn: now - Duration::from_secs(1),
+                    due: now,
+                    touched: now,
                     event: now,
                     time: 1.3,
                     pace: Spring::new(1.0),
@@ -549,6 +578,10 @@ impl Venom {
         self.draw_room(&saved, (size.width, size.height));
         saved.restore(&self.gl);
         self.timer.stop();
+        self.chain = match next {
+            Next::Refresh => self.chain.saturating_add(1),
+            _ => 0,
+        };
         match next {
             // The compositor calls back when it is ready for the next picture.
             Next::Refresh => app.window().request_redraw(),
@@ -596,7 +629,9 @@ impl Venom {
         let c = &mut self.clock;
         let since = (now - c.last).as_secs_f32();
         c.last = now;
-        self.pace.learn(since);
+        // Only pictures asked for one right after another tell how fast the display is.
+        self.pace
+            .learn(if self.chain > 1 { since } else { f32::MAX });
         let dt = self.pace.steady(since).min(0.05);
 
         let first = c.wish.is_none();
@@ -633,9 +668,8 @@ impl Venom {
         if (stage.get_body_x() - c.stage[0].at).abs() > 0.3 {
             stage.set_body_x(c.stage[0].at);
         }
-        let refresh = (1.0 / self.pace.period).round() as i32;
-        if (stage.get_refresh() - refresh).abs() > 1 {
-            stage.set_refresh(refresh);
+        if stage.get_refresh() != self.pace.rate() {
+            stage.set_refresh(self.pace.rate());
         }
         c.wish = Some(wish);
 
@@ -680,8 +714,12 @@ impl Venom {
             }
         }
         let c = &mut self.clock;
-        let gap = if c.moving() {
+        let sensors = matches!(c.morph.to, 0 | 2);
+        let gap = if c.travelling() || (c.moving() && !sensors) {
             Some(budget.busy)
+        } else if c.moving() {
+            // Only a reading has changed; it needs no more pictures than breathing does.
+            Some(budget.idle.unwrap_or(budget.busy))
         } else if c.pace.at > 0.0 || (c.work > 0.05 && !wish.still) {
             Some(budget.idle.unwrap_or(Duration::from_millis(100)))
         } else {
@@ -691,7 +729,7 @@ impl Venom {
             0 => Duration::ZERO,
             n => Duration::from_secs(1) / n.unsigned_abs(),
         };
-        let Some(gap) = gap.map(|gap| gap.max(least)) else {
+        let Some(gap) = gap else {
             if c.refined < REFINE {
                 c.refined += 1;
                 // Without motion the new scene stands there at once; otherwise the last moving
@@ -717,24 +755,32 @@ impl Venom {
         };
         c.refined = 0;
         let since = (now - c.drawn).as_secs_f32();
-        let stride = self.pace.stride(gap);
-        let period = self.pace.period;
-        let wait = |passed: f32| {
-            let left = (stride - 0.6) * period - passed;
-            if stride > 1.0 && left > 0.0 {
-                Next::After(Duration::from_secs_f32(left))
-            } else {
-                Next::Refresh
-            }
+        let stride = self.pace.stride(gap, least);
+        let period = Duration::from_secs_f32(self.pace.period);
+        let span = period.mul_f32(stride);
+        // Between two pictures the window is left alone: every wake-up draws all of it.
+        let wait = |due: Instant| match due.checked_duration_since(Instant::now()) {
+            Some(left) if stride > 1.0 => Next::After(left),
+            _ => Next::Refresh,
         };
-        if !resized && since < (stride - 0.5) * period {
-            return wait(since);
+        // Something quicker may have begun since the time was set.
+        c.due = c.due.min(c.drawn + span);
+        if !resized && now + period / 3 < c.due {
+            return wait(c.due);
         }
+        let late = now.saturating_duration_since(c.due);
+        c.due = if stride > 1.0 && late < period / 2 {
+            c.due
+        } else {
+            now
+        } + span;
         c.drawn = now;
+        self.share = stride;
+        let due = c.due;
         // The same softness in time whatever the rate is.
         let weight = (1.0 - (-since * 24.0).exp()).clamp(0.10, 0.7);
         self.picture(app, &budget, weight, false);
-        wait(now.elapsed().as_secs_f32())
+        wait(due)
     }
 
     /// Draws one picture and lays it over the previous ones with this `weight`.
@@ -745,7 +791,10 @@ impl Venom {
         let (w, h) = self.clock.window;
         let share = (budget.pixels / (w * h) as f32).sqrt().min(1.0) * self.relief.share;
         let sized = |v: u32| ((v as f32 * share) as i32).max(16);
-        let (size, raw) = ((w as i32, h as i32), (sized(w), sized(h)));
+        // The finished picture is as fine as the window, except where every pixel counts.
+        let fine = (budget.fine / (w * h) as f32).sqrt().min(1.0);
+        let full = |v: u32| ((v as f32 * fine) as i32).max(16);
+        let (size, raw) = ((full(w), full(h)), (sized(w), sized(h)));
         let Some(fresh) = self.canvas.fit(&self.gl, size, raw) else {
             return;
         };
@@ -855,7 +904,8 @@ impl Venom {
         if let Some(meter) = &mut self.meter
             && let Some(ms) = meter.stop(gl, measured)
         {
-            self.relief.note(ms / 1000.0 / self.pace.period);
+            self.relief
+                .note(ms / 1000.0 / (self.pace.period * self.share));
         }
         if let Some(image) = self.canvas.image() {
             app.global::<Stage>().set_matter(image);
@@ -979,8 +1029,8 @@ impl Clock {
             self.morph = Morph::new(wish.form);
             self.a = [wish.a.map(Spring::new); 2];
             self.b = [wish.b; 2];
-        } else if wish.form != self.morph.to {
-            let back = self.morph.moving() && wish.form == self.morph.from;
+        } else {
+            let back = self.morph.moving();
             if self.morph.go(wish.form) {
                 self.a.swap(0, 1);
                 self.b.swap(0, 1);
@@ -1004,7 +1054,7 @@ impl Clock {
         let step = if wish.form == 0 { 0.04 } else { 0.008 };
         let far = |s: &Spring, v: f32, by: f32| (s.goal - v).abs() > by;
         let changed = self.a[1].iter().zip(wish.a).any(|(s, v)| far(s, v, step))
-            || (wish.form == 2 && (0..self.bars.len()).any(|i| far(&self.bars[i], level(i), 0.04)));
+            || (wish.form == 2 && (0..self.bars.len()).any(|i| far(&self.bars[i], level(i), 0.10)));
         let due = !sensors || now - self.followed >= budget.follow;
         if self.morph.to == wish.form && (self.event == now || (changed && due)) {
             self.followed = now;
@@ -1037,6 +1087,9 @@ impl Clock {
             if self.mouse[2].at < 0.02 {
                 self.mouse[0].jump(x);
                 self.mouse[1].jump(y);
+            }
+            if (self.mouse[0].goal - x).abs() + (self.mouse[1].goal - y).abs() > 0.004 {
+                self.touched = now;
             }
             self.mouse[0].goal = x;
             self.mouse[1].goal = y;
@@ -1164,7 +1217,10 @@ impl Clock {
         // A running task keeps the matter moving; without a task it soon falls asleep.
         let awake = !still
             && budget.idle.is_some()
-            && (self.work > 0.05 || self.mouse[2].goal > 0.0 || now - self.event < budget.awake);
+            && (self.work > 0.05
+                || self.held
+                || now - self.touched < Duration::from_secs(4)
+                || now - self.event < budget.awake);
         self.pace.goal = f32::from(u8::from(awake));
         if still {
             self.pace.jump(0.0);
@@ -1180,18 +1236,22 @@ impl Clock {
         let time = match (writes, self.morph.from) {
             (true, _) => 0.24,
             (_, TIDE | THOUGHT) => 0.60,
-            _ => 0.95,
+            _ => 0.75,
         };
         self.morph.step(time, dt);
         self.a[1].iter_mut().for_each(|s| s.step(6.5, dt));
         self.bars.iter_mut().for_each(|s| s.step(9.0, dt));
         // Letters wait for the wave, so it hurries.
-        let rates = if writes { [12.0, 30.0, 16.0] } else { [6.0; 3] };
+        let rates = if writes {
+            [12.0, 30.0, 16.0]
+        } else {
+            [9.0, 9.0, 8.0]
+        };
         for (s, rate) in self.stage.iter_mut().zip(rates) {
             s.step(rate, dt);
         }
         self.floor.step(6.0, dt);
-        self.dark.step(9.0, dt);
+        self.dark.step(26.0, dt);
         self.life.step(3.2, dt);
         self.mouse[0].step(15.0, dt);
         self.mouse[1].step(15.0, dt);
@@ -1319,17 +1379,28 @@ mod tests {
     fn pictures_keep_step_with_the_display() {
         for hz in [60.0, 120.0, 144.0, 165.0, 240.0] {
             let mut pace = Pace::default();
-            for i in 0..400 {
+            for i in 0..3000 {
                 pace.learn((1.0 + 0.1 * (i as f32).sin()) / hz);
+                // A pause in between says nothing about the display.
+                if i % 90 == 0 {
+                    pace.learn(f32::MAX);
+                }
             }
             assert!(
                 (pace.period * hz - 1.0).abs() < 0.04,
                 "{hz}: {}",
                 pace.period
             );
-            assert_eq!(pace.stride(Duration::ZERO), 1.0);
-            let rate = 1.0 / (pace.period * pace.stride(Duration::from_secs(1) / 60));
-            assert!((58.0..=125.0).contains(&rate), "{hz}: {rate}");
+            assert_eq!(pace.rate(), hz as i32);
+            let none = Duration::ZERO;
+            assert_eq!(pace.stride(none, none), 1.0);
+            for limit in [30, 60, 120] {
+                let rate = 1.0 / (pace.period * pace.stride(none, Duration::from_secs(1) / limit));
+                assert!(rate <= limit as f32 * 1.04, "{hz}: {rate} > {limit}");
+                assert!(rate > limit as f32 * 0.6 || rate > hz * 0.9, "{hz}: {rate}");
+            }
+            let calm = 1.0 / (pace.period * pace.stride(Duration::from_micros(17_400), none));
+            assert!((50.0..=81.0).contains(&calm), "{hz}: {calm}");
             // Called a little late, the motion still takes one whole step.
             assert_eq!(pace.steady(1.3 / hz), pace.period);
         }
@@ -1337,9 +1408,9 @@ mod tests {
 
     #[test]
     fn samples_cover_the_pixel_evenly() {
-        let all: Vec<_> = (0..16).map(jitter).collect();
+        let all: Vec<_> = (0..32).map(jitter).collect();
         for axis in 0..2 {
-            let mean = all.iter().map(|j| j[axis]).sum::<f32>() / 16.0;
+            let mean = all.iter().map(|j| j[axis]).sum::<f32>() / 32.0;
             assert!(mean.abs() < 0.06, "{mean}");
             assert!(all.iter().all(|j| j[axis].abs() <= 0.5));
         }

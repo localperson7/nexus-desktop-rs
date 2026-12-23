@@ -1,7 +1,7 @@
 import { Ease, Stage, Theme } from "../theme.slint";
 import { Live } from "../live.slint";
-import { Compare, FileList, JobProgress, Portion } from "../components/files.slint";
-import { Arrive, Button, Display, Foot, FocusRing, Label, Note, Page, Press, TextAction, Word } from "../components/kit.slint";
+import { Compare, FileList, JobNote, JobProgress, Portion } from "../components/files.slint";
+import { Arrive, Button, Command, Display, Foot, FocusRing, Label, Note, Page, Press, TextAction, Word } from "../components/kit.slint";
 
 component Format inherits Press {
     in property <string> text;
@@ -11,6 +11,10 @@ component Format inherits Press {
     accessible-label: root.text;
     accessible-checkable: true;
     accessible-checked: root.chosen;
+    accessible-enabled: root.enabled;
+    // While the work goes on, only what is being made stays bright.
+    opacity: root.enabled || root.chosen ? 1 : 0.4;
+    animate opacity { duration: Theme.normal; }
     accessible-action-default => { root.clicked(); }
     weight: 0.8;
     width: word.text-width;
@@ -25,7 +29,7 @@ component Format inherits Press {
         width: 100%;
         size: root.size;
         text: root.text;
-        ink: root.chosen ? Theme.text-1 : root.hovered ? Theme.text-2 : Theme.text-3.with-alpha(0.75);
+        ink: root.chosen ? Theme.text-1 : root.hovered ? Theme.text-2 : Theme.text-3;
         animate ink { duration: Theme.normal; }
     }
     Rectangle {
@@ -58,8 +62,8 @@ export component ConverterPage inherits Page {
         // the second as the work goes on.
         word: Live.source != "" && Live.source-kind != "" ? Live.source-kind : @tr("ФАЙЛ"), end: root.names[root.format].to-uppercase(),
         reserve: "FLAC",
-        x: root.m, y: root.top + root.body * 0.095,
-        size: min(root.body * 0.40, root.width * 0.205), room: root.width * 0.40,
+        x: root.m, y: root.top + root.body * 0.08,
+        size: min(root.body * 0.36, root.width * 0.205), room: root.width * 0.40,
         cx: root.width * 0.553, cy: root.top + root.body * 0.27,
         half: min(root.body * 0.30, root.width * 0.118), floor: 0, form: 5,
         a: root.mine ? 1 : Live.source != "" ? 0.55 : 0,
@@ -85,6 +89,7 @@ export component ConverterPage inherits Page {
                             size: min(root.body * 0.105, root.left * 0.115);
                             text: root.names[k * 3 + i];
                             chosen: root.format == k * 3 + i;
+                            enabled: !root.mine;
                             clicked => { root.format = k * 3 + i; }
                         }
                     }
@@ -95,7 +100,7 @@ export component ConverterPage inherits Page {
                 label: @tr("Качество");
                 model: [@tr("Высокое"), @tr("Среднее"), @tr("Меньше файл")];
                 index <=> root.quality;
-                enabled: !root.lossless;
+                enabled: !root.lossless && !root.mine;
             }
             if root.lossless: Note { text: @tr("{} сохраняет без потерь", root.names[root.format]); }
         }
@@ -106,7 +111,21 @@ export component ConverterPage inherits Page {
         x: root.width - root.m - root.right; y: root.top + root.body * 0.545;
         width: root.right; height: root.bottom - self.y - Theme.u * 3;
         VerticalLayout {
+            // Nothing chosen yet: the first step stands where its result will be.
+            if Live.source == "" && !root.mine && Live.conversions.length == 0: HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Выбрать файл");
+                    icon: "file";
+                    primary: true;
+                    weight: 1.4;
+                    height: Theme.u * 14;
+                    enabled: !Live.working && Live.has-ffmpeg;
+                    clicked => { Live.pick(); }
+                }
+            }
             if root.mine: JobProgress { name: @tr("Преобразование"); }
+            if !root.mine && Live.job-note != "" && !Live.job-download: JobNote { }
             if root.pictures: Compare {
                 height: root.body * (Live.conversions.length > 0 ? 0.25 : 0.38);
                 vertical-stretch: 0;
@@ -130,18 +149,18 @@ export component ConverterPage inherits Page {
         HorizontalLayout {
             spacing: Theme.u * 6;
             horizontal-stretch: 1;
+            if !Live.has-ffmpeg: Command { text: @tr("Нужен ffmpeg"); line: "sudo pacman -S ffmpeg"; copied(t) => { Live.copy(t); } }
             if Live.source != "": TextAction { text: @tr("Другой файл"); icon: "file"; enabled: !root.mine; clicked => { Live.pick(); } }
             Note {
                 horizontal-stretch: 1;
                 min-width: 0px;
                 wrap: no-wrap;
                 overflow: elide;
-                text: !Live.has-ffmpeg ? @tr("Нужен ffmpeg: sudo pacman -S ffmpeg")
-                    : Live.working && Live.working-download ? @tr("Начнётся после загрузки видео")
+                text: Live.working && Live.working-download ? @tr("Начнётся после загрузки видео")
                     : Live.source == "" ? "" : @tr("{} → {}, папка {}", Live.source-name, Live.destination-name, Live.destination-folder);
             }
         }
-        VerticalLayout {
+        if Live.source != "" || Live.conversions.length > 0 || root.mine: VerticalLayout {
             alignment: center;
             Button {
                 text: Live.source == "" ? @tr("Выбрать файл") : @tr("Преобразовать");

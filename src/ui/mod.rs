@@ -49,7 +49,7 @@ fn toast(app: &AppWindow, result: Result<String, String>) {
     } else {
         stage.set_cheers(stage.get_cheers().wrapping_add(1));
     }
-    let time = Duration::from_secs(if l.get_toast_error() { 7 } else { 4 });
+    let time = Duration::from_secs(if l.get_toast_error() { 12 } else { 6 });
     let weak = app.as_weak();
     slint::Timer::single_shot(time, move || {
         if let Some(app) = weak.upgrade() {
@@ -106,7 +106,7 @@ fn show_telemetry(app: &AppWindow, snap: &TelemetrySnapshot) {
     t.set_cpu_model(snap.cpu.model_name.clone().into());
     t.set_cpu_cores_text(
         crate::tr!(
-            "{} ядер, {} потоков",
+            "Ядер: {}, потоков: {}",
             snap.cpu.physical_cores,
             snap.cpu.logical_cores
         )
@@ -213,6 +213,7 @@ fn wire_plot(app: &AppWindow) -> Rc<RefCell<HistoryRing>> {
     let stage = app.global::<Stage>();
     stage.on_orbit(|part, w, h| orbit(part, w, h).into());
     stage.on_scramble(|text, phase, large| crate::lang::scramble(&text, phase, large).into());
+    stage.on_bearing(|text| crate::lang::bearing(&text));
     stage.on_veil(|text, front| crate::lang::veil(&text, front).into());
     history
 }
@@ -354,6 +355,11 @@ pub fn run_app(
         sensors.force_refresh.notify_one();
         assistants.notify_one();
         tray::respeak();
+        // A paused reading is not sent again, so the last one is said once more.
+        if let Some(snap) = LAST.with_borrow(Clone::clone) {
+            show_telemetry(&app, &snap);
+        }
+        app.global::<Live>().set_chat_state("".into());
         #[cfg(feature = "demo")]
         demo::fill(&app);
     });
@@ -442,6 +448,7 @@ pub fn run_app(
                 }
                 *history.borrow_mut() = snap.history.clone();
                 show_telemetry(&app, &snap);
+                LAST.set(Some(snap));
                 let t = app.global::<Telemetry>();
                 t.set_tick(t.get_tick().wrapping_add(1));
                 app.window().request_redraw();
@@ -557,6 +564,8 @@ type Shared = (
 thread_local! {
     /// UI-thread state for samples that arrive from the telemetry task.
     static UI: RefCell<Option<Rc<Shared>>> = const { RefCell::new(None) };
+    /// The last readings on screen, to say them again in another language.
+    static LAST: RefCell<Option<telemetry::TelemetrySnapshot>> = const { RefCell::new(None) };
     /// The word on screen: leaving a state takes more than entering it.
     static STATE: std::cell::Cell<state::State> = const { std::cell::Cell::new(state::State::Unknown) };
 }

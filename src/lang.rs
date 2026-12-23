@@ -61,6 +61,11 @@ pub fn t(russian: &str) -> &str {
     }
 }
 
+/// The English of a sentence, whatever language is spoken now.
+pub fn english_of(russian: &str) -> Option<&'static str> {
+    WORDS.get(russian).map(String::as_str)
+}
+
 /// `t` with values put in the places of `{}`.
 #[macro_export]
 macro_rules! tr {
@@ -106,16 +111,16 @@ fn read(po: &str) -> HashMap<String, String> {
 }
 
 /// Letters of both alphabets grouped by width, in the two typefaces of the interface. A letter is
-/// only ever replaced by one of its own group, so a line keeps its length while it changes.
-const LARGE: [&str; 8] = [
-    "IJijlfг",
-    "rtLszГвзт",
-    "EFSTZabcdeghknopquvxyЕТабеийклнопрсухчьэя",
-    "BPRXYБВЗРУХЬЭЯцъ",
-    "ACDGHKNOQUVАИЙКЛНОПСЧЪдм",
-    "ДЦwфшю",
-    "MmМФжщы",
-    "WШЫЖЩЮ",
+/// only ever replaced by one of its own group, so a line keeps its length while it changes. Large
+/// words keep their small letters and those with tails, which would strike what stands below.
+const LARGE: [&str; 7] = [
+    "IJ",
+    "LГ",
+    "EFSTZЕТ",
+    "BPRXYБВЗРУХЬЭЯ",
+    "ACDGHKNOUVАИКЛНОПСЧЪ",
+    "MМФ",
+    "WШЫЖЮ",
 ];
 const SMALL: [&str; 8] = [
     "ijlIJr",
@@ -137,7 +142,7 @@ fn noise(a: u32, b: u32) -> u32 {
 
 /// Another letter as wide as `c`. Digits, signs and spaces stay what they are.
 fn stranger(c: char, large: bool, seed: u32) -> char {
-    let groups = if large { &LARGE } else { &SMALL };
+    let groups: &[&str] = if large { &LARGE } else { &SMALL };
     let Some(group) = groups.iter().find(|g| g.contains(c)) else {
         return c;
     };
@@ -157,8 +162,8 @@ pub fn scramble(text: &str, phase: f32, large: bool) -> String {
         1.0 - (2.0 - 2.0 * phase).powi(3) / 2.0
     };
     let last = text.chars().count().saturating_sub(1).max(1) as f32;
-    // A new letter every 64 ms of 880.
-    let tick = (phase * 13.75) as u32;
+    // A new letter every 75 ms or so.
+    let tick = (phase * if large { 6.0 } else { 10.0 }) as u32;
     text.chars()
         .enumerate()
         .map(|(i, c)| {
@@ -169,6 +174,16 @@ pub fn scramble(text: &str, phase: f32, large: bool) -> String {
             }
         })
         .collect()
+}
+
+/// Empty room left of the first letter in the large typeface, in parts of its size.
+pub fn bearing(text: &str) -> f32 {
+    match text.chars().next() {
+        Some('А' | 'A' | 'Д' | 'Л' | 'Ж' | 'У' | 'Х' | 'X' | 'Y' | 'V') => 0.007,
+        Some('Т' | 'T' | 'W' | 'Э' | 'З' | 'Ъ') => 0.015,
+        Some('С' | 'C' | 'О' | 'O' | 'S' | 'Ф' | 'G' | 'Q') => 0.022,
+        _ => 0.035,
+    }
 }
 
 /// A word that the matter is laying down or taking away: only the letters up to `front` are
@@ -198,7 +213,7 @@ mod tests {
         assert_eq!(scramble(text, 1.0, true), text);
         assert_eq!(scramble(text, 0.97, true), text, "к концу всё на месте");
         let width = |s: &str, large: bool| -> Vec<_> {
-            let groups = if large { &LARGE } else { &SMALL };
+            let groups: &[&str] = if large { &LARGE } else { &SMALL };
             s.chars()
                 .map(|c| groups.iter().position(|g| g.contains(c)))
                 .collect()
@@ -232,6 +247,35 @@ mod tests {
     }
 
     /// Every sentence of the program has its English, and it takes the same values.
+    #[test]
+    fn sentences_that_are_compared_agree_in_both_languages() {
+        for english in [false, true] {
+            speak_english(english);
+            assert_eq!(
+                crate::tr!("Не найден {}", "hyprlock"),
+                t("Не найден hyprlock")
+            );
+            assert!(crate::tr!("Не найден {}", "slurp").starts_with(t("Не найден")));
+            assert_eq!(
+                format!("checkupdates: {}", crate::tr!("код {}", 2)),
+                t("checkupdates: код 2")
+            );
+        }
+        speak_english(true);
+        for text in [
+            crate::converter::STOPPED,
+            crate::automations::mail::OFFLINE,
+            "Соединение с почтой прервано",
+            "Сначала выделите текст в поле ввода",
+            "Слева от курсора нет слова",
+            "Пн",
+            "Вс",
+        ] {
+            assert_ne!(t(text), text);
+        }
+        speak_english(false);
+    }
+
     #[test]
     fn nothing_is_left_untranslated() {
         fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {

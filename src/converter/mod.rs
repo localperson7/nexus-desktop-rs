@@ -9,6 +9,9 @@ use tokio::{
     process::Command,
 };
 
+/// The answer of a job that the user stopped.
+pub const STOPPED: &str = "Остановлено";
+
 pub fn output(path: &Path, format: usize) -> Result<PathBuf> {
     let ext = [
         "mp4", "webm", "gif", "mp3", "wav", "flac", "png", "jpg", "webp",
@@ -316,7 +319,7 @@ pub async fn run(
     if finished.is_none() {
         drop(leftovers);
         let _ = child.wait().await;
-        return Err(crate::lang::t("Остановлено").into());
+        return Err(crate::lang::t(STOPPED).into());
     }
     leftovers.group = None;
     if finished.is_some_and(|s| s.success()) {
@@ -427,7 +430,7 @@ async fn converts_odd_sizes_and_cleans_up() {
     let copy = dir.path().join("stop.gif");
     std::fs::copy(&src, &copy).unwrap();
     let stopped = run(job(&copy), std::future::ready(()), |_, _, _| {}).await;
-    assert_eq!(stopped.unwrap_err(), "Остановлено");
+    assert_eq!(stopped.unwrap_err(), STOPPED);
     let names: Vec<_> = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|f| f.unwrap().file_name().into_string().unwrap())

@@ -140,6 +140,7 @@ fn diagnosis(app: &AppWindow, id: i32) -> (&'static str, String) {
 }
 
 pub(super) fn push(app: &AppWindow, user: bool, body: &str) {
+    reveal::finish(app);
     let l = app.global::<Live>();
     let entry = Entry {
         user,

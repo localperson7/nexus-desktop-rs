@@ -1,16 +1,6 @@
 import { Ease, Scene, Stage, Theme } from "../theme.slint";
 import { Entry, Live } from "../live.slint";
-import { Arrive, Bar, Button, Choice, ConfirmAction, Field, Foot, IconButton, Label, Note, Page, Pane, Scroll, ScrollMark, Select, SwitchRow, TextAction, Word, Working } from "../components/kit.slint";
-
-// The last paragraph comes to light in steps: each layer reaches a few words further and is
-// fainter, so words condense out of the air instead of popping up.
-component Layer inherits Text {
-    width: 100%;
-    color: Theme.text-1;
-    font-size: Theme.fs-m;
-    wrap: word-wrap;
-    accessible-role: none;
-}
+import { Arrive, Bar, Button, Choice, Command, ConfirmAction, Field, Foot, IconButton, Label, Note, Page, Pane, Scroll, ScrollMark, Select, SwitchRow, TextAction, Word, Working } from "../components/kit.slint";
 
 // Words of an answer. What is settled can be selected and copied while the rest is being written.
 component Answer inherits VerticalLayout {
@@ -27,11 +17,14 @@ component Answer inherits VerticalLayout {
         font-weight: root.entry.user ? 700 : 400;
         wrap: word-wrap;
     }
-    if root.entry.state == 2 && root.entry.far != "": Rectangle {
-        height: far.preferred-height;
-        far := Layer { y: 1px; text: root.entry.far; opacity: 0.30; }
-        Layer { text: root.entry.near; opacity: 0.45; }
-        Layer { text: root.entry.draft; }
+    // The last paragraph comes to light in steps: the newest words are the faintest, so they
+    // condense out of the air instead of popping up. The two greys belong to the two themes.
+    if root.entry.state == 2 && root.entry.draft + root.entry.near + root.entry.far != "": StyledText {
+        default-color: Theme.text-1;
+        default-font-size: Theme.fs-m;
+        text: Theme.light
+            ? @markdown("\{root.entry.draft}<font color=\"#5b6167\">\{root.entry.near}</font><font color=\"#94999e\">\{root.entry.far}</font>")
+            : @markdown("\{root.entry.draft}<font color=\"#a5abb2\">\{root.entry.near}</font><font color=\"#656b72\">\{root.entry.far}</font>");
     }
     // The matter comes here to think.
     if root.entry.state == 1: Rectangle {
@@ -44,8 +37,8 @@ component Answer inherits VerticalLayout {
         if !Stage.live || Theme.reduced-motion: Working { x: 0; y: Theme.u * 2; size: Theme.u * 1.8; }
         if Theme.reduced-motion: Note { x: Theme.u * 20; y: Theme.u * 2; height: Theme.u * 6; text: @tr("Думает"); }
     }
-    if root.entry.state == 3: Note { text: @tr("Остановлено"); height: Theme.u * 8; }
-    if root.entry.state == 4: Note { text: @tr("Ответ не закончен"); height: Theme.u * 8; color: Theme.text-1; font-weight: 700; }
+    if root.entry.state == 3: Note { text: @tr("Остановлено"); height: Theme.u * 8; accessible-live-region: polite; }
+    if root.entry.state == 4: Note { text: @tr("Ответ не закончен"); height: Theme.u * 8; accessible-live-region: polite; color: Theme.text-1; font-weight: 700; }
 }
 
 export component IntelligencePage inherits Page {
@@ -62,9 +55,9 @@ export component IntelligencePage inherits Page {
     property <Scene> rest: {
         word: !root.talking ? @tr("СПРОСИТЕ") : root.stage-of == 1 ? @tr("ДУМАЕТ") : root.stage-of == 2 ? @tr("ПИШЕТ") : @tr("БЕСЕДА"),
         reserve: root.talking ? @tr("БЕСЕДА") : "",
-        x: root.m, y: root.top + root.body * 0.075,
+        x: root.m, y: root.top + root.body * 0.08,
         // Steps back once there is something to read.
-        size: root.talking ? root.body * 0.15 : root.body * 0.42, room: root.left + root.m,
+        size: root.talking ? root.body * 0.15 : root.body * 0.34, room: root.left + root.m,
         cx: root.width - root.m - root.side * (root.talking ? 0.50 : 0.66), cy: root.top + root.body * (root.talking ? 0.235 : 0.285),
         half: root.body * (root.talking ? 0.205 : 0.25), floor: 0, form: 3,
     };
@@ -84,14 +77,17 @@ export component IntelligencePage inherits Page {
     // Before the first question.
     if !root.talking: Arrive {
         on: root.on; order: 1;
-        x: root.m; y: root.top + root.body * 0.42;
+        x: root.m; y: root.top + root.body * 0.39;
         width: root.left; height: starts.preferred-height;
         starts := VerticalLayout {
             spacing: Theme.u * 3;
             Word { text: @tr("О компьютере или о приложенном журнале"); size: Theme.fs-xl; }
             Note {
                 font-size: Theme.fs-m;
-                text: Live.cloud ? @tr("Ответит {}. Вопрос уйдёт на {}", Live.remote-model != "" ? Live.remote-model : @tr("облачная модель"), Live.endpoint) : @tr("Вопросы не покидают этот компьютер");
+                property <bool> able: Live.cloud ? Live.cloud-ready : Live.ollama && Live.models.length > 0;
+                color: self.able ? Theme.text-2 : Theme.text-1;
+                font-weight: self.able ? 400 : 700;
+                text: !self.able ? (Live.cloud ? @tr("Сначала сохраните ключ справа") : @tr("Сначала нужна модель: справа есть локальная и облачная")) : Live.cloud ? @tr("Ответит {}. Вопрос уйдёт на {}", Live.remote-model != "" ? Live.remote-model : @tr("облачная модель"), Live.endpoint) : @tr("Вопросы не покидают этот компьютер");
             }
             HorizontalLayout {
                 alignment: start;
@@ -151,7 +147,7 @@ export component IntelligencePage inherits Page {
                 spacing: Theme.u * 2;
                 if Live.attachment-name != "": Label { text: @tr("Файл: {}", Live.attachment-name); font-weight: 700; }
                 if Live.attachment-name != "": IconButton { icon: "close"; label: @tr("Убрать файл"); width: Theme.u * 8; height: self.width; clicked => { Live.clear-attachment(); } }
-                Note { text: Live.chat-state; horizontal-stretch: 1; min-width: 0px; color: Theme.text-1; font-weight: 700; }
+                Note { accessible-live-region: polite; text: Live.chat-state; horizontal-stretch: 1; min-width: 0px; color: Theme.text-1; font-weight: 700; }
             }
             HorizontalLayout {
                 spacing: Theme.u * 2;
@@ -218,7 +214,8 @@ export component IntelligencePage inherits Page {
                         Bar { label: @tr("Загрузка модели"); value: Live.progress * 100; bold: true; height: Theme.u * 9; horizontal-stretch: 1; }
                         IconButton { icon: "stop"; label: @tr("Остановить загрузку"); clicked => { Live.stop(); } }
                     }
-                    if !Live.ollama: Note { text: @tr("Установите Ollama и запустите: systemctl start ollama"); }
+                    if !Live.ollama: Note { text: @tr("Установите и запустите Ollama"); }
+                    if !Live.ollama: Command { line: "sudo systemctl start ollama"; copied(t) => { Live.copy(t); } }
                 }
                 Pane {
                     on: Live.cloud;

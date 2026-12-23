@@ -153,4 +153,6 @@ export global Stage {
     // Letters on their way to their places (phase 0 to 1), and a word that is only partly there.
     pure callback scramble(string, float, bool) -> string;
     pure callback veil(string, float) -> string;
+    // How far the ink of the first letter stands from its left edge, in parts of the type size.
+    pure callback bearing(string) -> float;
 }

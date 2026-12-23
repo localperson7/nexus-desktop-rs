@@ -19,7 +19,7 @@ impl State {
         match self {
             Self::Unknown => crate::lang::t("НЕТ ДАННЫХ"),
             Self::Rest => crate::lang::t("ПОКОЙ"),
-            Self::Work => crate::lang::t("РАБОТА"),
+            Self::Work => crate::lang::t("В ДЕЛЕ"),
             Self::Load => crate::lang::t("НАГРУЗКА"),
             Self::Hot => crate::lang::t("ПЕРЕГРЕВ"),
         }

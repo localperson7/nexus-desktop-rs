@@ -1,6 +1,6 @@
 import { Ease, Theme } from "../theme.slint";
 import { Live, Preset } from "../live.slint";
-import { Arrive, Button, ConfirmAction, Digits, Field, FocusRing, Fold, Foot, Label, Note, Page, Press, Scroll, Slider, Switch, SwitchRow, TextAction, Word } from "../components/kit.slint";
+import { Arrive, Button, ConfirmAction, Digits, Field, FocusRing, Fold, Foot, Label, Letters, Note, Page, Press, Scroll, Slider, Switch, SwitchRow, TextAction, Word } from "../components/kit.slint";
 
 component Name inherits Press {
     in property <Preset> preset;
@@ -25,7 +25,7 @@ component Name inherits Press {
     HorizontalLayout {
         spacing: Theme.u * 4;
         padding-left: root.warm * Theme.u * 3;
-        Word { text: root.preset.title; size: Theme.fs-l; ink: root.active || root.hovered ? Theme.text-1 : Theme.text-2; animate ink { duration: Theme.normal; } horizontal-stretch: 0; min-width: self.preferred-width; }
+        Letters { text: root.preset.title; size: Theme.fs-l; ink: root.active || root.hovered ? Theme.text-1 : Theme.text-2; animate ink { duration: Theme.normal; } horizontal-stretch: 0; min-width: self.preferred-width; }
         Note { text: root.preset.description; horizontal-stretch: 1; min-width: 0px; wrap: no-wrap; overflow: elide; horizontal-alignment: right; }
         // How loud it will be, as a short scale.
         if root.preset.volume >= 0: VerticalLayout {
@@ -34,7 +34,7 @@ component Name inherits Press {
                 width: Theme.u * 16;
                 height: Theme.u * 2;
                 Rectangle { height: 1px; background: Theme.line-strong; }
-                Rectangle { x: 0; height: 3px; width: parent.width * root.preset.volume / 100 * (0.35 + 0.65 * root.warm); background: Theme.text-1; }
+                Rectangle { x: 0; height: 3px; width: parent.width * root.preset.volume / 100; background: root.warm > 0 ? Theme.text-1 : Theme.text-2; animate background { duration: Theme.normal; } }
             }
         }
         if root.preset.volume >= 0: Digits { y: (parent.height - self.height) / 2; width: Theme.u * 9; size: Theme.u * 6; value: root.preset.volume; ink: root.active || root.hovered ? Theme.text-1 : Theme.text-2; }
@@ -57,17 +57,17 @@ export component ProfilesPage inherits Page {
     scene: {
         // The matter takes the old name away and writes the new one.
         word: Live.profile-title.to-uppercase(), turn: root.at, reserve: @tr("СТРИМ / МЕДИА"),
-        x: root.m, y: root.top + root.body * 0.095,
-        size: root.body * 0.42, room: root.width - root.m * 2,
-        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.47, cy: root.top + root.body * 0.53,
-        half: min(root.body * 0.37, (root.width - root.left - root.m * 2) * 0.52), floor: 1,
+        x: root.m, y: root.top + root.body * 0.08,
+        size: root.body * 0.34, room: root.width - root.m * 2,
+        cx: root.width - root.m - (root.width - root.left - root.m * 2) * 0.47, cy: root.top + root.body * 0.49,
+        half: min(root.body * 0.41, (root.width - root.left - root.m * 2) * 0.55), floor: 1,
         form: root.at < 0 ? 13 : root.at < 5 ? 8 + root.at : 13,
         a: root.at < 5 ? 0 : mod(root.at * 0.37, 1),
     };
 
     Arrive {
         on: root.on; order: 1;
-        x: root.m; y: root.top + root.body * 0.40;
+        x: root.m; y: root.top + root.body * 0.375;
         width: root.left; height: root.bottom - self.y - Theme.u * 2;
         list := Scroll {
             width: 100%;
@@ -136,8 +136,8 @@ export component ProfilesPage inherits Page {
         Rectangle { horizontal-stretch: 1; }
         Note {
             wrap: no-wrap;
-            text: (root.now.quiet ? @tr("Без предупреждений") : "") + (root.now.reduced ? ", " + @tr("без анимаций") : "")
-                + (root.now.name == "Ночной" ? ", " + @tr("тёмная сцена") : "");
+            text: (root.now.quiet ? @tr("Без предупреждений") : "") + (root.now.reduced ? (root.now.quiet ? ", " + @tr("без анимаций") : @tr("Без анимаций")) : "")
+                + (root.now.name == "Ночной" ? (root.now.quiet || root.now.reduced ? ", " : "") + @tr("тёмная сцена") : "");
         }
     }
 }

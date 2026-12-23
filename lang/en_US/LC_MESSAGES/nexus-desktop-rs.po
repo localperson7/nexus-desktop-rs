@@ -20,7 +20,7 @@ msgid "Интеллект"
 msgstr "Assistant"
 
 msgid "Автоматика"
-msgstr "Shortcuts"
+msgstr "Automation"
 
 msgid "Профили"
 msgstr "Profiles"
@@ -89,7 +89,7 @@ msgid "Граница между исходной и готовой картин
 msgstr "Edge between the original and the finished picture"
 
 msgid "Точно удалить"
-msgstr "Really delete"
+msgstr "Delete for good?"
 
 msgid "Уровень, {}"
 msgstr "Level, {}"
@@ -221,7 +221,7 @@ msgid "Система"
 msgstr "System"
 
 msgid "Исправить раскладку"
-msgstr "Fix the layout"
+msgstr "Fix keyboard layout"
 
 msgid "ghbdtn станет «привет»"
 msgstr "ghbdtn becomes “привет”"
@@ -314,7 +314,7 @@ msgid "Когда загрузка 95% и выше"
 msgstr "At 95% load and above"
 
 msgid "Своя раскладка для программ"
-msgstr "A layout for each program"
+msgstr "Keyboard layout per app"
 
 msgid "Правила раскладки"
 msgstr "Layout rules"
@@ -418,9 +418,6 @@ msgstr "Finished files"
 msgid "Другой файл"
 msgstr "Another file"
 
-msgid "Нужен ffmpeg: sudo pacman -S ffmpeg"
-msgstr "Needs ffmpeg: sudo pacman -S ffmpeg"
-
 msgid "Начнётся после загрузки видео"
 msgstr "Starts after the video download"
 
@@ -491,7 +488,7 @@ msgid "ПИШЕТ"
 msgstr "WRITING"
 
 msgid "БЕСЕДА"
-msgstr "TALK"
+msgstr "CHAT"
 
 msgid "О компьютере или о приложенном журнале"
 msgstr "About this computer or an attached log"
@@ -562,9 +559,6 @@ msgstr "Downloading the model"
 msgid "Остановить загрузку"
 msgstr "Stop the download"
 
-msgid "Установите Ollama и запустите: systemctl start ollama"
-msgstr "Install Ollama and run: systemctl start ollama"
-
 msgid "Адрес сервера"
 msgstr "Server address"
 
@@ -608,7 +602,7 @@ msgid "Точно очистить"
 msgstr "Really clear"
 
 msgid "КАЧАЮ"
-msgstr "LOADING"
+msgstr "SAVING"
 
 msgid "СМОТРЮ"
 msgstr "LOOKING"
@@ -666,9 +660,6 @@ msgstr "Download"
 
 msgid "Скачать"
 msgstr "Download"
-
-msgid "Нужен yt-dlp: sudo pacman -S yt-dlp"
-msgstr "Needs yt-dlp: sudo pacman -S yt-dlp"
 
 msgid "Начнётся после преобразования файла"
 msgstr "Starts after the file is converted"
@@ -761,7 +752,7 @@ msgid "Без предупреждений"
 msgstr "No warnings"
 
 msgid "Без анимаций"
-msgstr "No motion"
+msgstr "No animations"
 
 msgid "Создать и включить"
 msgstr "Create and turn on"
@@ -790,12 +781,6 @@ msgstr "New profile"
 msgid "тёмная сцена"
 msgstr "dark scene"
 
-msgid "СВЕТ"
-msgstr "LIGHT"
-
-msgid "ТЕНЬ"
-msgstr "SHADOW"
-
 msgid "ЗАСТЫЛА"
 msgstr "FROZEN"
 
@@ -815,7 +800,7 @@ msgid "В ОКНЕ"
 msgstr "WINDOW"
 
 msgid "НЕ ВСЁ"
-msgstr "SOME"
+msgstr "MISSING"
 
 msgid "ВСЁ ЕСТЬ"
 msgstr "ALL SET"
@@ -889,17 +874,14 @@ msgstr "Economy"
 msgid "Кадры в секунду"
 msgstr "Frames per second"
 
-msgid "Экран обновляется {} раз"
-msgstr "The display refreshes {} times"
-
 msgid "Как экран"
 msgstr "Like the display"
 
 msgid "Начальный раздел"
-msgstr "First section"
+msgstr "Open at start"
 
 msgid "Опрос датчиков"
-msgstr "Sensor readings"
+msgstr "Read sensors"
 
 msgid "2 раза в секунду"
 msgstr "Twice a second"
@@ -1447,9 +1429,6 @@ msgstr "NO DATA"
 msgid "ПОКОЙ"
 msgstr "CALM"
 
-msgid "РАБОТА"
-msgstr "BUSY"
-
 msgid "ПЕРЕГРЕВ"
 msgstr "HOT"
 
@@ -1696,9 +1675,6 @@ msgstr "{} of {}"
 msgid " ГБ"
 msgstr " GB"
 
-msgid "{} ядер, {} потоков"
-msgstr "{} cores, {} threads"
-
 msgid "{} ГГц"
 msgstr "{} GHz"
 
@@ -1887,6 +1863,54 @@ msgstr "Check the address and the app password"
 
 msgid "файл настроек повреждён, копия уже есть: {}"
 msgstr "the settings file is damaged and there already is a copy: {}"
+
+msgid "Ядер: {}, потоков: {}"
+msgstr "Cores: {}, threads: {}"
+
+msgid "Частота экрана: {} Гц"
+msgstr "Display: {} Hz"
+
+msgid "СВЕТЛОЕ"
+msgstr "LIGHT"
+
+msgid "ТЁМНОЕ"
+msgstr "DARK"
+
+msgid "В ДЕЛЕ"
+msgstr "BUSY"
+
+msgid "Нужен ffmpeg"
+msgstr "ffmpeg is needed"
+
+msgid "Нужен yt-dlp"
+msgstr "yt-dlp is needed"
+
+msgid "Скопировать команду: {}"
+msgstr "Copy the command: {}"
+
+msgid "Команда скопирована"
+msgstr "Command copied"
+
+msgid "Сначала сохраните ключ справа"
+msgstr "Save a key first, on the right"
+
+msgid "Сначала нужна модель: справа есть локальная и облачная"
+msgstr "A model is needed first: choose a local or a cloud one on the right"
+
+msgid "Установите и запустите Ollama"
+msgstr "Install and start Ollama"
+
+msgid "Профиль: {}"
+msgstr "Profile: {}"
+
+msgid "Не получилось: {}"
+msgstr "It did not work: {}"
+
+msgid "Остановлено на {}%"
+msgstr "Stopped at {}%"
+
+msgid "Не удалось прочитать звук: {}"
+msgstr "Could not read the sound: {}"
 
 msgid "NEXUS Desktop\n\n  nexus-desktop-rs                 открыть окно\n  nexus-desktop-rs --tray          запустить в трее, без окна\n  nexus-desktop-rs --fix-layout    исправить раскладку выделенного текста\n  nexus-desktop-rs --fix-word      исправить последнее слово перед курсором\n  nexus-desktop-rs --ocr           скопировать текст с области экрана\n  nexus-desktop-rs --color-picker  скопировать цвет с экрана\n  nexus-desktop-rs --version       показать версию"
 msgstr "NEXUS Desktop\n\n  nexus-desktop-rs                 open the window\n  nexus-desktop-rs --tray          start in the tray, without a window\n  nexus-desktop-rs --fix-layout    correct the layout of the selected text\n  nexus-desktop-rs --fix-word      correct the last word before the cursor\n  nexus-desktop-rs --ocr           copy the text from an area of the screen\n  nexus-desktop-rs --color-picker  copy a colour from the screen\n  nexus-desktop-rs --version       show the version"

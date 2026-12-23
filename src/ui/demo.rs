@@ -29,7 +29,7 @@ pub(super) fn fill(app: &AppWindow) {
     t.set_ready(true);
     t.set_cpu(24.0);
     t.set_cpu_model("AMD Ryzen 7 9800X3D".into());
-    t.set_cpu_cores_text(say("8 ядер, 16 потоков"));
+    t.set_cpu_cores_text(crate::tr!("Ядер: {}, потоков: {}", 8, 16).into());
     t.set_cpu_temp("48 °C".into());
     t.set_cpu_freq(say("5,2 ГГц"));
     t.set_cores(model((0..16).map(|i| Core {
@@ -81,7 +81,7 @@ pub(super) fn fill(app: &AppWindow) {
     t.set_uptime(say("4 ч 12 мин"));
     t.set_clock(say("Вт, 22 декабря, 19:40"));
     t.set_self_memory(say("68 МБ"));
-    t.set_state(say("РАБОТА"));
+    t.set_state(say("В ДЕЛЕ"));
     t.set_state_note(say("Видеокарта загружена на 37%"));
     t.set_span(say("1 мин"));
     let history = wire_plot(app);

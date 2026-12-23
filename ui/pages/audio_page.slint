@@ -9,10 +9,10 @@ component Meter inherits HorizontalLayout {
     in property <string> sign;
     in property <string> db;
     property <float> now: clamp(root.level, 0, 1);
-    animate now { duration: 60ms; easing: ease-out; }
+    animate now { duration: Theme.reduced-motion ? 0ms : 60ms; easing: ease-out; }
     property <float> top;
     property <bool> falls;
-    animate top { duration: root.falls ? 500ms : 0ms; easing: ease-in; }
+    animate top { duration: root.falls && !Theme.reduced-motion ? 500ms : 0ms; easing: ease-in; }
     changed level => { if (root.level >= root.top) { root.falls = false; root.top = root.level; hold.running = false; hold.running = true; } }
     hold := Timer { interval: 900ms; running: false; triggered => { self.running = false; root.falls = true; root.top = root.level; } }
     spacing: Theme.u * 3;
@@ -41,7 +41,7 @@ component Strip inherits Rectangle {
     in property <Voice> v;
     in property <length> gap;
     out property <bool> focused: app.focused || mute.focused || unfold.focused;
-    property <length> own: Theme.u * (root.v.part ? 21 : 27);
+    out property <length> own: Theme.u * (root.v.part ? 25 : 27);
     // Slides in between its neighbours and out again when the program falls silent.
     property <float> shown;
     animate shown { duration: Theme.travel; easing: Ease.out; }
@@ -69,6 +69,7 @@ component Strip inherits Rectangle {
                     property <int> actual: root.v.volume;
                     changed actual => { if (!self.dragging) { self.value = min(100, self.actual); } }
                     init => { self.value = min(100, self.actual); }
+                    changing(x) => { if (self.dragging) { Live.glide-mix(root.v, x); } }
                     released(x) => { Live.mix(root.v, x); }
                 }
                 VerticalLayout {
@@ -76,7 +77,7 @@ component Strip inherits Rectangle {
                     horizontal-stretch: 1;
                     Digits {
                         size: Theme.u * (root.v.part ? 7.5 : 10);
-                        value: round(app.value);
+                        value: !app.dragging && root.v.volume > 100 ? root.v.volume : round(app.value);
                         held: app.dragging;
                         ink: root.v.muted ? Theme.text-3 : Theme.text-1;
                     }
@@ -93,7 +94,7 @@ component Strip inherits Rectangle {
                 }
             }
             HorizontalLayout {
-                height: Theme.u * 7;
+                height: Theme.u * (root.v.part ? 9 : 7);
                 vertical-stretch: 0;
                 spacing: Theme.u;
                 name := Label {
@@ -102,12 +103,15 @@ component Strip inherits Rectangle {
                     font-size: root.v.part ? Theme.fs-s : Theme.fs-m;
                     horizontal-stretch: 1;
                     min-width: 0px;
+                    // Tabs of one browser often begin alike.
+                    wrap: root.v.part ? word-wrap : no-wrap;
                 }
+                if root.v.many > 1: Note { text: root.v.many; font-size: Theme.fs-m; wrap: no-wrap; }
                 unfold := IconButton {
                     visible: root.v.many > 1;
                     width: root.v.many > 1 ? Theme.u * 7 : 0px;
                     height: Theme.u * 7;
-                    icon: root.v.open ? "close" : "layers";
+                    icon: root.v.open ? "back" : "right";
                     active: true;
                     enabled: root.v.many > 1;
                     label: root.v.open ? @tr("Свернуть: {}", root.v.name) : @tr("Звуков: {}. Показать по отдельности: {}", root.v.many, root.v.name);
@@ -125,7 +129,7 @@ export component AudioPage inherits Page {
     property <length> left: root.width * 0.40;
     scene: {
         word: !root.ready ? (Live.audio-state != "" ? @tr("НЕТ") : "") : root.channel.muted ? @tr("ВЫКЛ") : "",
-        digits: root.ready && !root.channel.muted, number: round(volume.value), held: volume.dragging,
+        digits: root.ready && !root.channel.muted, number: !volume.dragging && root.channel.volume > 100 ? root.channel.volume : round(volume.value), held: volume.dragging,
         x: root.m, y: root.top + root.body * 0.165,
         size: root.body * 0.47, room: root.width * 0.42,
         cx: root.width * 0.715, cy: root.top + root.body * 0.335, half: min(root.body * 0.36, root.width * 0.20), floor: 0, form: 1,
@@ -142,6 +146,7 @@ export component AudioPage inherits Page {
             label: Live.mic-mode ? @tr("Громкость микрофона") : @tr("Громкость выхода");
             enabled: root.ready;
             muted: root.channel.muted;
+            changing(v) => { Live.glide(Live.mic-mode, v); }
             released(v) => { Live.audio(Live.mic-mode, 0, v); }
             property <int> actual: root.channel.volume;
             changed actual => { if (!self.dragging) { self.value = clamp(self.actual, 0, 100); } }
@@ -205,7 +210,9 @@ export component AudioPage inherits Page {
         Rectangle { y: 0; height: 1px; background: Theme.line-strong; }
         if Live.voices.length == 0: VerticalLayout {
             alignment: center;
-            Word { text: Live.mixer != "" ? Live.mixer : @tr("Программы молчат"); size: Theme.fs-l; }
+            if Live.mixer == "": Word { text: @tr("Программы молчат"); size: Theme.fs-l; }
+            // What went wrong is said at once and plainly.
+            if Live.mixer != "": Label { text: Live.mixer; font-size: Theme.fs-l; font-weight: 700; }
             if Live.mixer != "": Note { text: @tr("Проверьте, запущен ли PipeWire"); font-size: Theme.fs-m; }
         }
         if Live.voices.length > 0: Rectangle {
@@ -230,7 +237,8 @@ export component AudioPage inherits Page {
                     alignment: start;
                     for s in Live.voices: strip := Strip {
                         v: s;
-                        gap: Theme.u * 7;
+                        // A few of them stand at ease, many stand close.
+                        gap: clamp(flick.width / max(1, Live.voices.length) - self.own, Theme.u * 7, Theme.u * 30);
                         // Reached with Tab, it comes into view.
                         changed focused => {
                             if (self.focused) { flick.content-x = clamp(flick.content-x, min(0px, flick.width - self.x - self.width), -self.x); }

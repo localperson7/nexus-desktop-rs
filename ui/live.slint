@@ -95,6 +95,13 @@ export global Live {
     callback run-ocr();
     callback run-color-picker();
     callback copy-otp();
+    callback copy(string);
+    // While a control is still being moved; only the last one counts.
+    callback glide(bool, int);
+    callback glide-mix(Voice, int);
+    in-out property <string> job-note;
+    in-out property <bool> job-failed;
+    in-out property <bool> job-download;
     callback clear-otp();
     callback save-gmail(string, string);
     callback forget-gmail();

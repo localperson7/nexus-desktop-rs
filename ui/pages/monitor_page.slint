@@ -1,7 +1,7 @@
 import { Ease, Stage, Theme } from "../theme.slint";
 import { Core, Live, Telemetry } from "../live.slint";
 import { HistoryChart } from "../components/charts.slint";
-import { Arrive, Bar, Digits, Foot, Label, Note, Page, Press, FocusRing, Scroll, TextAction, Word } from "../components/kit.slint";
+import { Arrive, Bar, Digits, Foot, Label, Note, Page, Press, Letters, FocusRing, Scroll, TextAction, Word } from "../components/kit.slint";
 
 // A number that is also a switch: it says what the chart below is about.
 component Metric inherits Press {
@@ -31,10 +31,10 @@ component Metric inherits Press {
             room: root.width - Theme.u * 4;
             value: root.value;
             unit: "%";
-            ink: root.chosen ? Theme.text-1 : root.hovered ? Theme.text-2 : Theme.text-3.with-alpha(0.75);
+            ink: root.chosen ? Theme.text-1 : root.hovered ? Theme.text-2 : Theme.text-3;
         }
         VerticalLayout {
-            Word { text: root.name; ink: root.chosen ? Theme.text-1 : Theme.text-2; }
+            Letters { text: root.name; ink: root.chosen ? Theme.text-1 : Theme.text-2; }
             Note { text: root.side; wrap: no-wrap; overflow: elide; }
         }
     }

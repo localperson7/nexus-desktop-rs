@@ -117,6 +117,14 @@ pub(super) fn channel(c: audio::Channel) -> Channel {
     }
 }
 
+/// While a control moves, only one command is on its way: the next one takes the place reached by
+/// then, and the last of all is sent when the hand lets go.
+fn glide(tx: &mpsc::Sender<Control>, command: Control) {
+    if tx.capacity() == tx.max_capacity() {
+        let _ = tx.try_send(command);
+    }
+}
+
 /// Fresh models never compare equal, and replacing one closes an open device menu.
 fn same_channel(a: &Channel, b: &Channel) -> bool {
     a.index == b.index
@@ -155,6 +163,10 @@ async fn controls(
             _ = tokio::time::sleep(Duration::from_secs(2)),
                 if now.visible && matches!(now.page, 1 | 6) => {}
         }
+        // More is waiting: reading everything again would only hold it up.
+        if !rx.is_empty() && error.is_none() {
+            continue;
+        }
         let now = *view.borrow_and_update();
         if let Some(e) = error {
             let _ = weak.upgrade_in_event_loop(move |a| toast(&a, Err(e)));
@@ -181,7 +193,7 @@ fn audio_problem(error: &str) -> String {
     if text.contains("connect") {
         crate::lang::t("Звуковой сервер не отвечает").into()
     } else {
-        error.into()
+        crate::tr!("Не удалось прочитать звук: {}", error)
     }
 }
 
@@ -281,6 +293,12 @@ pub(super) fn connect(
     rt.spawn(controls(app.as_weak(), view.clone(), rx));
     rt.spawn(meter(app.as_weak(), view));
 
+    let gliding = tx.clone();
+    l.on_glide(move |mic, v| glide(&gliding, Control::Audio(mic, Change::Volume(v))));
+    let gliding = tx.clone();
+    l.on_glide_mix(move |voice, v| {
+        glide(&gliding, Control::Mix(voice.id, voice.name.into(), v));
+    });
     let send = {
         let weak = app.as_weak();
         move |command: Control| {
