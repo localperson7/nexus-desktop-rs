@@ -1914,3 +1914,15 @@ msgstr "Could not read the sound: {}"
 
 msgid "NEXUS Desktop\n\n  nexus-desktop-rs                 открыть окно\n  nexus-desktop-rs --tray          запустить в трее, без окна\n  nexus-desktop-rs --fix-layout    исправить раскладку выделенного текста\n  nexus-desktop-rs --fix-word      исправить последнее слово перед курсором\n  nexus-desktop-rs --ocr           скопировать текст с области экрана\n  nexus-desktop-rs --color-picker  скопировать цвет с экрана\n  nexus-desktop-rs --version       показать версию"
 msgstr "NEXUS Desktop\n\n  nexus-desktop-rs                 open the window\n  nexus-desktop-rs --tray          start in the tray, without a window\n  nexus-desktop-rs --fix-layout    correct the layout of the selected text\n  nexus-desktop-rs --fix-word      correct the last word before the cursor\n  nexus-desktop-rs --ocr           copy the text from an area of the screen\n  nexus-desktop-rs --color-picker  copy a colour from the screen\n  nexus-desktop-rs --version       show the version"
+
+msgid "Код получен"
+msgstr "Code received"
+
+msgid "Распознать текст в области"
+msgstr "Read text in region"
+
+msgid "КОДЫ ВКЛ"
+msgstr "CODES ON"
+
+msgid "КОДЫ ВЫКЛ"
+msgstr "CODES OFF"

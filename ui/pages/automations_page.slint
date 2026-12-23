@@ -35,8 +35,7 @@ component Hotkey inherits Row {
 export component AutomationsPage inherits Page {
     property <int> tab;
     property <bool> mail-form;
-    property <string> code: Live.otp-code;
-    changed code => { if (root.code != "") { root.tab = 2; } }
+    changed tab => { groups.to-top(); }
     // The combination under the pointer, or the first one.
     property <int> seen;
     property <int> hovered: k0.seen ? 0 : k1.seen ? 1 : k2.seen ? 2 : k3.seen ? 3 : -1;
@@ -44,7 +43,7 @@ export component AutomationsPage inherits Page {
     property <bool> working: root.tab == 0 ? [Live.hotkey-layout, Live.hotkey-word, Live.hotkey-ocr, Live.hotkey-picker][root.seen]
         : root.tab == 1 ? Live.clean
         : root.tab == 2 ? Live.otp-dbus || Live.gmail-enabled
-        : root.tab == 3 ? Live.layout || Live.caffeine || Live.gpu
+        : root.tab == 3 ? Live.caffeine
         : Live.action-busy;
     property <length> left: max(root.width * 0.50, 460px);
     property <float> down: root.hovered >= 0 ? 1 : 0.12;
@@ -52,8 +51,8 @@ export component AutomationsPage inherits Page {
         // The combination the keys below stand for; on the other tabs, what the rules do now.
         word: root.tab == 0 ? ["SUPER SHIFT R", "SUPER SHIFT W", "SUPER SHIFT O", "SUPER ALT P"][root.seen]
             : root.tab == 1 ? (Live.clean ? @tr("ЧИСТО") : @tr("КАК ЕСТЬ"))
-            : root.tab == 2 ? (Live.otp-code != "" ? @tr("КОД ЕСТЬ") : root.working ? @tr("ЖДЁТ КОД") : @tr("БЕЗ КОДОВ"))
-            : root.tab == 3 ? (Live.caffeine ? @tr("НЕ СПИТ") : root.working ? @tr("ПО ПРАВИЛУ") : @tr("КАК ВСЕГДА"))
+            : root.tab == 2 ? (Live.otp-code != "" ? @tr("КОД ЕСТЬ") : root.working ? @tr("КОДЫ ВКЛ") : @tr("КОДЫ ВЫКЛ"))
+            : root.tab == 3 ? (Live.caffeine ? @tr("НЕ СПИТ") : @tr("КАК ВСЕГДА"))
             : Live.action-busy ? @tr("СЕЙЧАС") : @tr("РАЗОВО"),
         // The matter itself rewrites the word when the subject changes. All words are as large as
         // the longest one lets them be, so the heading keeps its size.
@@ -78,7 +77,7 @@ export component AutomationsPage inherits Page {
         on: root.on; order: 1;
         x: root.m; y: root.top + root.body * 0.365 + Theme.u * 13;
         width: root.left; height: root.bottom - self.y - Theme.u * 2;
-        Scroll {
+        groups := Scroll {
             width: 100%;
             height: 100%;
             Pane {
@@ -86,7 +85,20 @@ export component AutomationsPage inherits Page {
                 k0 := Hotkey { id: 0; title: @tr("Исправить раскладку"); does: @tr("ghbdtn станет «привет»"); keys: "Super+Shift+R"; caps: ["Super", "Shift", "R"]; on <=> Live.hotkey-layout; }
                 k1 := Hotkey { id: 1; title: @tr("Исправить последнее слово"); keys: "Super+Shift+W"; caps: ["Super", "Shift", "W"]; on <=> Live.hotkey-word; }
                 k2 := Hotkey { id: 2; title: @tr("Текст с экрана"); keys: "Super+Shift+O"; caps: ["Super", "Shift", "O"]; on <=> Live.hotkey-ocr; }
-                k3 := Hotkey { id: 3; title: @tr("Цвет с экрана"); keys: "Super+Alt+P"; caps: ["Super", "Alt", "P"]; last: true; on <=> Live.hotkey-picker; }
+                k3 := Hotkey { id: 3; title: @tr("Цвет с экрана"); keys: "Super+Alt+P"; caps: ["Super", "Alt", "P"]; on <=> Live.hotkey-picker; }
+                SwitchRow { title: @tr("Своя раскладка для программ"); last: true; checked <=> Live.layout; toggled => { Live.automate(); } }
+                Fold {
+                    open: Live.layout;
+                    VerticalLayout {
+                        HorizontalLayout {
+                            spacing: Theme.u * 4;
+                            rules := Field { text: Live.rules; label: @tr("Правила раскладки"); placeholder: "kitty=0,telegram=1"; accepted => { Live.rules = self.text; Live.automate(); } }
+                            Button { text: @tr("Сохранить"); enabled: rules.text != Live.rules; clicked => { Live.rules = rules.text; Live.automate(); } }
+                        }
+                        Note { text: @tr("Класс окна и номер раскладки: 0 первая, 1 вторая"); height: Theme.u * 11; }
+                        Rectangle { height: 1px; background: Theme.line; }
+                    }
+                }
             }
             Pane {
                 on: root.tab == 1;
@@ -162,21 +174,11 @@ export component AutomationsPage inherits Page {
             }
             Pane {
                 on: root.tab == 3;
-                SwitchRow { title: @tr("Не гасить экран"); checked <=> Live.caffeine; toggled => { Live.automate(); } }
-                SwitchRow { title: @tr("Предупреждать о нагрузке видеокарты"); note: @tr("Когда загрузка 95% и выше"); checked <=> Live.gpu; toggled => { Live.automate(); } }
-                SwitchRow { title: @tr("Своя раскладка для программ"); last: Live.layout; checked <=> Live.layout; toggled => { Live.automate(); } }
-                Fold {
-                    open: Live.layout;
-                    VerticalLayout {
-                        HorizontalLayout {
-                            spacing: Theme.u * 4;
-                            rules := Field { text: Live.rules; label: @tr("Правила раскладки"); placeholder: "kitty=0,telegram=1"; accepted => { Live.rules = self.text; Live.automate(); } }
-                            Button { text: @tr("Сохранить"); enabled: rules.text != Live.rules; clicked => { Live.rules = rules.text; Live.automate(); } }
-                        }
-                        Note { text: @tr("Класс окна и номер раскладки: 0 первая, 1 вторая"); height: Theme.u * 11; }
-                        Rectangle { height: 1px; background: Theme.line; }
-                    }
+                Row {
+                    title: @tr("Текст с экрана");
+                    TextAction { text: @tr("Выбрать"); label: @tr("Распознать текст в области"); clicked => { Live.run-ocr(); } }
                 }
+                SwitchRow { title: @tr("Не гасить экран"); checked <=> Live.caffeine; toggled => { Live.automate(); } }
                 Row {
                     title: @tr("Последний цвет с экрана");
                     note: Live.picked-hex;
@@ -187,6 +189,7 @@ export component AutomationsPage inherits Page {
             }
             Pane {
                 on: root.tab == 4;
+                SwitchRow { title: @tr("Предупреждать о нагрузке видеокарты"); note: @tr("Когда загрузка 95% и выше"); checked <=> Live.gpu; toggled => { Live.automate(); } }
                 Row {
                     title: @tr("Обновления пакетов");
                     note: @tr("Только проверка, ничего не устанавливается");
@@ -216,6 +219,10 @@ export component AutomationsPage inherits Page {
                 : root.tab == 2 ? @tr("NEXUS ищет в сообщениях только код и не хранит текст")
                 : root.tab == 3 ? @tr("Действуют, пока NEXUS запущен или свёрнут в трей")
                 : "";
+        }
+        if root.tab != 2 && Live.otp-code != "": TextAction {
+            text: @tr("Код получен");
+            clicked => { root.tab = 2; }
         }
     }
 }
