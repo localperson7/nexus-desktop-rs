@@ -62,7 +62,7 @@
 ## Требования
 
 - Linux с Wayland и видеокартой с OpenGL 3.3 или OpenGL ES 3. Без них вместо материи остаётся спокойный фон, остальное работает. Горячие клавиши, раскладка по окнам и размытие требуют **Hyprland 0.55 или новее** с конфигурацией на Lua.
-- Для сборки: Rust 1.88+ (проверено на 1.100), `gcc`, `pkgconf`, `openssl`, `fontconfig`, `libxkbcommon`.
+- Для сборки: Rust 1.88+ (проверено на 1.100), `git`, `base-devel`, `openssl`, `fontconfig`, `libxkbcommon`. Команда для CachyOS — в разделе «Установка».
 - Для отдельных функций, в разделе «Настройки» видно, чего не хватает:
 
 | Пакет | Для чего |
@@ -79,22 +79,51 @@
 | `pacman-contrib` | проверка обновлений |
 | `ollama` | локальный помощник |
 
-## Сборка и запуск
+## Установка на CachyOS и Arch Linux
 
-```fish
-cargo build --release
-./target/release/nexus-desktop-rs
+Команды работают в fish, bash и zsh.
+
+**1. Зависимости**
+
+```sh
+sudo pacman -Syu --needed git base-devel openssl fontconfig libxkbcommon
+command -v cargo >/dev/null || sudo pacman -S --needed rust
 ```
 
-Чтобы программа появилась в меню:
+Вторая строка ставит Rust, только если его ещё нет: пакеты `rust` и `rustup` конфликтуют. Если `cargo` отвечает `rustup could not choose a version of cargo to run`, выполните `rustup default stable`.
 
-```fish
+**2. Сборка** занимает несколько минут:
+
+```sh
+git clone https://github.com/localperson7/Untitled-Desktop.git
+cd Untitled-Desktop
+cargo build --release --locked
+```
+
+**3. Установка в меню** для текущего пользователя, без sudo:
+
+```sh
 install -Dm755 target/release/nexus-desktop-rs ~/.local/bin/nexus-desktop-rs
-install -Dm644 packaging/nexus-desktop.desktop ~/.local/share/applications/nexus-desktop.desktop
 install -Dm644 packaging/nexus-desktop.svg ~/.local/share/icons/hicolor/scalable/apps/nexus-desktop.svg
+install -Dm644 packaging/nexus-desktop.desktop ~/.local/share/applications/nexus-desktop.desktop
+sed -i "s|^Exec=.*|Exec=$HOME/.local/bin/nexus-desktop-rs|" ~/.local/share/applications/nexus-desktop.desktop
 ```
 
-Проверки:
+**4. Запуск** из меню («Untitled Desktop») или из терминала:
+
+```sh
+~/.local/bin/nexus-desktop-rs
+```
+
+Команда и файлы настроек сохранили прежнее имя `nexus-desktop-rs`. Чтобы запускать её без пути, добавьте `~/.local/bin` в `PATH`: в fish — `fish_add_path ~/.local/bin`.
+
+Необязательные программы из таблицы выше ставятся одной командой:
+
+```sh
+sudo pacman -S --needed wl-clipboard grim slurp tesseract tesseract-data-eng tesseract-data-rus hyprpicker wireplumber libpulse ffmpeg yt-dlp playerctl zenity pacman-contrib ollama
+```
+
+## Проверки
 
 ```fish
 cargo fmt --check
