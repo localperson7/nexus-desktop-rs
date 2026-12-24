@@ -146,7 +146,7 @@ export component HomePage inherits Page {
             Rectangle { height: 1px; background: Theme.line-strong; }
             Fact { name: @tr("Система"); value: Telemetry.os; }
             Fact { name: @tr("Работает"); value: Telemetry.uptime; last: root.height <= 700px; }
-            if root.height > 700px: Fact { name: @tr("NEXUS занимает"); value: Telemetry.self-memory; last: true; }
+            if root.height > 700px: Fact { name: @tr("Сама программа"); value: Telemetry.self-memory; last: true; }
         }
     }
 

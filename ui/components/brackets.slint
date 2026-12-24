@@ -1,0 +1,36 @@
+import { Theme, Stage } from "../theme.slint";
+
+// The mark of the series: ferrofluid brackets around an empty middle. The renderer keeps its spikes
+// moving together with the matter, see `src/ui/mark.rs`; without it they stand still.
+export component Brackets inherits Rectangle {
+    in property <length> size: 24px;
+    in property <color> ink: Theme.text-1;
+    width: root.size;
+    height: root.size;
+    accessible-role: image;
+    accessible-label: "Untitled Desktop";
+    function place() {
+        Stage.mark-x = root.absolute-position.x / 1px;
+        Stage.mark-y = root.absolute-position.y / 1px;
+        Stage.mark-size = root.size / 1px;
+    }
+    init => { root.place(); }
+    changed size => { root.place(); }
+    changed absolute-position => { root.place(); }
+    Path {
+        width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100;
+        fill: root.ink;
+        fill-rule: nonzero;
+        commands: Stage.mark;
+    }
+    hand := TouchArea {
+        // The pointer keeps pulling the matter while it is over the mark.
+        changed mouse-x => { Stage.pointer-x = (root.absolute-position.x + self.mouse-x) / 1px; }
+        changed mouse-y => { Stage.pointer-y = (root.absolute-position.y + self.mouse-y) / 1px; }
+        changed has-hover => { Stage.pointer-in = self.has-hover; }
+        clicked => {
+            Stage.mark-hits += 1;
+            Stage.tap({ x: root.absolute-position.x + self.mouse-x, y: root.absolute-position.y + self.mouse-y }, 0.6);
+        }
+    }
+}

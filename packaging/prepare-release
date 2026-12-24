@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 revision=$(git rev-parse HEAD)
-name=NEXUS-CachyOS-0.2.0-preview-$(git rev-parse --short HEAD)-x86_64
+name=Untitled-CachyOS-0.2.0-preview-$(git rev-parse --short HEAD)-x86_64
 [[ -z $(git status --porcelain) ]] || { echo 'Сначала сохраните изменения в Git'; exit 1; }
 (
   cd target

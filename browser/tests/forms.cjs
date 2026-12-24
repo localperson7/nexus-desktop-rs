@@ -31,7 +31,7 @@ test('minimal permissions, no site list or automatic scripts',()=>{
   for(const key of ['host_permissions','optional_permissions','optional_host_permissions','content_scripts','externally_connectable','web_accessible_resources'])
     assert.ok(!(key in m),key)
   const dir=path.join(__dirname,'../extension')
-  for(const f of ['popup.mjs','page.mjs','cleanup.js','popup.css','popup.html'])
+  for(const f of ['popup.mjs','mark.mjs','page.mjs','cleanup.js','popup.css','popup.html'])
     assert.doesNotMatch(fs.readFileSync(path.join(dir,f),'utf8'),/https?:\/\/|fetch\(|XMLHttp|sendBeacon|WebSocket|storage\.(?:local|sync)|\.submit\(/,f)
 })
 test('both languages say the same things and every string is used',()=>{
@@ -48,8 +48,16 @@ test('both languages say the same things and every string is used',()=>{
   for(const [,id] of code.matchAll(/data-text="(\w+)"/g))assert.ok(ru[id],id)
 })
 test('typefaces are the ones of the application',()=>{
-  for(const f of ['NexusDisplay-Black.ttf','NexusText-Regular.ttf','NexusText-Bold.ttf','OFL.txt'])
+  for(const f of ['Unbounded-SemiBold.ttf','GolosText-Regular.ttf','GolosText-Bold.ttf','OFL-Unbounded.txt','OFL-GolosText.txt'])
     assert.ok(fs.readFileSync(path.join(__dirname,'../extension/fonts',f)).equals(fs.readFileSync(path.join(__dirname,'../../ui/fonts',f))),f)
+})
+test('the mark rests, breathes and answers a click',async()=>{
+  const {brackets}=await import('../extension/mark.mjs')
+  const still=brackets()
+  assert.equal(still.match(/M/g).length,14)
+  assert.doesNotMatch(still,/NaN|undefined/)
+  assert.notEqual(brackets({time:1}),still)
+  assert.notEqual(brackets({time:1,burst:1}),brackets({time:1}))
 })
 test('page and path isolation',async()=>{
   assert.ok(allowed(page) && allowed('http://127.0.0.1:8080'))

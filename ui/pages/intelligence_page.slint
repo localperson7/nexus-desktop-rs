@@ -127,7 +127,7 @@ export component IntelligencePage inherits Page {
                         padding-top: Theme.u * (m.user ? 4 : 0);
                         padding-bottom: Theme.u * 4;
                         spacing: Theme.u * 4;
-                        Note { width: Theme.u * 22; text: m.user ? (Live.user-name != "" ? Live.user-name : @tr("Вы")) : "NEXUS"; wrap: no-wrap; overflow: elide; font-size: Theme.fs-m; vertical-alignment: top; }
+                        Note { width: Theme.u * 22; text: m.user ? (Live.user-name != "" ? Live.user-name : @tr("Вы")) : @tr("Интеллект"); wrap: no-wrap; overflow: elide; font-size: Theme.fs-m; vertical-alignment: top; }
                         Answer { horizontal-stretch: 1; entry: m; waits(at) => { root.thought = at; } }
                     }
                 }

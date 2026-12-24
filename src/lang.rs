@@ -113,24 +113,30 @@ fn read(po: &str) -> HashMap<String, String> {
 /// Letters of both alphabets grouped by width, in the two typefaces of the interface. A letter is
 /// only ever replaced by one of its own group, so a line keeps its length while it changes. Large
 /// words keep their small letters and those with tails, which would strike what stands below.
-const LARGE: [&str; 7] = [
-    "IJ",
-    "LГ",
-    "EFSTZЕТ",
-    "BPRXYБВЗРУХЬЭЯ",
-    "ACDGHKNOUVАИКЛНОПСЧЪ",
+const LARGE: [&str; 8] = [
+    "LFEЕ",
+    "ZPРЬTТSБ",
+    "ЗRЯXХKКBUВЧ",
+    "УYDVПCС",
+    "HНЭAАGOОN",
+    "ИЛЪ",
     "MМФ",
-    "WШЫЖЮ",
+    "WШЖ",
 ];
-const SMALL: [&str; 8] = [
-    "ijlIJr",
-    "ftгтLszГвь",
-    "EFabcegkvxyЕадезклсухчэя",
-    "PSTXYZdhnopquБРТУХЬбийнопрцъ",
-    "ABKRVАВЗКЭЯ",
-    "CDGOQUДЛОСЧмHNИЙНПЦЪ",
-    "wжфыюMМшщ",
-    "mФЫWЖШЮЩ",
+const SMALL: [&str; 13] = [
+    "ij",
+    "Il",
+    "fr",
+    "гт",
+    "zзьscсэ",
+    "xхJчvyГуakавLякeел",
+    "FбZoопuдъEЕийнbdghnpqрTТц",
+    "SYЗPРЬXХБABVАВУЧCRСЭ",
+    "ЯKDКGЛмUДы",
+    "ЪOQОфПHNИЙНЦю",
+    "жwшщ",
+    "MМФmЫ",
+    "ЮWЖШЩ",
 ];
 
 fn noise(a: u32, b: u32) -> u32 {
@@ -179,10 +185,11 @@ pub fn scramble(text: &str, phase: f32, large: bool) -> String {
 /// Empty room left of the first letter in the large typeface, in parts of its size.
 pub fn bearing(text: &str) -> f32 {
     match text.chars().next() {
-        Some('А' | 'A' | 'Д' | 'Л' | 'Ж' | 'У' | 'Х' | 'X' | 'Y' | 'V') => 0.007,
-        Some('Т' | 'T' | 'W' | 'Э' | 'З' | 'Ъ') => 0.015,
-        Some('С' | 'C' | 'О' | 'O' | 'S' | 'Ф' | 'G' | 'Q') => 0.022,
-        _ => 0.035,
+        Some('А' | 'A' | 'Ж' | 'У' | 'Х' | 'X' | 'Y' | 'V' | 'W') => 0.003,
+        Some('Д' | 'Л' | 'Т' | 'T' | 'З' | 'J' | 'Ф' | 'Я') => 0.020,
+        Some('Э' | 'С' | 'C' | 'О' | 'O' | 'S' | 'G' | 'Q' | 'Z' | 'Ч') => 0.038,
+        Some('Б' | 'В' | 'B' | 'Е' | 'E') => 0.050,
+        _ => 0.070,
     }
 }
 

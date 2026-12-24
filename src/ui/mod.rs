@@ -22,6 +22,7 @@ mod demo;
 mod desk;
 mod files;
 mod live;
+mod mark;
 mod preferences;
 mod reveal;
 mod tools;
@@ -248,6 +249,7 @@ fn wire_plot(app: &AppWindow) -> Rc<RefCell<HistoryRing>> {
         });
     app.global::<Stage>()
         .on_ruler(|count, major, w, h| ruler(count, major, w, h).into());
+    mark::rest(app);
     let stage = app.global::<Stage>();
     stage.on_orbit(|part, w, h| orbit(part, w, h).into());
     stage.on_scramble(|text, phase, large| crate::lang::scramble(&text, phase, large).into());

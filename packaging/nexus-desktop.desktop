@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=NEXUS Desktop
+Name=Untitled Desktop
 Comment=Пульт управления Linux-станцией
 Exec=nexus-desktop-rs
 Icon=nexus-desktop

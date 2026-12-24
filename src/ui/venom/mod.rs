@@ -252,6 +252,8 @@ pub struct Venom {
     clock: Clock,
     timer: slint::Timer,
     meter: Option<Meter>,
+    /// The mark of the program breathes in the same pictures.
+    mark: super::mark::Living,
 }
 
 enum Matter {
@@ -562,6 +564,7 @@ impl Venom {
                 },
                 timer: slint::Timer::default(),
                 meter,
+                mark: super::mark::Living::new(),
             })
         }
     }
@@ -574,6 +577,17 @@ impl Venom {
         }
         let saved = Saved::take(&self.gl);
         let next = self.advance(app, (size.width, size.height));
+        // Resting matter does not hold back a mark that was touched or shows that work goes on.
+        let step = super::mark::Living::STEP;
+        let next = match next {
+            Next::Never if self.mark.follow(app) => Next::After(step),
+            Next::After(wait) if self.mark.follow(app) => Next::After(wait.min(step)),
+            Next::Refresh => {
+                self.mark.follow(app);
+                Next::Refresh
+            }
+            rest => rest,
+        };
         saved.restore(&self.gl);
         self.draw_room(&saved, (size.width, size.height));
         saved.restore(&self.gl);

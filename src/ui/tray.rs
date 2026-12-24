@@ -1,4 +1,4 @@
-//! Tray icon: closing the window leaves NEXUS running, so global shortcuts keep working.
+//! Tray icon: closing the window leaves Untitled Desktop running, so global shortcuts keep working.
 use super::*;
 use crate::actions::{Linux, Runner};
 use tokio::runtime::Handle;
@@ -44,7 +44,7 @@ fn quit() {
 }
 
 fn label(tray: &Tray) {
-    tray.set_open_text(crate::lang::t("Открыть NEXUS").into());
+    tray.set_open_text(crate::lang::t("Открыть Untitled Desktop").into());
     tray.set_quit_text(crate::lang::t("Выйти").into());
 }
 
@@ -72,7 +72,7 @@ fn create(app: &AppWindow, rt: &Handle) -> Result<(), slint::PlatformError> {
     Ok(())
 }
 
-/// Keeps the icon in step with the setting. The panel may start later than NEXUS.
+/// Keeps the icon in step with the setting. The panel may start later than Untitled Desktop.
 async fn keep_icon(app: slint::Weak<AppWindow>, rt: Handle, mut wanted: watch::Receiver<bool>) {
     let mut shown = false;
     let mut tries = 0u32;
@@ -147,7 +147,7 @@ pub(super) fn wire(
     let handle = rt.clone();
     l.on_explain_tray(move || {
         handle.spawn(crate::automations::notify(crate::lang::t(
-            "NEXUS остался в трее, сочетания клавиш работают. Закрыть совсем: меню значка, «Выйти»",
+            "Untitled Desktop остался в трее, сочетания клавиш работают. Закрыть совсем: меню значка, «Выйти»",
         )));
     });
 

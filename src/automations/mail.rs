@@ -24,7 +24,7 @@ pub struct News {
 }
 
 /// Unread messages newer than `after`. With `None` only the current position is returned:
-/// what arrived before NEXUS started watching is stale.
+/// what arrived before Untitled Desktop started watching is stale.
 pub async fn unread_since(email: &str, password: &str, after: Option<u32>) -> Result<News, String> {
     let work = async {
         let tcp = tokio::net::TcpStream::connect((HOST, 993))

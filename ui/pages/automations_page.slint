@@ -355,11 +355,11 @@ export component AutomationsPage inherits Page {
             min-width: 0px;
             wrap: no-wrap;
             overflow: elide;
-            text: root.tab == 0 ? @tr("Работают, пока NEXUS запущен. Строка для Hyprland действует и без него.")
+            text: root.tab == 0 ? @tr("Работают, пока Untitled Desktop запущен. Строка для Hyprland действует и без него.")
                 : root.tab == 1 ? @tr("Ollama получает текст только после выбора перевода или разбора")
-                : root.tab == 2 ? @tr("NEXUS ищет в сообщениях только код и не хранит текст")
-                : root.tab == 3 ? @tr("Действуют, пока NEXUS запущен или свёрнут в трей")
-                : @tr("NEXUS только показывает файлы и нагрузку: ничего не запускает и не удаляет сам");
+                : root.tab == 2 ? @tr("Untitled Desktop ищет в сообщениях только код и не хранит текст")
+                : root.tab == 3 ? @tr("Действуют, пока Untitled Desktop запущен или свёрнут в трей")
+                : @tr("Untitled Desktop только показывает файлы и нагрузку: ничего не запускает и не удаляет сам");
         }
         if root.tab != 2 && Live.otp-code != "": TextAction {
             text: @tr("Код получен");

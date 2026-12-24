@@ -1,8 +1,8 @@
 {
   "lang": { "message": "en" },
-  "name": { "message": "NEXUS Desktop · Forms" },
+  "name": { "message": "Untitled Desktop · Forms" },
   "description": { "message": "Checks a form before you send it and keeps a draft on request while the tab is open." },
-  "action": { "message": "NEXUS · Check the form" },
+  "action": { "message": "Untitled Desktop · Check the form" },
   "noAccess": { "message": "No access" },
   "wordForm": { "message": "Form" },
   "wordGaps": { "message": "Gaps" },
@@ -23,7 +23,7 @@
   "save": { "message": "Save" },
   "restore": { "message": "Put back" },
   "forget": { "message": "Delete" },
-  "stateEmpty": { "message": "Put the cursor in a field on the page and open NEXUS. One copy per tab." },
+  "stateEmpty": { "message": "Put the cursor in a field on the page and open Untitled Desktop. One copy per tab." },
   "stateHere": { "message": "A copy is saved. To put it back, select the same field while it is empty." },
   "stateElsewhere": { "message": "This copy is from another page of this tab. Go back there or delete it." },
   "saved": { "message": "Saved until the tab is closed." },
@@ -35,6 +35,6 @@
   "errorLength": { "message": "The field is empty or the text is too long. The limit is 12,000 characters." },
   "errorPrivate": { "message": "This looks like a password, a code or card details. Nothing was saved." },
   "errorRejected": { "message": "The site did not accept the text. The draft is still here." },
-  "errorAccess": { "message": "No access to the page. Close this window and open NEXUS again." },
+  "errorAccess": { "message": "No access to the page. Close this window and open Untitled Desktop again." },
   "footer": { "message": "Saved only when you press the button. Once put back, the site can read it." }
 }

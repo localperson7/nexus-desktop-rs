@@ -132,7 +132,7 @@ pub async fn watch_clipboard_clean_urls(
             continue;
         }
 
-        // If NEXUS dies the pipe breaks, and the helper stops its own parent.
+        // If Untitled Desktop dies the pipe breaks, and the helper stops its own parent.
         // Password managers mark their copies as `sensitive`; those are left unread.
         let mut child = match Command::new("wl-paste")
             .args([
@@ -209,13 +209,13 @@ pub async fn watch_caffeine(
             lock = Command::new("systemd-inhibit")
                 .args([
                     "--what=idle:sleep",
-                    "--who=NEXUS Desktop",
+                    "--who=Untitled Desktop",
                     crate::lang::t("--why=Не гасить экран"),
                     "tail",
                     "-f",
                     "/dev/null",
                 ])
-                // Ends together with NEXUS even if it is killed.
+                // Ends together with Untitled Desktop even if it is killed.
                 .arg(format!("--pid={}", std::process::id()))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -227,7 +227,7 @@ pub async fn watch_caffeine(
             caelestia = caelestia_inhibitor("isEnabled").await.as_deref() == Ok("false")
                 && caelestia_inhibitor("enable").await.is_ok();
             on_status(if lock.is_some() || caelestia {
-                Ok(crate::lang::t("Экран не погаснет, пока запущен NEXUS").into())
+                Ok(crate::lang::t("Экран не погаснет, пока запущен Untitled Desktop").into())
             } else {
                 Err(crate::lang::t("Не удалось запретить гашение экрана").into())
             });
@@ -334,7 +334,7 @@ pub async fn watch_hotkeys(
             ok = reloaded => if ok { applied = [false; Hotkey::ALL.len()] } else { events = None },
         }
     }
-    // Shortcuts NEXUS added go with it; those from the user's config stay.
+    // Shortcuts Untitled Desktop added go with it; those from the user's config stay.
     for (i, key) in Hotkey::ALL.into_iter().enumerate() {
         if created[i] {
             let _ = crate::hypr::set_hotkey(&Linux, key, &exe, false).await;

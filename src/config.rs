@@ -391,7 +391,7 @@ mod tests {
 pub struct Options {
     pub automation: crate::automations::Rules,
     // `theme`, `accent`, `glow`, `radius` and `opacity` belong to the interface of 0.2. They are
-    // kept as they were, so an older NEXUS still finds the choices of its user.
+    // kept as they were, so an older Untitled Desktop still finds the choices of its user.
     pub theme: i32,
     pub accent: i32,
     pub start: i32,
@@ -405,7 +405,7 @@ pub struct Options {
     pub key: String,
     pub model: String,
     pub user_name: String,
-    /// Closing the window leaves NEXUS in the tray.
+    /// Closing the window leaves Untitled Desktop in the tray.
     pub tray: bool,
     /// The first trip to the tray has been explained.
     pub tray_explained: bool,

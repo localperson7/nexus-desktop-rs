@@ -1,4 +1,4 @@
-# English of NEXUS Desktop. The source language is Russian: `msgid` is the sentence as it stands in
+# English of Untitled Desktop. The source language is Russian: `msgid` is the sentence as it stands in
 # `ui/*.slint` (`@tr`) or `src/*.rs` (`lang::t`, `tr!`). One line for each, no plural forms.
 msgid ""
 msgstr ""
@@ -352,17 +352,17 @@ msgstr "Open a terminal"
 msgid "Открыть загрузки"
 msgstr "Open downloads"
 
-msgid "Работают, пока NEXUS запущен. Строка для Hyprland действует и без него."
-msgstr "They work while NEXUS is running. The Hyprland line works without it."
+msgid "Работают, пока Untitled Desktop запущен. Строка для Hyprland действует и без него."
+msgstr "They work while Untitled Desktop is running. The Hyprland line works without it."
 
 msgid "Ollama получает текст только после выбора перевода или разбора"
 msgstr "Ollama receives text only when you choose translation or explanation"
 
-msgid "NEXUS ищет в сообщениях только код и не хранит текст"
-msgstr "NEXUS looks only for the code and does not keep the text"
+msgid "Untitled Desktop ищет в сообщениях только код и не хранит текст"
+msgstr "Untitled Desktop looks only for the code and does not keep the text"
 
-msgid "Действуют, пока NEXUS запущен или свёрнут в трей"
-msgstr "They work while NEXUS is running or in the tray"
+msgid "Действуют, пока Untitled Desktop запущен или свёрнут в трей"
+msgstr "They work while Untitled Desktop is running or in the tray"
 
 msgid "Картинка"
 msgstr "Picture"
@@ -430,8 +430,8 @@ msgstr "Sensors are not being read"
 msgid "Работает"
 msgstr "Up for"
 
-msgid "NEXUS занимает"
-msgstr "NEXUS uses"
+msgid "Сама программа"
+msgstr "This program"
 
 msgid "Снимок области"
 msgstr "Capture an area"
@@ -727,8 +727,8 @@ msgstr "Leave the volume"
 msgid "Громкость профиля"
 msgstr "Profile volume"
 
-msgid "Без предупреждений NEXUS"
-msgstr "No NEXUS warnings"
+msgid "Без предупреждений Untitled Desktop"
+msgstr "No Untitled Desktop warnings"
 
 msgid "Без предупреждений"
 msgstr "No warnings"
@@ -1105,8 +1105,8 @@ msgstr "Tracking tags removed from the link"
 msgid "--why=Не гасить экран"
 msgstr "--why=Keep the screen on"
 
-msgid "Экран не погаснет, пока запущен NEXUS"
-msgstr "The screen stays on while NEXUS is running"
+msgid "Экран не погаснет, пока запущен Untitled Desktop"
+msgstr "The screen stays on while Untitled Desktop is running"
 
 msgid "Не удалось запретить гашение экрана"
 msgstr "Could not keep the screen on"
@@ -1159,17 +1159,17 @@ msgstr "Needs Hyprland 0.55 or newer (Lua configuration)"
 msgid "нет ответа"
 msgstr "no answer"
 
-msgid "NEXUS: исправить раскладку выделенного"
-msgstr "NEXUS: fix the layout of the selection"
+msgid "Untitled Desktop: исправить раскладку выделенного"
+msgstr "Untitled Desktop: fix the layout of the selection"
 
-msgid "NEXUS: исправить последнее слово"
-msgstr "NEXUS: fix the last word"
+msgid "Untitled Desktop: исправить последнее слово"
+msgstr "Untitled Desktop: fix the last word"
 
-msgid "NEXUS: текст с экрана"
-msgstr "NEXUS: text from the screen"
+msgid "Untitled Desktop: текст с экрана"
+msgstr "Untitled Desktop: text from the screen"
 
-msgid "NEXUS: пипетка"
-msgstr "NEXUS: colour picker"
+msgid "Untitled Desktop: пипетка"
+msgstr "Untitled Desktop: colour picker"
 
 msgid "Не удалось прочитать сочетания Hyprland"
 msgstr "Could not read the Hyprland shortcuts"
@@ -1243,11 +1243,11 @@ msgstr "Unknown option: {}\n\n{}"
 msgid "Исправлено"
 msgstr "Corrected"
 
-msgid "NEXUS уже запущен, показываю его окно"
-msgstr "NEXUS is already running, showing its window"
+msgid "Untitled Desktop уже запущен, показываю его окно"
+msgstr "Untitled Desktop is already running, showing its window"
 
-msgid "NEXUS уже запущен"
-msgstr "NEXUS is already running"
+msgid "Untitled Desktop уже запущен"
+msgstr "Untitled Desktop is already running"
 
 msgid "Не удалось открыть окно: {}"
 msgstr "Could not open the window: {}"
@@ -1735,8 +1735,8 @@ msgstr "The sign-in code is copied for a minute"
 msgid "Вход выполнен, почта проверяется раз в 30 секунд"
 msgstr "Signed in, mail is checked every 30 seconds"
 
-msgid "Открыть NEXUS"
-msgstr "Open NEXUS"
+msgid "Открыть Untitled Desktop"
+msgstr "Open Untitled Desktop"
 
 msgid "Выйти"
 msgstr "Quit"
@@ -1744,8 +1744,8 @@ msgstr "Quit"
 msgid "Значок в трее не создан: {}"
 msgstr "No tray icon: {}"
 
-msgid "NEXUS остался в трее, сочетания клавиш работают. Закрыть совсем: меню значка, «Выйти»"
-msgstr "NEXUS stays in the tray and the shortcuts keep working. To close it, choose “Quit” in the icon's menu"
+msgid "Untitled Desktop остался в трее, сочетания клавиш работают. Закрыть совсем: меню значка, «Выйти»"
+msgstr "Untitled Desktop stays in the tray and the shortcuts keep working. To close it, choose “Quit” in the icon's menu"
 
 msgid "Пн"
 msgstr "Mon"
@@ -1894,8 +1894,8 @@ msgstr "Stopped at {}%"
 msgid "Не удалось прочитать звук: {}"
 msgstr "Could not read the sound: {}"
 
-msgid "NEXUS Desktop\n\n  nexus-desktop-rs                 открыть окно\n  nexus-desktop-rs --tray          запустить в трее, без окна\n  nexus-desktop-rs --fix-layout    исправить раскладку выделенного текста\n  nexus-desktop-rs --fix-word      исправить последнее слово перед курсором\n  nexus-desktop-rs --ocr           скопировать текст с области экрана\n  nexus-desktop-rs --color-picker  скопировать цвет с экрана\n  nexus-desktop-rs --clip-hud      показать действие для буфера\n  nexus-desktop-rs --version       показать версию"
-msgstr "NEXUS Desktop\n\n  nexus-desktop-rs                 open the window\n  nexus-desktop-rs --tray          start in the tray, without a window\n  nexus-desktop-rs --fix-layout    correct the layout of the selected text\n  nexus-desktop-rs --fix-word      correct the last word before the cursor\n  nexus-desktop-rs --ocr           copy the text from an area of the screen\n  nexus-desktop-rs --color-picker  copy a colour from the screen\n  nexus-desktop-rs --clip-hud      show clipboard action\n  nexus-desktop-rs --version       show the version"
+msgid "Untitled Desktop\n\n  nexus-desktop-rs                 открыть окно\n  nexus-desktop-rs --tray          запустить в трее, без окна\n  nexus-desktop-rs --fix-layout    исправить раскладку выделенного текста\n  nexus-desktop-rs --fix-word      исправить последнее слово перед курсором\n  nexus-desktop-rs --ocr           скопировать текст с области экрана\n  nexus-desktop-rs --color-picker  скопировать цвет с экрана\n  nexus-desktop-rs --clip-hud      показать действие для буфера\n  nexus-desktop-rs --version       показать версию"
+msgstr "Untitled Desktop\n\n  nexus-desktop-rs                 open the window\n  nexus-desktop-rs --tray          start in the tray, without a window\n  nexus-desktop-rs --fix-layout    correct the layout of the selected text\n  nexus-desktop-rs --fix-word      correct the last word before the cursor\n  nexus-desktop-rs --ocr           copy the text from an area of the screen\n  nexus-desktop-rs --color-picker  copy a colour from the screen\n  nexus-desktop-rs --clip-hud      show clipboard action\n  nexus-desktop-rs --version       show the version"
 
 msgid "Код получен"
 msgstr "Code received"
@@ -1942,8 +1942,8 @@ msgstr "Clipboard changed. Preview again"
 msgid "Действие для буфера"
 msgstr "Clipboard action"
 
-msgid "NEXUS: действие для буфера"
-msgstr "NEXUS: clipboard action"
+msgid "Untitled Desktop: действие для буфера"
+msgstr "Untitled Desktop: clipboard action"
 
 msgid "Убрать метки из ссылки"
 msgstr "Remove tracking tags"
@@ -2078,8 +2078,8 @@ msgstr "Copy the path: {}"
 msgid "Путь скопирован"
 msgstr "Path copied"
 
-msgid "NEXUS только показывает файлы и нагрузку: ничего не запускает и не удаляет сам"
-msgstr "NEXUS only shows files and load: it never opens or deletes anything by itself"
+msgid "Untitled Desktop только показывает файлы и нагрузку: ничего не запускает и не удаляет сам"
+msgstr "Untitled Desktop only shows files and load: it never opens or deletes anything by itself"
 
 msgid "только что"
 msgstr "just now"

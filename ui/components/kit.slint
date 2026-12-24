@@ -197,6 +197,8 @@ export component Hairline inherits Rectangle {
 export component Display inherits Rectangle {
     in property <string> text;
     in property <length> size;
+    // `size` is that of the narrow typeface the pages were laid out for; this one is wide.
+    out property <length> full: root.size * 0.72;
     in property <bool> on: true;
     in property <color> ink: Theme.text-1;
     in property <TextHorizontalAlignment> align: left;
@@ -207,13 +209,13 @@ export component Display inherits Rectangle {
     // How much of the word is there, from the left.
     in property <float> front: 1;
     in property <bool> alive: true;
-    out property <length> real: min(root.size, root.size * root.room / max(1px, max(probe.preferred-width, spare.preferred-width)));
-    out property <length> text-width: probe.preferred-width * (root.real / root.size);
+    out property <length> real: min(root.full, root.full * root.room / max(1px, max(probe.preferred-width, spare.preferred-width)));
+    out property <length> text-width: probe.preferred-width * (root.real / root.full);
     cue := Cue { on: root.on; }
     property <float> shown: cue.here || Theme.reduced-motion ? 1 : 0;
     animate shown { duration: cue.here ? Theme.travel * 1.1 : 0ms; easing: Ease.out; }
     property <float> bearing: Stage.bearing(root.text);
-    height: root.real * 0.655;
+    height: root.real * 0.75;
     min-width: 0px;
     vertical-stretch: 0;
     accessible-role: AccessibleRole.text;
@@ -223,15 +225,15 @@ export component Display inherits Rectangle {
         visible: false;
         text: root.text;
         font-family: Theme.display;
-        font-size: root.size;
-        letter-spacing: -0.012 * root.size;
+        font-size: root.full;
+        letter-spacing: -0.012 * root.full;
     }
     spare := Text {
         visible: false;
         text: root.reserve;
         font-family: Theme.display;
-        font-size: root.size;
-        letter-spacing: -0.012 * root.size;
+        font-size: root.full;
+        letter-spacing: -0.012 * root.full;
     }
     Rectangle {
         // Room for the breve of Й above and for descending tails below.
@@ -274,6 +276,8 @@ export component Headline inherits Rectangle {
     out property <length> goal-x: root.phase == 1 ? root.x : root.x + 1.30 * root.span;
     out property <length> goal-y: root.y + word.height * 0.5;
     out property <length> tall: word.height;
+    // The size the word was really given, in the terms of `size`.
+    out property <length> set: word.real / word.full * word.size;
     property <string> showing;
     property <int> was;
     property <length> kept;
@@ -333,7 +337,7 @@ export component Headline inherits Rectangle {
 component Drum inherits Text {
     in property <length> real;
     x: -self.real * 0.02;
-    font-family: Theme.display;
+    font-family: Theme.mono;
     font-size: self.real;
     accessible-role: none;
 }
@@ -344,6 +348,7 @@ export component Digits inherits Rectangle {
     in property <float> value: -1;
     in property <string> unit;
     in property <length> size;
+    property <length> full: root.size * 0.86;
     in property <length> room: 100000px;
     in property <color> ink: Theme.text-1;
     in property <bool> on: true;
@@ -357,20 +362,20 @@ export component Digits inherits Rectangle {
     cue := Cue { on: root.on; }
     property <int> many: root.shown >= 99.5 ? 3 : root.shown >= 9.5 ? 2 : 1;
     property <length> wide: zero.preferred-width * root.many + (root.unit != "" ? sign.preferred-width : 0px);
-    property <length> real: min(root.size, root.size * root.room / max(1px, root.wide));
-    property <length> cell: zero.preferred-width * (root.real / root.size);
-    out property <length> text-width: root.wide * (root.real / root.size);
+    property <length> real: min(root.full, root.full * root.room / max(1px, root.wide));
+    property <length> cell: zero.preferred-width * (root.real / root.full);
+    out property <length> text-width: root.wide * (root.real / root.full);
     property <float> up: cue.here || Theme.reduced-motion ? 1 : 0;
     animate up { duration: cue.here ? Theme.travel * 1.1 : 0ms; easing: Ease.out; }
-    height: root.real * 0.655;
+    height: root.real * 0.73;
     min-width: 0px;
     vertical-stretch: 0;
     property <color> tone: root.ink;
     animate tone { duration: Theme.normal; }
     accessible-role: AccessibleRole.text;
     accessible-label: (root.label != "" ? root.label + " " : "") + (root.known ? round(root.value) + root.unit : "—");
-    zero := Text { visible: false; text: "0"; font-family: Theme.display; font-size: root.size; letter-spacing: -0.012 * root.size; }
-    sign := Text { visible: false; text: root.unit; font-family: Theme.display; font-size: root.size; letter-spacing: -0.012 * root.size; }
+    zero := Text { visible: false; text: "0"; font-family: Theme.mono; font-size: root.full; letter-spacing: -0.012 * root.full; }
+    sign := Text { visible: false; text: root.unit; font-family: Theme.mono; font-size: root.full; letter-spacing: -0.012 * root.full; }
     Rectangle {
         x: -root.real * 0.03;
         y: -root.real * 0.02;
@@ -382,7 +387,7 @@ export component Digits inherits Rectangle {
             y: root.real * 0.02 + root.height * 1.1 * (1 - root.up);
             width: root.text-width;
             height: root.height;
-            if !root.known: Drum { real: root.real; y: -root.real * 0.245; text: "—"; color: root.tone; }
+            if !root.known: Drum { real: root.real; y: -root.real * 0.29; text: "—"; color: root.tone; }
             if root.known: Rectangle {
                 for p in 3: Rectangle {
                     // Place 0 are the ones. A drum starts to turn when the one before it passes 9.
@@ -390,18 +395,18 @@ export component Digits inherits Rectangle {
                     property <float> digit: floor(root.shown / self.base);
                     property <float> turn: p == 0 ? root.shown - floor(root.shown)
                         : max(0, mod(root.shown, self.base) - self.base + 1);
-                    property <length> step: root.real * 0.74;
+                    property <length> step: root.real * 0.82;
                     x: (root.many - 1 - p) * root.cell;
                     width: root.cell;
                     opacity: p < root.many ? 1 : 0;
                     animate opacity { duration: Theme.fast; }
-                    Drum { real: root.real; y: -root.real * 0.245 - parent.step * parent.turn; text: mod(parent.digit, 10); color: root.tone; }
-                    if self.turn > 0: Drum { real: root.real; y: -root.real * 0.245 + parent.step * (1 - parent.turn); text: mod(parent.digit + 1, 10); color: root.tone; }
+                    Drum { real: root.real; y: -root.real * 0.29 - parent.step * parent.turn; text: mod(parent.digit, 10); color: root.tone; }
+                    if self.turn > 0: Drum { real: root.real; y: -root.real * 0.29 + parent.step * (1 - parent.turn); text: mod(parent.digit + 1, 10); color: root.tone; }
                 }
                 if root.unit != "": Drum {
                     real: root.real;
                     x: root.many * root.cell - root.real * 0.02;
-                    y: -root.real * 0.245;
+                    y: -root.real * 0.29;
                     text: root.unit;
                     color: root.tone;
                 }

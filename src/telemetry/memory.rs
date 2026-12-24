@@ -71,7 +71,7 @@ fn page_size_bytes() -> u64 {
     4096
 }
 
-/// Reads NEXUS Desktop's own resident set size strictly from `/proc/self/statm`.
+/// Reads Untitled Desktop's own resident set size strictly from `/proc/self/statm`.
 pub fn read_self_rss_mib() -> Option<f64> {
     let raw = fs::read_to_string("/proc/self/statm").ok()?;
     parse_proc_statm(&raw, page_size_bytes())

@@ -337,7 +337,7 @@ pub async fn run(
     ))
 }
 
-/// What has to go when a job ends early, including when NEXUS itself is closing.
+/// What has to go when a job ends early, including when Untitled Desktop itself is closing.
 struct Leftovers {
     group: Option<u32>,
     file: Option<PathBuf>,

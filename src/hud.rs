@@ -25,7 +25,7 @@ const SPLIT: i32 = W - 54;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn paint(label: &str, light: bool) -> Result<Vec<u8>> {
-    let font = FontRef::try_from_slice(include_bytes!("../ui/fonts/NexusText-Bold.ttf"))?;
+    let font = FontRef::try_from_slice(include_bytes!("../ui/fonts/GolosText-Bold.ttf"))?;
     let (bg, fg, line) = if light {
         (0xe9eceeu32, 0x0b0c0eu32, 0xc9cdd0u32)
     } else {
@@ -58,7 +58,7 @@ fn paint(label: &str, light: bool) -> Result<Vec<u8>> {
     }
     for (text, x, y, size, color) in [
         (
-            "NEXUS",
+            "Untitled Desktop",
             20,
             23,
             13.,

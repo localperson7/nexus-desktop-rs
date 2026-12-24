@@ -1,6 +1,6 @@
 use nexus_desktop_rs::{automations, config::AppConfig, smart_layout, ui};
 
-const USAGE: &str = "NEXUS Desktop
+const USAGE: &str = "Untitled Desktop
 
   nexus-desktop-rs                 открыть окно
   nexus-desktop-rs --tray          запустить в трее, без окна
@@ -113,7 +113,7 @@ fn open_window(hidden: bool) -> std::process::ExitCode {
         Err(pid) => {
             println!(
                 "{}",
-                nexus_desktop_rs::tr!("NEXUS уже запущен, показываю его окно")
+                nexus_desktop_rs::tr!("Untitled Desktop уже запущен, показываю его окно")
             );
             let shown = pid.parse::<u32>().is_ok()
                 && std::process::Command::new("kill")
@@ -122,7 +122,7 @@ fn open_window(hidden: bool) -> std::process::ExitCode {
                     .is_ok_and(|s| s.success());
             if !shown {
                 runtime.block_on(automations::notify(nexus_desktop_rs::lang::t(
-                    "NEXUS уже запущен",
+                    "Untitled Desktop уже запущен",
                 )));
             }
             return std::process::ExitCode::SUCCESS;

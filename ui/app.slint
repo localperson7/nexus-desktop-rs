@@ -1,7 +1,7 @@
 import { Channel, Core, Entry, Fetched, FileRow, Live, Packed, Preset, Process, Storage, Telemetry, Tool, Voice } from "live.slint";
 import { Ease, Scene, Stage, Theme } from "theme.slint";
 import { LineIcon } from "components/line_icon.slint";
-import { NexusLogo } from "components/nexus_logo.slint";
+import { Brackets } from "components/brackets.slint";
 import { Digits, Display, FocusRing, Headline, IconButton, Label, Letters, Note, Press, TextAction } from "components/kit.slint";
 import { HomePage } from "pages/home_page.slint";
 import { AudioPage } from "pages/audio_page.slint";
@@ -57,15 +57,15 @@ component NavItem inherits Press {
     }
 }
 
-// Shown while NEXUS runs. Has its own copy of the globals, so it only reports clicks.
+// Shown while the program runs. Has its own copy of the globals, so it only reports clicks.
 export component Tray inherits SystemTrayIcon {
     callback open();
     callback quit();
     in property <string> open-text;
     in property <string> quit-text;
     icon: @image-url("../packaging/nexus-desktop.svg");
-    title: "NEXUS Desktop";
-    tooltip: "NEXUS Desktop";
+    title: "Untitled Desktop";
+    tooltip: "Untitled Desktop";
     clicked => { root.open(); }
     Menu {
         MenuItem { title: root.open-text; activated => { root.open(); } }
@@ -75,7 +75,7 @@ export component Tray inherits SystemTrayIcon {
 }
 
 export component AppWindow inherits Window {
-    title: "NEXUS Desktop";
+    title: "Untitled Desktop";
     // With OpenGL the room is painted by the renderer, dithered and under everything.
     background: Stage.room ? transparent : Theme.room;
     preferred-width: 1280px;
@@ -167,7 +167,9 @@ export component AppWindow inherits Window {
         x: root.width - Theme.margin - self.width;
         y: root.scene.y;
         width: self.text-width;
-        size: max(1px, root.scene.size);
+        // Both words of a pair are of one size.
+        size: max(1px, min(root.scene.size, title.set));
+        room: root.scene.room;
         text: root.scene.end;
         reserve: root.scene.reserve;
     }
@@ -218,7 +220,7 @@ export component AppWindow inherits Window {
                 spacing: Theme.u * 7;
                 VerticalLayout {
                     alignment: center;
-                    NexusLogo { size: Theme.u * 6.5; }
+                    Brackets { size: Theme.u * 9.5; }
                 }
                 row := Rectangle {
                     horizontal-stretch: 1;

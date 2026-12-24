@@ -1,17 +1,18 @@
 /* Ink & Fog: the same tokens as ui/theme.slint. */
-@font-face{font-family:"Nexus Display";src:url(fonts/NexusDisplay-Black.ttf);font-weight:900}
-@font-face{font-family:"Nexus Text";src:url(fonts/NexusText-Regular.ttf);font-weight:400}
-@font-face{font-family:"Nexus Text";src:url(fonts/NexusText-Bold.ttf);font-weight:700}
+@font-face{font-family:"Unbounded";src:url(fonts/Unbounded-SemiBold.ttf);font-weight:600}
+@font-face{font-family:"Golos Text";src:url(fonts/GolosText-Regular.ttf);font-weight:400}
+@font-face{font-family:"Golos Text";src:url(fonts/GolosText-Bold.ttf);font-weight:700}
 :root{color-scheme:light dark;--room:#0b0c0e;--text:#e9ecee;--soft:#a9b0b5;--line:#e9ecee33;--strong:#e9ecee8c}
 @media(prefers-color-scheme:light){:root{--room:#e9ecee;--text:#0b0c0e;--soft:#3a3f45;--line:#0b0c0e33;--strong:#0b0c0e9e}}
 *{box-sizing:border-box}
-body{width:360px;margin:0;padding:0 20px 16px;background:var(--room);color:var(--text);font:15px/1.4 "Nexus Text",system-ui,sans-serif}
+body{width:360px;margin:0;padding:0 20px 16px;background:var(--room);color:var(--text);font:15px/1.4 "Golos Text",system-ui,sans-serif}
 header{display:flex;align-items:center;justify-content:space-between;gap:16px;height:52px;border-bottom:1px solid var(--strong)}
-strong,h1,h2{font-family:"Nexus Display","Nexus Text",system-ui,sans-serif;font-weight:900}
-strong{font-size:20px}
+strong,h1,h2{font-family:"Unbounded","Golos Text",system-ui,sans-serif;font-weight:600}
+strong{display:flex;align-items:center;gap:8px;font-size:15px}
+#mark{width:34px;height:34px;fill:currentColor;cursor:pointer}
 bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--soft)}
-h1{margin:18px 0 0;font-size:48px;line-height:1;text-transform:uppercase}
-h2{margin:0;font-size:22px;line-height:1.1}
+h1{margin:18px 0 0;font-size:30px;line-height:1.1;letter-spacing:-.02em}
+h2{margin:0;font-size:16px;line-height:1.25}
 p{margin:8px 0 14px;color:var(--soft);overflow-wrap:anywhere}
 span{display:block}
 span+span{margin-top:4px}

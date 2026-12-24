@@ -1,7 +1,8 @@
 import { Palette } from "std-widgets.slint";
-import "fonts/NexusDisplay-Black.ttf";
-import "fonts/NexusText-Regular.ttf";
-import "fonts/NexusText-Bold.ttf";
+import "fonts/Unbounded-SemiBold.ttf";
+import "fonts/GolosText-Regular.ttf";
+import "fonts/GolosText-Bold.ttf";
+import "fonts/JetBrainsMono-Bold.ttf";
 
 // INK & FOG. One matter, one room, two scenes of light. The interface is only ink and fog; colour
 // belongs to the thin film on the matter and never appears here.
@@ -52,8 +53,9 @@ export global Theme {
         ? @radial-gradient(circle, #e9ebec 0%, #d5d8da 45%, #a9b0b5 100%)
         : @radial-gradient(circle, #33373d 0%, #17191d 55%, #0b0c0e 100%);
 
-    out property <string> display: "Nexus Display";
-    out property <string> sans: "Nexus Text";
+    out property <string> display: "Unbounded";
+    out property <string> sans: "Golos Text";
+    out property <string> mono: "JetBrains Mono";
 
     // 4 px grid, scaled with the window.
     out property <length> u: scale * 4px;
@@ -65,10 +67,10 @@ export global Theme {
     // Corners are cut by a machine, not blown like a bubble.
     out property <length> r: 3px;
 
-    out property <length> fs-s: round(max(13, 13.5 * scale)) * 1px;
-    out property <length> fs-m: round(max(14, 15.5 * scale)) * 1px;
-    out property <length> fs-l: round(19 * scale) * 1px;
-    out property <length> fs-xl: round(26 * scale) * 1px;
+    out property <length> fs-s: round(max(12, 12.5 * scale)) * 1px;
+    out property <length> fs-m: round(max(13, 14.2 * scale)) * 1px;
+    out property <length> fs-l: round(17 * scale) * 1px;
+    out property <length> fs-xl: round(22 * scale) * 1px;
 
     out property <duration> press: reduced-motion ? 0ms : 90ms;
     out property <duration> fast: reduced-motion ? 0ms : 140ms;
@@ -77,7 +79,7 @@ export global Theme {
 }
 
 export global Ease {
-    // Leaves at once, lands softly: the same curve as on the NEXUS site.
+    // Leaves at once, lands softly: the same curve as on the site of the series.
     out property <easing> out: cubic-bezier(0.16, 1, 0.3, 1);
     out property <easing> settle: cubic-bezier(0.2, 0, 0, 1);
 }
@@ -136,6 +138,12 @@ export global Stage {
     }
     // Refreshes of the display per second, as measured; 0 until known.
     in-out property <int> refresh;
+    // The living mark: its path, where it stands, and how often it was pressed.
+    in-out property <string> mark;
+    in-out property <float> mark-x;
+    in-out property <float> mark-y;
+    in-out property <float> mark-size;
+    in-out property <int> mark-hits;
     // Counts requests to give the focus back to the window, so its shortcuts keep working.
     in-out property <int> unfocus;
 

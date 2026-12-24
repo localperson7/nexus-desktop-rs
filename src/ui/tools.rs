@@ -22,7 +22,7 @@ pub(super) struct Shutdown {
     code: CopiedCode,
 }
 
-/// The sign-in code NEXUS last put into the clipboard.
+/// The sign-in code Untitled Desktop last put into the clipboard.
 type CopiedCode = Arc<Mutex<Option<String>>>;
 
 /// The running conversion or download; the lock is held until it has cleaned up.
@@ -301,7 +301,7 @@ pub(super) fn wire(app: &AppWindow, rt: &Handle, config: Arc<Mutex<AppConfig>>) 
     ));
 
     let (profile_stop, profile) = profile_effects(app, rt, rules_tx);
-    // Blur was given back when NEXUS closed; the saved gaming profile takes it again.
+    // Blur was given back when Untitled Desktop closed; the saved gaming profile takes it again.
     if initial.performance && l.get_active_profile() == GAMING {
         l.invoke_apply_profile(GAMING.into(), -1);
     }
@@ -962,7 +962,7 @@ async fn watch_mail(
     copied: CopiedCode,
     mut account: watch::Receiver<MailState>,
 ) {
-    // The first check only remembers the newest message: codes that arrived before NEXUS
+    // The first check only remembers the newest message: codes that arrived before Untitled Desktop
     // started are stale and must not replace the clipboard.
     let mut last: Option<u32> = None;
     let mut failures = 0u32;

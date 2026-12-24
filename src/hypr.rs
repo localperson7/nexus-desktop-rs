@@ -42,7 +42,7 @@ pub(crate) async fn eval(r: &impl Runner, script: &str) -> Result<()> {
     }
 }
 
-/// Brings the running NEXUS window to the front.
+/// Brings the running Untitled Desktop window to the front.
 pub async fn focus_window() -> std::result::Result<(), String> {
     eval(
         &crate::actions::Linux,
@@ -51,7 +51,10 @@ pub async fn focus_window() -> std::result::Result<(), String> {
     .await
 }
 
-/// Global shortcuts NEXUS can register for its own CLI modes.
+/// What the descriptions of our own binds start with.
+const PREFIX: &str = "Untitled Desktop: ";
+
+/// Global shortcuts Untitled Desktop can register for its own CLI modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hotkey {
     Layout,
@@ -82,35 +85,35 @@ impl Hotkey {
                 65,
                 "R",
                 "--fix-layout",
-                "NEXUS: исправить раскладку выделенного",
+                "Untitled Desktop: исправить раскладку выделенного",
             ),
             Hotkey::Word => (
                 "SUPER + SHIFT + W",
                 65,
                 "W",
                 "--fix-word",
-                "NEXUS: исправить последнее слово",
+                "Untitled Desktop: исправить последнее слово",
             ),
             Hotkey::Ocr => (
                 "SUPER + SHIFT + O",
                 65,
                 "O",
                 "--ocr",
-                "NEXUS: текст с экрана",
+                "Untitled Desktop: текст с экрана",
             ),
             Hotkey::Clipboard => (
                 "SUPER + ALT + V",
                 72,
                 "V",
                 "--clip-hud",
-                "NEXUS: действие для буфера",
+                "Untitled Desktop: действие для буфера",
             ),
             Hotkey::Picker => (
                 "SUPER + ALT + P",
                 72,
                 "P",
                 "--color-picker",
-                "NEXUS: пипетка",
+                "Untitled Desktop: пипетка",
             ),
         }
     }
@@ -146,7 +149,7 @@ enum Owner {
 }
 
 /// Lua binds expose only an opaque handler number in `arg`, so ownership is decided
-/// by the description NEXUS sets on its own binds, in whichever language it was set.
+/// by the description Untitled Desktop sets on its own binds, in whichever language it was set.
 fn owner(binds: &str, key: Hotkey) -> Result<Owner> {
     let (_, modmask, letter, _, description) = key.spec();
     let binds: Vec<Value> = serde_json::from_str(binds)
@@ -162,7 +165,9 @@ fn owner(binds: &str, key: Hotkey) -> Result<Owner> {
             continue;
         }
         let text = bind["description"].as_str().unwrap_or_default();
-        if text != description && Some(text) != crate::lang::english_of(description) {
+        // Binds made before the rename still carry the old name.
+        let ours = |d: &str| text == d || text.strip_prefix("NEXUS: ") == d.strip_prefix(PREFIX);
+        if !ours(description) && !crate::lang::english_of(description).is_some_and(ours) {
             return Ok(Owner::Other(text.into()));
         }
         found = Owner::Nexus;
@@ -174,7 +179,7 @@ async fn current_owner(r: &impl Runner, key: Hotkey) -> Result<Owner> {
     owner(&r.run("hyprctl", &["-j", "binds"]).await?, key)
 }
 
-/// Registers or removes one NEXUS shortcut and confirms the result with the compositor.
+/// Registers or removes one Untitled Desktop shortcut and confirms the result with the compositor.
 /// Binds that belong to the user are never touched. Returns whether the shortcut is new:
 /// one that already existed may come from a line the user copied into their own config.
 pub(crate) async fn set_hotkey(
@@ -217,7 +222,7 @@ mod tests {
     use std::sync::Mutex;
 
     // Captured from `hyprctl -j binds` on Hyprland 0.57.2.
-    const OURS: &str = r#"[{"modmask":65,"submap":"","key":"R","dispatcher":"HL.Dispatcher(exec_cmd)","arg":"20","description":"NEXUS: исправить раскладку выделенного"}]"#;
+    const OURS: &str = r#"[{"modmask":65,"submap":"","key":"R","dispatcher":"HL.Dispatcher(exec_cmd)","arg":"20","description":"Untitled Desktop: исправить раскладку выделенного"}]"#;
     const FOREIGN: &str = r#"[{"modmask":65,"submap":"","key":"r","dispatcher":"HL.Dispatcher(exec_cmd)","arg":"33","description":""}]"#;
 
     #[test]
@@ -231,6 +236,9 @@ mod tests {
                         "modmask": mask, "submap": "", "key": letter, "description": name
                     }]);
                     assert_eq!(owner(&binds.to_string(), key), Ok(Owner::Nexus), "{name}");
+                    // The same shortcut, registered or copied before the rename.
+                    let old = binds.to_string().replace(PREFIX, "NEXUS: ");
+                    assert_eq!(owner(&old, key), Ok(Owner::Nexus), "{old}");
                 }
             }
         }
@@ -253,7 +261,7 @@ mod tests {
         let line = Hotkey::Layout.bind_line("/opt/My \"Apps\"/it's/nexus");
         assert_eq!(
             line,
-            r#"hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("'/opt/My \"Apps\"/it'\\''s/nexus' --fix-layout"), { description = "NEXUS: исправить раскладку выделенного" })"#
+            r#"hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("'/opt/My \"Apps\"/it'\\''s/nexus' --fix-layout"), { description = "Untitled Desktop: исправить раскладку выделенного" })"#
         );
         assert_eq!(lua_str("a\nb"), "\"a\\010b\"");
     }
@@ -286,7 +294,7 @@ mod tests {
 
     #[tokio::test]
     async fn registration_is_confirmed_by_compositor() {
-        const BIND: &str = r#"hyprctl eval hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("'/bin/n' --fix-layout"), { description = "NEXUS: исправить раскладку выделенного" })"#;
+        const BIND: &str = r#"hyprctl eval hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("'/bin/n' --fix-layout"), { description = "Untitled Desktop: исправить раскладку выделенного" })"#;
         let r = Mock(Mutex::new(vec![
             ("hyprctl -j binds", "[]"),
             (BIND, "ok"),

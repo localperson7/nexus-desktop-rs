@@ -6,7 +6,7 @@ resolver = "3"
 name = "nexus-desktop-rs"
 version = "0.2.0"
 edition = "2024"
-description = "NEXUS Desktop — Native Rust + Slint System Control Center for Linux/Wayland"
+description = "Untitled Desktop — Native Rust + Slint System Control Center for Linux/Wayland"
 license = "MIT"
 
 [features]

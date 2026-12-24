@@ -6,7 +6,7 @@ export HOME="$tmp/Дом с пробелом" XDG_DATA_HOME="$tmp/Мои при�
 unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS HYPRLAND_INSTANCE_SIGNATURE
 mkdir "$HOME"
 tar xzf "$1" -C "$tmp"
-cd "$tmp"/NEXUS-CachyOS-*
+cd "$tmp"/Untitled-CachyOS-*
 bash setup check
 grep -q ' Browser/extension/manifest.json$' SHA256SUMS
 test -f Browser/extension/_locales/en/messages.json

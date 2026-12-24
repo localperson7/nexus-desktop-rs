@@ -2,16 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ -z $(git status --porcelain) ]] || { echo "Перед упаковкой сохраните изменения в Git" >&2; exit 1; }
-src=$(realpath "${1:?Укажите архив NEXUS Install 0.2.0}")
+src=$(realpath "${1:?Укажите архив Untitled Install 0.2.0}")
 echo "ed025b5332f55dbccdf50b1186c243173f54861f6b7ff35e844d2b6c1676b8d0  $src" | sha256sum -c -
 cargo build --release --locked --offline
-name=NEXUS-CachyOS-0.2.0-preview-$(git rev-parse --short HEAD)-x86_64
+name=Untitled-CachyOS-0.2.0-preview-$(git rev-parse --short HEAD)-x86_64
 out=$PWD/target/$name.tar.gz
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 base=$tmp/$name
 mkdir -p "$base"/{Desktop,Install,Browser}
-cp target/release/nexus-desktop-rs ui/fonts/OFL.txt LICENSE README.md packaging/nexus-desktop.svg "$base/Desktop/"
+cp target/release/nexus-desktop-rs ui/fonts/OFL-*.txt LICENSE README.md packaging/nexus-desktop.svg "$base/Desktop/"
 cp -r browser/extension browser/README.md "$base/Browser/"
 tar xzf "$src" --strip-components=1 -C "$base/Install"
 cp packaging/setup "$base/"

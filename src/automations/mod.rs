@@ -118,10 +118,10 @@ pub async fn notify(text: impl AsRef<str>) {
         .run(
             "notify-send",
             &[
-                "--app-name=NEXUS",
+                "--app-name=Untitled Desktop",
                 "--expire-time=3500",
                 "--hint=string:x-canonical-private-synchronous:nexus",
-                "NEXUS",
+                "Untitled Desktop",
                 text.as_ref(),
             ],
         )
@@ -132,9 +132,13 @@ pub async fn notify(text: impl AsRef<str>) {
 /// is ignored or put away does nothing.
 pub async fn offer(text: &str, button: &str) -> bool {
     let shown = Command::new("notify-send")
-        .args(["--app-name=NEXUS", "--expire-time=15000", "--urgency=low"])
+        .args([
+            "--app-name=Untitled Desktop",
+            "--expire-time=15000",
+            "--urgency=low",
+        ])
         .arg(format!("--action=open={button}"))
-        .args(["--", "NEXUS", text])
+        .args(["--", "Untitled Desktop", text])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true)
